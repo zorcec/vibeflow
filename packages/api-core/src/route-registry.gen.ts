@@ -442,6 +442,7 @@ export const LOCAL_ONLY_ROUTES: LocalOnlyRoute[] = [
   { method: "GET", path: "/api/notifications/subscribers", reason: "Local board's live subscriber roster (watching badge, ticket cgor65lm) — the portable facts are v0 GET /api/v0/notifications/subscribers; this one reads the local board process." },
   { method: "POST", path: "/api/notifications/subscribers", reason: "Local follower registration/heartbeat (watching badge) — v0 POST /api/v0/notifications/subscribers is the portable twin." },
   { method: "DELETE", path: "/api/notifications/subscribers/:subscriberId", reason: "Local follower deregistration (watching badge) — v0 DELETE /api/v0/notifications/subscribers/:subscriberId is the portable twin." },
+  { method: "POST", path: "/api/notifications/message", reason: "Task-scoped chat write (mock #3, ticket owcp3ed9kvqngsg2ggzsvuax) — the portable twin is v0 POST /api/v0/notifications/message (comments:write), declared on the hosted side; this route is the local board's /api surface (no auth on the local board by design) and enforces the same limits: trimmed 1..500 chars, live-agent-only (409 NO_LIVE_AGENT), 1 message per subscriber per 5 s (429 RATE_LIMITED)." },
 ];
 
 /** Non-API route prefixes carved out of the duplication guard, with reasons. */

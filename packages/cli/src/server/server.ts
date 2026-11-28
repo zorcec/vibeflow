@@ -462,6 +462,45 @@ function parseSubscriberStatus(raw: unknown): SubscriberStatus | undefined {
   return { text: text.slice(0, MAX_SUBSCRIBER_STATUS_LENGTH), at: s.at };
 }
 
+/**
+ * Task-scoped chat limits (mock #3, ticket owcp3ed9kvqngsg2ggzsvuax).
+ *
+ * These are SECURITY limits, so they live on the server route that enforces
+ * them — the drawer's own 1–500 / 5 s client guard is convenience only
+ * (ticket bu7y0yk3zrxwue7od8jcgtrz). `POST /api/notifications/message`
+ * refuses anything outside them before any write happens.
+ *
+ * The hosted twin (`packages/web/src/app/api/v0/notifications/message/route.ts`)
+ * declares the same two constants with the same values — duplicated on
+ * purpose, exactly like the subscriber registry, because the CLI and the web
+ * bundle share no module. Neither side may drift: a board that enforces
+ * 500/5 s and a board that does not would be two different features.
+ */
+export const CHAT_MESSAGE_MAX_LENGTH = 500;
+
+/** Minimum spacing between two chat sends from the same subscriber. */
+export const CHAT_RATE_LIMIT_MS = 5_000;
+
+/**
+ * Last accepted chat send per (board, subscriberId), epoch ms.
+ *
+ * In-memory and never persisted ON PURPOSE (ticket owcp3ed9kvqngsg2ggzsvuax):
+ * the limiter must die with the process that holds it, and it is keyed per
+ * SUBSCRIBER — never per board — so one chatty tab cannot silence everyone.
+ * `\u0000` separates the keys because both halves are tokens that can never
+ * contain it.
+ */
+const chatLastSentAt = new Map<string, number>();
+
+function chatRateKey(boardId: string, subscriberId: string): string {
+  return `${boardId}\u0000${subscriberId}`;
+}
+
+/** Test hook: a fresh process (a restart) starts with an empty limiter. */
+export function __resetChatRateLimitForTests(): void {
+  chatLastSentAt.clear();
+}
+
 /** Registers all /api/tasks routes on the given Express app. */
 function registerTaskApi(
   app: express.Application,
@@ -732,6 +771,128 @@ function registerTaskApi(
     // 404 that a departing follower could mistake for a failed unregister.
     const removed = removeSubscriber(projectDir, subscriberId);
     res.json({ removed, total: listSubscribers(projectDir).total });
+  });
+
+  // Task-scoped chat (mock #3, ticket owcp3ed9kvqngsg2ggzsvuax):
+  // `POST /api/notifications/message` writes an ORDINARY addressed
+  // task.comment — no `chat.*` event type, no second store — so a follower
+  // and the board read the same vocabulary they already know.
+  //
+  // The limits enforced here, in refusal order:
+  // - MEMBER: the board host itself. `/api` is unauthenticated on a local
+  //   board by design (every local route trusts this machine); the hosted
+  //   twin gates on `requireV0(req, "comments:write")` instead.
+  // - TEXT: trimmed 1..CHAT_MESSAGE_MAX_LENGTH, else 400 INVALID_MESSAGE.
+  // - LIVE AGENT ONLY, BEFORE any write: `subscriberId` must be in
+  //   `listSubscribers()` right now (TTL purge included), else 409
+  //   NO_LIVE_AGENT with the roster — and the addressed agent comes from the
+  //   registry entry, never from the request body.
+  // - The task must exist, so a chat message can never mint a stub task record.
+  // - RATE: 1 message per (board, subscriberId) per CHAT_RATE_LIMIT_MS, else
+  //   429 RATE_LIMITED + retryAfterMs. In-memory; it dies with the process.
+  //
+  // The comment is then written with author "user" (ADR-0003: the sender is
+  // the board member at this keyboard — `VIBEFLOW_ACTOR` is never
+  // attribution), notified as `task.comment` and broadcast as a panel
+  // invalidation, exactly like the plain comment route.
+  app.post("/api/notifications/message", async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const text =
+      typeof body.text === "string" ? body.text.trim() : "";
+    if (text === "" || text.length > CHAT_MESSAGE_MAX_LENGTH) {
+      refuse(
+        res,
+        400,
+        "INVALID_MESSAGE",
+        `message text must be 1-${CHAT_MESSAGE_MAX_LENGTH} characters after trim`,
+        { field: "text", maxLength: CHAT_MESSAGE_MAX_LENGTH },
+      );
+      return;
+    }
+    const subscriberId =
+      typeof body.subscriberId === "string" ? body.subscriberId.trim() : "";
+    if (
+      subscriberId === "" ||
+      subscriberId.length > 128 ||
+      /[\s\x00-\x1f\x7f]/.test(subscriberId)
+    ) {
+      refuse(
+        res,
+        400,
+        "INVALID_SUBSCRIBER",
+        "subscriberId must be a single non-empty token (max 128 characters)",
+      );
+      return;
+    }
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
+    if (!isValidTaskId(taskId)) {
+      refuse(res, 400, "INVALID_TASK_ID", "Invalid task id");
+      return;
+    }
+    // Live-agent check BEFORE any write: an absent/expired registry row means
+    // the addressed agent is gone, and a message for a dead agent is refused,
+    // not stored. The roster rides the refusal so the drawer can re-render
+    // from the same snapshot the check used.
+    const roster = listSubscribers(projectDir);
+    const addressed = roster.subscribers.find(
+      (entry) => entry.subscriberId === subscriberId,
+    );
+    if (addressed === undefined) {
+      refuse(
+        res,
+        409,
+        "NO_LIVE_AGENT",
+        "no live agent with that subscriberId — start `vibeflow notifications --follow` first",
+        {
+          roster: roster.subscribers.map((entry) => ({
+            subscriberId: entry.subscriberId,
+            agent: entry.agent,
+          })),
+        },
+      );
+      return;
+    }
+    const taskFile = findTaskFilePath(projectDir, taskId);
+    if (taskFile === null || readTaskFile(taskFile) === null) {
+      // Missing OR unreadable: `addComment` would happily mint a bare task
+      // record for an id it does not know — a chat message must not do that.
+      refuse(res, 404, "NOT_FOUND", "Task not found");
+      return;
+    }
+    const now = Date.now();
+    const lastSentAt = chatLastSentAt.get(chatRateKey(projectDir, subscriberId));
+    if (
+      lastSentAt !== undefined &&
+      now - lastSentAt < CHAT_RATE_LIMIT_MS
+    ) {
+      refuse(
+        res,
+        429,
+        "RATE_LIMITED",
+        `one message per ${CHAT_RATE_LIMIT_MS / 1000} seconds`,
+        { retryAfterMs: CHAT_RATE_LIMIT_MS - (now - lastSentAt) },
+      );
+      return;
+    }
+    // Stamp BEFORE the await: two racing sends must not both pass the gate.
+    chatLastSentAt.set(chatRateKey(projectDir, subscriberId), now);
+    const comment = await addComment(
+      projectDir,
+      taskId,
+      "user",
+      text,
+      undefined,
+      undefined,
+      "web",
+    );
+    notifyBoardEffect(projectDir, "task.comment", {
+      taskId,
+      commentId: comment.id,
+      // The body this route just wrote — the `to.text` preview.
+      text: comment.text,
+    });
+    broadcastTaskUpdated(broadcast, taskId, ["comments"]);
+    res.json({ success: true, comment, agent: addressed.agent });
   });
 
   app.get("/api/tasks", (req, res) => {
