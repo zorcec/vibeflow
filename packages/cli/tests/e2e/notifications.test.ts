@@ -93,7 +93,9 @@ async function fetchNotifications(
 }
 
 /** Run the CLI in the temp project with the event log switched ON. */
-async function runCli(args: string[]): Promise<void> {
+async function runCli(
+  args: string[],
+): Promise<{ stdout: string; stderr: string; code: number | null }> {
   const run = await spawnCliIsolated(args, {
     cwd: projectDir,
     home: cliHome,
@@ -102,6 +104,7 @@ async function runCli(args: string[]): Promise<void> {
   // Exit code only: a passing run may still narrate on stderr, and a failing
   // one is reported through the code plus the captured streams.
   expect(run.code, `stderr: ${run.stderr}`).toBe(0);
+  return run;
 }
 
 describe("GET /api/notifications (e2e)", () => {
@@ -210,6 +213,56 @@ describe("GET /api/notifications (e2e)", () => {
     ]);
     expect(fresh.every((event) => event.taskId === created.taskId)).toBe(true);
     expect(fresh[1]!.to).toMatchObject({});
+  });
+
+  it("pushes the comment preview WHOLE to every client surface (azcr6q8)", async () => {
+    instance = await serveWithPort(undefined, {
+      open: false,
+      projectDir,
+      // @internal test hooks — force OFFLINE mode deterministically.
+      _testToken: null,
+      _testWorkspace: null,
+    });
+
+    await runCli(["tasks", "--add", "--title", "preview e2e task", "--json"]);
+    const first = await fetchNotifications();
+    const created = first.notifications[0]!;
+    // Long enough to prove NOTHING on the client path re-cuts it: the whole
+    // preview the backends capped must reach the harness intact.
+    const preview =
+      "client pass-through: the pi harness must receive this text whole, not a snippet";
+    await runCli([
+      "tasks",
+      "--edit",
+      created.taskId,
+      "--comment",
+      preview,
+      "--json",
+    ]);
+
+    // 1. `--json` (and by construction `--exec`, which writes the same raw
+    //    event line to the child's stdin) carries `to.text` in full.
+    const jsonRun = await runCli(["notifications", "--json"]);
+    // The success envelope FLATTENS the payload: `{ok:true, notifications, …}`.
+    const envelope = JSON.parse(jsonRun.stdout) as {
+      ok: true;
+      notifications: NotificationEvent[];
+    };
+    expect(envelope.ok).toBe(true);
+    const commentEvent = envelope.notifications.find(
+      (event) => event.type === "task.comment",
+    );
+    expect(commentEvent?.to?.["text"]).toBe(preview);
+
+    // 2. The HUMAN line — the surface that used to drop the text entirely —
+    //    prints it whole, one event per line.
+    const humanRun = await runCli(["notifications"]);
+    const lines = humanRun.stdout.split("\n").filter((line) => line !== "");
+    const commentLine = lines.find((line) => line.includes("task.comment"));
+    expect(commentLine, `stdout:\n${humanRun.stdout}`).toBeDefined();
+    expect(commentLine).toContain(preview);
+    // The preview must not be cut again on the way out.
+    expect(commentLine!.length).toBeGreaterThanOrEqual(preview.length);
   });
 
   it("rejects a `since` that is not a parseable ISO timestamp", async () => {

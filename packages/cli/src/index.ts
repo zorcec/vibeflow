@@ -8523,15 +8523,28 @@ async function followNotifications(
 }
 
 /**
- * One notification event as a human line: `HH:MM:SS  <type>  <taskId>  <changed>`.
+ * One notification event as a human line: `HH:MM:SS  <type>  <taskId>  <changed>  <text>`.
  * The time is the event's own ISO timestamp slice, so the line never depends on
  * the reader's locale or clock.
+ *
+ * The trailing segment is the comment preview (`to.text`, ticket azcr6q8) —
+ * already hard-capped at COMMENT_NOTIFICATION_PREVIEW_CHARS by BOTH backends,
+ * so this renderer prints it WHOLE: the human line must deliver exactly what
+ * `--json`, `--exec` (the pi harness's stdin) and `get_notifications` already
+ * carry raw. Newlines collapse to spaces so one event stays one line; an
+ * event without a preview (every other type) renders unchanged.
  */
 function renderNotificationLine(event: unknown): string {
   const e = event as Partial<NotificationEvent>;
   const time = typeof e.ts === "string" ? e.ts.slice(11, 19) : "";
   const changed = Array.isArray(e.changed) ? e.changed.join(",") : "";
-  return `${time}  ${e.type ?? ""}  ${e.taskId ?? ""}  ${changed}`.trimEnd();
+  const raw = e.to?.["text"];
+  const text =
+    typeof raw === "string" && raw !== "" ? raw.replace(/\s+/g, " ").trim() : "";
+  return [time, e.type ?? "", e.taskId ?? "", changed, text]
+    .filter((part) => part !== "")
+    .join("  ")
+    .trimEnd();
 }
 
 /**
