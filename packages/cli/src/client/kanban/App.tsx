@@ -1989,6 +1989,10 @@ function BoardApp() {
               fileVersion={fileVersion}
               allTasks={tasks}
               activity={{ endpoint: "/api/notifications" }}
+              chat={{
+                endpoint: "/api/notifications",
+                subscribersEndpoint: "/api/notifications/subscribers",
+              }}
               onOpenTask={navigateToTask}
               onTabChange={(tab) => {
                 if (panelState.task) {

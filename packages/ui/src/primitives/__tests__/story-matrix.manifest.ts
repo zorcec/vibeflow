@@ -383,6 +383,15 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     ],
   },
   {
+    component: "AgentChatDrawer",
+    storyFile: "stories/kanban/agent-chat-drawer.stories.tsx",
+    title: "Design System/Kanban/AgentChatDrawer",
+    stories: [
+      { name: "WithRoster", covers: "two-sided history from the capped to.text preview, oldest first, composer enabled while a follower is live" },
+      { name: "NoLiveAgent", covers: "empty roster disables the composer and says 'no live agent' — never a chat that cannot deliver" },
+    ],
+  },
+  {
     component: "AttentionBadge",
     storyFile: "stories/kanban/attention-badge.stories.tsx",
     title: "Design System/Kanban/AttentionBadge",

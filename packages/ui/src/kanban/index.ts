@@ -127,6 +127,15 @@ export {
 export type { TaskActivityEvent } from "./components/TaskActivityLog";
 export { DetailPanel } from "./components/DetailPanel";
 export {
+  AgentChatDrawer,
+  CHAT_MESSAGE_MAX_LENGTH,
+  CHAT_COOLDOWN_MS,
+} from "./components/AgentChatDrawer";
+export type {
+  AgentChatSubscriber,
+  AgentChatMessage,
+} from "./components/AgentChatDrawer";
+export {
   TaskCard as KanbanTaskCard,
   StatusDot,
   resolveTaskCardBorderColor,

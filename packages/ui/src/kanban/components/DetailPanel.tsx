@@ -27,6 +27,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import RelationsSection from "./RelationsSection";
 import { VerifyIndicator, displayedVerifyState } from "./VerifyIndicator";
 import { TaskActivityLog } from "./TaskActivityLog";
+import { AgentChatDrawer } from "./AgentChatDrawer";
 import { AttentionBadge } from "../../AttentionBadge";
 
 import { linkSetKey, tagSetKey, diffTagLists } from "../fieldChanges";
@@ -253,6 +254,19 @@ interface Props {
    */
   activity?: { endpoint: string; headers?: Record<string, string> };
   /**
+   * Board's chat endpoints, for the task-scoped drawer (mock #3, ticket
+   * bu7y0yk3zrxwue7od8jcgtrz). The same host-decision shape as `activity`:
+   * the local board passes `/api/notifications` + its subscriber route, the
+   * hosted board the `/api/v0` twins + its scope header — the drawer derives
+   * the message POST as `{endpoint}/message`, where both hosts serve it.
+   * Omitted = no chat section, never a guessed route.
+   */
+  chat?: {
+    endpoint: string;
+    subscribersEndpoint: string;
+    headers?: Record<string, string>;
+  };
+  /**
    * Live binding to the shared description doc. While present (and not
    * adding), the doc is the single writer: the editor shows `text`, every
    * keystroke routes into the doc, and the whole-value description save is
@@ -322,6 +336,7 @@ export function DetailPanel({
   externalLocalChanges = [],
   presence = [],
   activity,
+  chat,
   onGoBack,
   onOpenTask,
   onTabChange,
@@ -2056,6 +2071,14 @@ export function DetailPanel({
               onFileDownload={onFileDownload}
               taskLookup={taskLookup}
             />
+            {!isAdd && task && chat !== undefined && (
+              <AgentChatDrawer
+                endpoint={chat.endpoint}
+                subscribersEndpoint={chat.subscribersEndpoint}
+                headers={chat.headers}
+                taskId={task.id}
+              />
+            )}
           </div>
 
           {/* ── Files pane ── */}
