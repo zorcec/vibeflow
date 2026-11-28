@@ -103,7 +103,7 @@ export async function addComment(
       ctx,
       ctx.hookScope ?? createHookScope({ tool: defaultToolForActivity("task.comment"), surface: "cli" }),
       "task.comment",
-      { taskId: resolved.id, commentId: comment.id },
+      { taskId: resolved.id, commentId: comment.id, text: input.comment },
       undefined,
       { task: resolved.task, activityObject: comment },
     );

@@ -1406,6 +1406,8 @@ function registerTaskApi(
     notifyBoardEffect(projectDir, "task.comment", {
       taskId: id,
       commentId: comment.id,
+      // The body this route just wrote — the `to.text` preview.
+      text: comment.text,
     });
     broadcastTaskUpdated(broadcast, id, ["comments"]);
     res.json({ success: true, comment });

@@ -335,6 +335,7 @@ describe("after-envelope generic fields live (ticket 431ee1c0)", () => {
     expect(commentEnv.payload).toEqual({
       taskId: id,
       commentId: activityObject.id,
+      text: "live note",
     });
   });
 });

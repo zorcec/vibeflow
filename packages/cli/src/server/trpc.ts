@@ -263,6 +263,8 @@ export const appRouter = router({
       notifyBoardEffect(ctx.projectDir, "task.comment", {
         taskId: input.taskId,
         commentId: comment.id,
+        // The body this router just wrote — the `to.text` preview.
+        text: comment.text,
       });
       return { success: true, comment };
     }),

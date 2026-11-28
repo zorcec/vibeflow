@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import {
   appendConfirmedNotification,
   appendNotification,
+  COMMENT_NOTIFICATION_PREVIEW_CHARS,
   isOwnNotification,
   isValidNotificationFilterValue,
   NOTIFICATION_FILTER_MAX_LENGTH,
@@ -494,6 +495,66 @@ const ACTIVITIES = {
   pull: true,
   verify: true,
 } satisfies Record<HookActivity, true>;
+
+/**
+ * The `to.text` preview (ticket azcr6q8s4hr7lkb1wrui30ex): ADDITIVE to the
+ * existing vocabulary (`commentId` stays exactly as it was), hard-capped, and
+ * ABSENT when the emitter did not know the body. The hosted ring caps at the
+ * same number with the same marker — the two backends must agree on both.
+ */
+describe("task.comment → to.text preview", () => {
+  const FIXED_EXTRAS: NotificationExtras = {
+    actor: "agent",
+    id: "evt_fixed",
+    ts: "2026-01-01T00:00:00.000Z",
+  };
+
+  it("keeps commentId and adds the body verbatim when it fits the cap", () => {
+    const event = notificationFromActivity(
+      "task.comment",
+      { taskId: "abc12345", commentId: "cmt-1", text: "ship it" },
+      FIXED_EXTRAS,
+    );
+    expect(event?.type).toBe("task.comment");
+    expect(event?.to).toEqual({ commentId: "cmt-1", text: "ship it" });
+  });
+
+  it("caps a longer body at the limit INCLUDING the ellipsis marker", () => {
+    const event = notificationFromActivity(
+      "task.comment",
+      { taskId: "abc12345", commentId: "cmt-1", text: "x".repeat(600) },
+      FIXED_EXTRAS,
+    );
+    const text = event?.to?.text as string;
+    // Hard cap: the marker counts toward it, so `to.text` never exceeds the limit.
+    expect(text).toHaveLength(COMMENT_NOTIFICATION_PREVIEW_CHARS);
+    expect(text).toBe("x".repeat(COMMENT_NOTIFICATION_PREVIEW_CHARS - 1) + "…");
+  });
+
+  it("leaves a body of exactly the limit untouched (no marker)", () => {
+    const body = "y".repeat(COMMENT_NOTIFICATION_PREVIEW_CHARS);
+    const event = notificationFromActivity(
+      "task.comment",
+      { taskId: "abc12345", commentId: "cmt-1", text: body },
+      FIXED_EXTRAS,
+    );
+    expect(event?.to).toEqual({ commentId: "cmt-1", text: body });
+  });
+
+  it("omits to.text when the emitter did not know the body", () => {
+    const event = notificationFromActivity(
+      "task.comment",
+      { taskId: "abc12345", commentId: "cmt-1" },
+      FIXED_EXTRAS,
+    );
+    expect(event?.to).toEqual({ commentId: "cmt-1" });
+    expect(event?.to).not.toHaveProperty("text");
+  });
+
+  it("caps at 500 — the number the hosted ring must also use", () => {
+    expect(COMMENT_NOTIFICATION_PREVIEW_CHARS).toBe(500);
+  });
+});
 
 describe("notificationFromActivity", () => {
   it.each(Object.keys(ACTIVITIES) as HookActivity[])(

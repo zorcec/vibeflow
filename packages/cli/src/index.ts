@@ -5863,6 +5863,8 @@ program
                     {
                       taskId: editTargetId,
                       commentId: saasWrittenCommentId,
+                      // The body this edit just wrote — the `to.text` preview.
+                      text: saasWrittenComment?.body,
                     },
                     undefined,
                     {
@@ -6720,7 +6722,7 @@ program
                   { projectDir: localProjectDir, mode: "local" },
                   localEditScope,
                   "task.comment",
-                  { taskId: resolvedTaskId, commentId: localEditCommentId },
+                  { taskId: resolvedTaskId, commentId: localEditCommentId, text: localEditCommentRecord?.text },
                   undefined,
                   {
                     task: updated,

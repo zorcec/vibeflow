@@ -177,6 +177,14 @@ export type ServerEvent =
       type: "task.comment.add";
       taskId: string;
       commentId: string;
+      /**
+       * The comment body, when the emit site knew it — feeds the hosted
+       * notification preview (`to.text`, ticket azcr6q8s4hr7lkb1wrui30ex).
+       * Optional by design: a site that cannot name the body omits it and the
+       * notification carries `comment: "added"` alone; older servers never
+       * send it. Additive — existing consumers keep reading the same fields.
+       */
+      text?: string;
       actorId: UserId;
       actorName?: string;
       rev?: number;

@@ -170,12 +170,14 @@ describe("board writes → notification feed (e2e)", () => {
       type: "task.comment",
       taskId,
       actor: "board",
-      to: { commentId: comment.id },
+      to: { commentId: comment.id, text: "typed on the board" },
     });
     // A human board write names no agent: it is never "self" for a follower.
     expect(feed.notifications[0]).not.toHaveProperty("agent");
     // The delivered JSON is the stored event verbatim (payload intact).
     expect(followerOut).toContain(`"commentId":"${comment.id}"`);
+    // …including the additive preview of what was written.
+    expect(followerOut).toContain('"text":"typed on the board"');
 
     // ── the CLI path still emits exactly ONE comment event ───────────────
     await runCli(
@@ -193,6 +195,11 @@ describe("board writes → notification feed (e2e)", () => {
     expect(comments.map((event) => event.actor).sort()).toEqual([
       "agent",
       "board",
+    ]);
+    // Both paths round-trip their body as the additive `to.text` preview.
+    expect(comments.map((event) => event.to?.text).sort()).toEqual([
+      "typed in the terminal",
+      "typed on the board",
     ]);
   }, 60_000);
 

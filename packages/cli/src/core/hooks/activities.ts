@@ -43,7 +43,14 @@ export interface HookConfirmedPayloads {
   "task.update": { taskId: string; changed: string[] };
   "task.claim": { taskId: string; from: string; to: string };
   "task.delete": { taskId: string; childCount: number };
-  "task.comment": { taskId: string; commentId: string };
+  /**
+   * `text` is the comment body WHEN THE EMITTER KNEW IT — it feeds the
+   * notification preview (`to.text`, ticket azcr6q8s4hr7lkb1wrui30ex).
+   * Absent means "no preview available", never "empty comment": a write
+   * route that cannot name the body leaves the field off and the event
+   * carries `commentId` alone.
+   */
+  "task.comment": { taskId: string; commentId: string; text?: string };
   push: { taskCount: number; chunkCount: number; transport: string };
   pull: { written: number; skipped: number; mode: string };
   verify: { taskId: string; verdict: string };

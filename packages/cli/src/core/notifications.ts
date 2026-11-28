@@ -251,6 +251,27 @@ const METADATA_ONLY_KEYS: ReadonlySet<string> = new Set([
   "rev",
 ]);
 
+/**
+ * Hard cap on the comment preview a `task.comment` event carries as `to.text`
+ * (ticket azcr6q8s4hr7lkb1wrui30ex). An event is a notification somebody may
+ * be paged for — the preview says WHAT was written, so it must never grow
+ * into a payload of its own; the hosted ring caps at the same number
+ * (`COMMENT_NOTIFICATION_PREVIEW_CHARS` in `server/notifications/ring.ts`).
+ */
+export const COMMENT_NOTIFICATION_PREVIEW_CHARS = 500;
+
+/**
+ * The preview of a comment body for `to.text`: unchanged when it fits,
+ * otherwise the first {@link COMMENT_NOTIFICATION_PREVIEW_CHARS} minus one
+ * characters plus `…`. The marker counts TOWARD the cap, so the emitted value
+ * never exceeds 500 characters — the cap is hard, the ellipsis only says the
+ * body was longer.
+ */
+function commentPreview(text: string): string {
+  if (text.length <= COMMENT_NOTIFICATION_PREVIEW_CHARS) return text;
+  return text.slice(0, COMMENT_NOTIFICATION_PREVIEW_CHARS - 1) + "…";
+}
+
 const PROJECTIONS: { [A in HookActivity]: ActivityProjection<A> } = {
   "task.create": (payload, extras) =>
     notificationEvent("task.create", payload.task.id, extras, {
@@ -277,7 +298,14 @@ const PROJECTIONS: { [A in HookActivity]: ActivityProjection<A> } = {
     }),
   "task.comment": (payload, extras) =>
     notificationEvent("task.comment", payload.taskId, extras, {
-      to: { commentId: payload.commentId },
+      to: {
+        commentId: payload.commentId,
+        // Additive preview: the vocabulary field (`commentId`) is untouched,
+        // and an emitter that did not know the body simply emits no `text`.
+        ...(payload.text !== undefined
+          ? { text: commentPreview(payload.text) }
+          : {}),
+      },
     }),
   verify: (payload, extras) =>
     notificationEvent("verify", payload.taskId, extras, {

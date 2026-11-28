@@ -166,6 +166,7 @@ describe("after-envelope sites: task operations", () => {
     expect(commentCalls[0].payload).toEqual({
       taskId: id,
       commentId: extra.activityObject.id,
+      text: "user note",
     });
     expect(extra.task.id).toBe(id);
     expect(extra.activityObject.text).toBe("user note");
@@ -218,6 +219,7 @@ describe("after-envelope sites: task operations", () => {
     expect(calls[0].payload).toEqual({
       taskId: id,
       commentId: extra.activityObject.id,
+      text: "standalone note",
     });
     expect(extra.task.id).toBe(id);
     expect(extra.task.title).toBe("note me");

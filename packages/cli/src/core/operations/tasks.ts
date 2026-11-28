@@ -1563,6 +1563,8 @@ export async function updateTask(
             {
               taskId: id,
               commentId: writtenCommentId,
+              // The body this update just wrote — the `to.text` preview.
+              text: writtenCommentRecord?.text,
             },
             undefined,
             {
