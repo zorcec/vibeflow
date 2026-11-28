@@ -22,9 +22,9 @@
       "why": "board client bundle (React 19, ADR-0019)"
     },
     "packages/cli/dist/client/overlay-browser.js": {
-      "bytes": 1956471,
-      "budget": 1995599,
-      "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019)"
+      "bytes": 1996543,
+      "budget": 2036736,
+      "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019); +944 B from mock #5a/#5b (CardActivityLine + SendToAgentButton bundle in through the overlay's ui/kanban barrel import) — re-measured 1,996,543 B on 2026-11-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,995,599 → 2,036,736"
     },
     "packages/cli/src/client/overlay-css.gen.ts": {
       "bytes": 69868,

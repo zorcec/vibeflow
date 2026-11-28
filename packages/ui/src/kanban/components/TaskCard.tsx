@@ -25,6 +25,8 @@ import { presenceAreaLabel, presenceChipFill, presenceInitials } from "./shared/
 import { resolveAttribution } from "../attribution";
 import { AgentBadge } from "./shared/AttributionBadge";
 import { LeadingSlot } from "./TaskCardLeadingSlot";
+import { SendToAgentButton } from "./SendToAgentButton";
+import { CardActivityLine, type CardActivityEntry } from "./CardActivityLine";
 
 interface Props {
       task: Task;
@@ -78,6 +80,24 @@ interface Props {
        * muted glyph.
        */
       advanceColor?: string;
+      /**
+       * Send→agent endpoints (mock #5b). The same host-decision shape as
+       * DetailPanel's `chat`: the card docks the shared button inside the
+       * actions cluster, in its own always-in-flow box, so the card rect
+       * never shifts with the roster. Omitted = no affordance (unwired
+       * host renders byte-identically to before).
+       */
+      sendToAgent?: {
+            endpoint: string;
+            subscribersEndpoint: string;
+            headers?: Record<string, string>;
+      };
+      /**
+       * This task's last delivered event (mock #5a), reduced board-side from
+       * ONE board-scoped read. Absent (no delivery, unwired host) ⇒ no line
+       * at all — never a placeholder.
+       */
+      cardActivity?: CardActivityEntry;
 }
 
 function isImageFileName(name: string): boolean {
@@ -475,6 +495,8 @@ export const TaskCard = React.memo(function TaskCard({
       reserveLeadingSlot,
       onAdvanceTask,
       advanceColor,
+      sendToAgent,
+      cardActivity,
 }: Props) {
       const isInProgress = col.id === "in-progress";
       const isDone = col.id === "done";
@@ -754,6 +776,21 @@ export const TaskCard = React.memo(function TaskCard({
                             path as a column drop. */}
                         <div style={CARD_ACTIONS_STYLE}>
                               {advanceButton}
+                              {/* Send→agent (mock #5b): always in flow —
+                                  the cluster's reserved space never varies
+                                  with the roster, so the card rect cannot
+                                  shift. Copy stays flush right. */}
+                              {sendToAgent !== undefined && (
+                                    <SendToAgentButton
+                                          endpoint={sendToAgent.endpoint}
+                                          subscribersEndpoint={
+                                                sendToAgent.subscribersEndpoint
+                                          }
+                                          headers={sendToAgent.headers}
+                                          taskId={task.id}
+                                          title={task.title}
+                                    />
+                              )}
                               <CopyIdButton taskId={task.id} />
                         </div>
                   </div>
@@ -990,6 +1027,13 @@ export const TaskCard = React.memo(function TaskCard({
                               </span>
                         )}
                   </div>
+
+                  {/* Delivery activity line (mock #5a): one line after the
+                      meta row, only when the board's feed actually delivered
+                      an event for THIS task — absent ⇒ no node. */}
+                  {cardActivity !== undefined && (
+                        <CardActivityLine entry={cardActivity} />
+                  )}
 
                   {/* Children zone — INSIDE the card, animated via CSS grid rows */}
                   {(() => {

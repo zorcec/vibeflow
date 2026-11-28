@@ -136,6 +136,24 @@ export type {
   AgentChatMessage,
 } from "./components/AgentChatDrawer";
 export {
+  SendToAgentButton,
+  addressedMessage,
+  SEND_TO_AGENT_DISABLED_TIP,
+} from "./components/SendToAgentButton";
+export type { SendToAgentSubscriber } from "./components/SendToAgentButton";
+export {
+  CardActivityLine,
+  cardActivityReduce,
+  useBoardCardActivity,
+  CARD_ACTIVITY_IDLE_AFTER_MS,
+  CARD_ACTIVITY_POLL_MS,
+  CARD_ACTIVITY_LIMIT,
+} from "./components/CardActivityLine";
+export type {
+  CardActivityEntry,
+  BoardCardActivity,
+} from "./components/CardActivityLine";
+export {
   TaskCard as KanbanTaskCard,
   StatusDot,
   resolveTaskCardBorderColor,

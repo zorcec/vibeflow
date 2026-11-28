@@ -597,4 +597,22 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
       { name: "Default", covers: "renders; structural axe clean (contrast is swept by scripts/a11y-sweep.mjs)" },
     ],
   },
+  {
+    component: "SendToAgentButton",
+    storyFile: "stories/kanban/send-to-agent-button.stories.tsx",
+    title: "Design System/Kanban/SendToAgentButton",
+    stories: [
+      { name: "WithRoster", covers: "popover opens with aria-expanded, lists the live roster with each row's addressed-text preview, Escape closes — no send on render" },
+      { name: "NoLiveAgent", covers: "empty roster shows the honest message in the popover and leaves the closed trigger disabled with the tooltip" },
+    ],
+  },
+  {
+    component: "CardActivityLine",
+    storyFile: "stories/kanban/card-activity-line.stories.tsx",
+    title: "Design System/Kanban/CardActivityLine",
+    stories: [
+      { name: "Fresh", covers: "agent · what · age on one fixed-height ellipsised line with a dashed top border, tokens only" },
+      { name: "Idle", covers: "past 5 minutes the line reads 'idle, watching' muted — never a frozen age" },
+    ],
+  },
 ];

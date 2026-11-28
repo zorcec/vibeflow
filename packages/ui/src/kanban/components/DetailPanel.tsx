@@ -28,6 +28,7 @@ import RelationsSection from "./RelationsSection";
 import { VerifyIndicator, displayedVerifyState } from "./VerifyIndicator";
 import { TaskActivityLog } from "./TaskActivityLog";
 import { AgentChatDrawer } from "./AgentChatDrawer";
+import { SendToAgentButton } from "./SendToAgentButton";
 import { AttentionBadge } from "../../AttentionBadge";
 
 import { linkSetKey, tagSetKey, diffTagLists } from "../fieldChanges";
@@ -1531,6 +1532,20 @@ export function DetailPanel({
                   ↩
                 </button>
               )}
+            {/* Send→agent (mock #5b): the panel-header twin of the card's
+                button, same shared component, docked before fullscreen so the
+                header's button row keeps its rhythm. Host decides through the
+                existing `chat` endpoints — unwired host renders nothing. */}
+            {!isAdd && task && chat !== undefined && (
+              <SendToAgentButton
+                endpoint={chat.endpoint}
+                subscribersEndpoint={chat.subscribersEndpoint}
+                headers={chat.headers}
+                taskId={task.id}
+                title={title}
+                size={26}
+              />
+            )}
             <button
               id="dp-fullscreen-toggle"
               onClick={onToggleFullscreen}
