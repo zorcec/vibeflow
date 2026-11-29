@@ -1,4 +1,5 @@
 import React from "react";
+import { feedGet, useHeadersRef } from "../feed-request";
 import {
   agoLabel,
   eventDetail,
@@ -205,9 +206,7 @@ export function useBoardCardActivity(
   pollIntervalMs: number = CARD_ACTIVITY_POLL_MS,
 ): BoardCardActivity | null {
   const [state, setState] = React.useState<BoardCardActivity | null>(null);
-  const headersKey = JSON.stringify(headers ?? {});
-  const headersRef = React.useRef(headers);
-  headersRef.current = headers;
+  const [headersRef, headersKey] = useHeadersRef(headers);
 
   React.useEffect(() => {
     if (endpoint === undefined || endpoint === "") return;
@@ -225,13 +224,10 @@ export function useBoardCardActivity(
       controller?.abort();
       controller = new AbortController();
       try {
-        const res = await fetch(
+        const res = await feedGet(
           `${endpoint}?limit=${CARD_ACTIVITY_LIMIT}`,
-          {
-            headers: headersRef.current,
-            cache: "no-store",
-            signal: controller.signal,
-          },
+          headersRef.current,
+          controller.signal,
         );
         if (cancelled || !res.ok) return;
         const body: unknown = await res.json();

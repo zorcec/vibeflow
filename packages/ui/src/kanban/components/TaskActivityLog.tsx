@@ -1,4 +1,5 @@
 import React from "react";
+import { feedGet, useHeadersRef } from "../feed-request";
 
 /**
  * Per-task activity log (ticket ylgq1p5o): the board's notification feed,
@@ -221,9 +222,7 @@ export function TaskActivityLog({
   const loadGen = React.useRef(0);
   // The task this component is showing, for the fetch URL + write guard.
   const taskIdRef = React.useRef(taskId);
-  const headersKey = JSON.stringify(headers ?? {});
-  const headersRef = React.useRef(headers);
-  headersRef.current = headers;
+  const [headersRef, headersKey] = useHeadersRef(headers);
 
   React.useEffect(() => {
     taskIdRef.current = taskId;
@@ -242,11 +241,7 @@ export function TaskActivityLog({
       controller = new AbortController();
       try {
         const url = `${endpoint}?taskId=${encodeURIComponent(asked)}&limit=${limit}`;
-        const res = await fetch(url, {
-          headers: headersRef.current,
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const res = await feedGet(url, headersRef.current, controller.signal);
         if (!res.ok) {
           if (!cancelled && loadGen.current === gen) {
             setFailed(true);

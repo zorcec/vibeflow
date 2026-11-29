@@ -1,4 +1,5 @@
 import React from "react";
+import { feedGet, useHeadersRef } from "../feed-request";
 import {
   parseSubscriberRows,
   postChatMessage,
@@ -188,9 +189,7 @@ export function AgentChatDrawer({
   const [cooldownUntil, setCooldownUntil] = React.useState(0);
   const [now, setNow] = React.useState(() => Date.now());
 
-  const headersKey = JSON.stringify(headers ?? {});
-  const headersRef = React.useRef(headers);
-  headersRef.current = headers;
+  const [headersRef, headersKey] = useHeadersRef(headers);
 
   // The roster the parse sees: updated on every roster read, read by the
   // ingest through a ref so the stream loop never restarts over a roster
@@ -219,11 +218,11 @@ export function AgentChatDrawer({
     const controller = new AbortController();
     const load = async (): Promise<void> => {
       try {
-        const res = await fetch(subscribersEndpoint, {
-          headers: headersRef.current,
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const res = await feedGet(
+          subscribersEndpoint,
+          headersRef.current,
+          controller.signal,
+        );
         if (cancelled || !res.ok) {
           if (!cancelled) setRosterFailed(true);
           return;
@@ -287,11 +286,7 @@ export function AgentChatDrawer({
         : `${base}${cursor !== null ? `&since=${encodeURIComponent(cursor)}` : ""}&wait=${CHAT_WAIT_BOUND_MS}`;
       let delay = pollIntervalMs;
       try {
-        const res = await fetch(url, {
-          headers: headersRef.current,
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const res = await feedGet(url, headersRef.current, controller.signal);
         if (cancelled || !res.ok) {
           if (!cancelled) schedule(first, pollIntervalMs);
           return;

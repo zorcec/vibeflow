@@ -7,6 +7,7 @@ import {
   postChatMessage,
   refusalLine,
 } from "./chat-client";
+import { feedGet, useHeadersRef } from "../feed-request";
 
 /**
  * Send → agent affordance (mock #5b, ticket vk4k14rtd255cb3t4l5nixp7): a
@@ -101,9 +102,7 @@ export function SendToAgentButton({
   const [sending, setSending] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const popoverRef = React.useRef<HTMLDivElement>(null);
-  const headersRef = React.useRef(headers);
-  headersRef.current = headers;
-  const headersKey = JSON.stringify(headers ?? {});
+  const [headersRef, headersKey] = useHeadersRef(headers);
 
   // ── Roster: fetched when the popover OPENS, never on a timer. ──
   React.useEffect(() => {
@@ -112,11 +111,11 @@ export function SendToAgentButton({
     const controller = new AbortController();
     const load = async (): Promise<void> => {
       try {
-        const res = await fetch(subscribersEndpoint, {
-          headers: headersRef.current,
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const res = await feedGet(
+          subscribersEndpoint,
+          headersRef.current,
+          controller.signal,
+        );
         if (cancelled || !res.ok) return;
         const body = (await res.json()) as { subscribers?: unknown };
         if (cancelled || !Array.isArray(body.subscribers)) return;

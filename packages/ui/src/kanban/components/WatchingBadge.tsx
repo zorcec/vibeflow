@@ -2,6 +2,7 @@ import React from "react";
 import { Eye } from "lucide-react";
 import { Button } from "../../primitives";
 import { shortId } from "../task-links";
+import { feedGet, useHeadersRef } from "../feed-request";
 // The ONE strict roster parse (deep review #2, S1) — shared with both chat
 // surfaces so the badge, the drawer and the send button read one parser.
 import { parseSubscriberRows } from "./chat-client";
@@ -230,9 +231,7 @@ export function WatchingBadge({
   // Headers are often inline object literals in the host; keying the effect
   // on their content (not identity) keeps one poll timer, while the ref
   // carries the latest values into the closure.
-  const headersKey = JSON.stringify(headers ?? {});
-  const headersRef = React.useRef(headers);
-  headersRef.current = headers;
+  const [headersRef, headersKey] = useHeadersRef(headers);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -241,11 +240,7 @@ export function WatchingBadge({
       controller?.abort();
       controller = new AbortController();
       try {
-        const res = await fetch(endpoint, {
-          headers: headersRef.current,
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const res = await feedGet(endpoint, headersRef.current, controller.signal);
         if (!res.ok) return;
         const body: unknown = await res.json();
         const next = snapshotFrom(body);
