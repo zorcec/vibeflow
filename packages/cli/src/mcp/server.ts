@@ -5,6 +5,8 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
+import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type {
   OperationContext,
   OperationNotice,
@@ -69,7 +71,10 @@ export function createMcpServer(
         inputSchema: tool.schema,
         annotations: tool.annotations,
       },
-      async (input: unknown) => invokeManifestTool(tool, ctx, input, session),
+      async (
+        input: unknown,
+        extra: RequestHandlerExtra<ServerRequest, ServerNotification>,
+      ) => invokeManifestTool(tool, ctx, input, session, extra),
     );
   }
 
@@ -256,6 +261,11 @@ export async function invokeManifestTool(
   // Scoping the refusal to real sessions keeps ambient credentials on a
   // dev box from flipping hand-built test contexts into false retargets.
   session?: McpSessionState,
+  // Ticket znk1bgzuuidb4156mrc3gzi0: the dispatch's per-call extra carries
+  // the client's `_meta.progressToken` and the notification sender; only
+  // the stdio/HTTP registration passes it (same pass-through rule as
+  // `session` — chat-MCP and hand-built callers simply send no progress).
+  extra?: RequestHandlerExtra<ServerRequest, ServerNotification>,
 ) {
   if (session) {
     const checked = await checkSessionTarget(ctx, session);
@@ -294,9 +304,44 @@ export async function invokeManifestTool(
     typeof input === "object" && input !== null
       ? (input as { boardId?: unknown }).boardId
       : undefined;
+  // Per-call progress (ticket znk1bgzuuidb4156mrc3gzi0): pi sends
+  // `_meta.progressToken` and resets its per-request timeout on EVERY
+  // notifications/progress message — the pull tool's streamed bytes and
+  // batch boundaries ride it so a long export never hits the 60 s default.
+  // Throttled to ≥800 ms between sends (a chunked read must not spam the
+  // wire); `force` lands batch boundaries unconditionally. No token → no
+  // notifications, behaviour unchanged. Like `boardId`, this lives on a
+  // per-call COPY of the context, never on the shared server ctx.
+  const progressToken = extra?._meta?.progressToken;
+  const sendProgress = extra?.sendNotification.bind(extra);
+  let progressSeq = 0;
+  let lastProgressAt = 0;
+  const onProgress =
+    progressToken === undefined ||
+    progressToken === null ||
+    sendProgress === undefined
+      ? undefined
+      : (message: string, progressOpts?: { force?: boolean }) => {
+          const now = Date.now();
+          if (progressOpts?.force !== true && now - lastProgressAt < 800) return;
+          lastProgressAt = now;
+          void sendProgress({
+            method: "notifications/progress",
+            params: { progressToken, progress: ++progressSeq, message },
+          }).catch(() => {
+            /* progress must never fail the tool call it describes */
+          });
+        };
   const callCtx: OperationContext =
-    typeof callBoardId === "string" && callBoardId.length > 0
-      ? { ...ctx, boardId: callBoardId }
+    (typeof callBoardId === "string" && callBoardId.length > 0) ||
+    onProgress !== undefined
+      ? {
+          ...ctx,
+          ...(typeof callBoardId === "string" && callBoardId.length > 0
+            ? { boardId: callBoardId }
+            : {}),
+          ...(onProgress !== undefined ? { onProgress } : {}),
+        }
       : ctx;
   let result: Awaited<ReturnType<typeof tool.run>>;
   try {

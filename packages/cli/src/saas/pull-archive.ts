@@ -158,6 +158,18 @@ export interface PullMergeOptions {
   preferLocal?: boolean;
   /** True: compute the summary without writing anything. */
   dryRun?: boolean;
+  /**
+   * Live journal session for a MULTI-BATCH pull (ticket
+   * znk1bgzuuidb4156mrc3gzi0): this batch's writes are appended to the
+   * session journal instead of opening and closing their own, so any
+   * later batch failure can roll the WHOLE pull back to its pre-pull
+   * bytes. The caller opens the session before batch 1 (after one
+   * `recoverPullJournal`) and drops it only after the last batch — the
+   * journal dir's presence keeps meaning "the merge is incomplete",
+   * including across a kill BETWEEN batches. Absent = today's
+   * single-merge journal, behaviour byte-identical.
+   */
+  journalSession?: PullJournal;
 }
 
 export interface PullMergeSummary {
@@ -197,6 +209,30 @@ export function emptyPullSummary(): PullMergeSummary {
     statusAdopted: 0,
     filesSkipped: 0,
     missingBytes: 0,
+  };
+}
+
+/**
+ * Sum two per-batch merge summaries into the one report a stitched pull
+ * returns — every counter is additive because the batches are disjoint
+ * (each task is served by exactly one window), so no field needs a
+ * max/merge rule of its own.
+ */
+export function addPullSummaries(
+  a: PullMergeSummary,
+  b: PullMergeSummary,
+): PullMergeSummary {
+  return {
+    added: a.added + b.added,
+    merged: a.merged + b.merged,
+    unchanged: a.unchanged + b.unchanged,
+    conflicts: a.conflicts + b.conflicts,
+    filesWritten: a.filesWritten + b.filesWritten,
+    filesIdentical: a.filesIdentical + b.filesIdentical,
+    filesKept: a.filesKept + b.filesKept,
+    statusAdopted: a.statusAdopted + b.statusAdopted,
+    filesSkipped: a.filesSkipped + b.filesSkipped,
+    missingBytes: a.missingBytes + b.missingBytes,
   };
 }
 
@@ -717,13 +753,66 @@ export function beginPullJournal(
 }
 
 /**
+ * Extend a LIVE journal session with one batch's planned write paths
+ * (ticket znk1bgzuuidb4156mrc3gzi0): back up the pre-pull bytes of every
+ * path not yet journaled, append the entries, and rewrite journal.json
+ * atomically (tmp + rename — the same complete-on-disk rule as begin, so
+ * a batch never writes a byte before its undo state exists).
+ *
+ * WHY per-path-at-first-touch instead of one up-front backup of the whole
+ * pull: the later batches' paths are not knowable before their archives
+ * arrive (the cursor is the server's), and batches are disjoint by cursor,
+ * so the FIRST touch of a path is by construction its pre-pull state.
+ * The first backup therefore wins — a repeat touch must never overwrite
+ * the original undo bytes with this pull's own output.
+ */
+export function extendPullJournalSession(
+  journal: PullJournal,
+  paths: string[],
+): void {
+  const seen = new Set(journal.entries.map((e) => e.path));
+  let entries = journal.entries;
+  for (const path of paths) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (!existsSync(path)) {
+      entries = [...entries, { path, created: true }];
+      continue;
+    }
+    const backup = join(journal.dir, `backup-${entries.length}`);
+    writeFileSync(backup, readFileSync(path));
+    entries = [...entries, { path, created: false, backup }];
+  }
+  const file = join(journal.dir, PULL_JOURNAL_FILE);
+  writeFileSync(file + ".tmp", JSON.stringify({ version: 1, entries }), "utf-8");
+  renameSync(file + ".tmp", file);
+  journal.entries = entries;
+}
+
+/**
+ * Drop a COMPLETED journal session: every batch's writes landed, so the
+ * backups are no longer the store's truth — the same removal rule as the
+ * single-merge journal (dir gone = merge complete). Called by the batch
+ * loop only after the LAST batch applied; any earlier exit leaves the
+ * journal for `recoverPullJournal` to undo.
+ */
+export function finishPullJournalSession(journal: PullJournal): void {
+  rmSync(journal.dir, { recursive: true, force: true });
+}
+
+/**
  * Undo a journal: restore every overwritten path from its backup, delete every
  * path the pull created, then drop the journal dir. Returns false when some
  * path could not be restored — the journal is kept so the next pull retries. A
  * journal dir with no readable journal.json never recorded a write and is
  * simply removed.
+ *
+ * Also the multi-batch rollback: a session journal spans every batch, so
+ * replaying it restores the WHOLE pull to its pre-pull bytes (the batch
+ * loop calls this when a later batch fails; `recoverPullJournal` calls it
+ * for a session a killed pull left behind).
  */
-function rollbackPullJournal(dir: string): boolean {
+export function rollbackPullJournal(dir: string): boolean {
   let entries: PullJournalEntry[] = [];
   try {
     const parsed: unknown = JSON.parse(
@@ -792,13 +881,37 @@ export function recoverPullJournal(projectDir: string): string[] {
  * writes in plan order, then drop the journal. Any throw inside the write
  * phase rolls the whole merge back before it reaches the caller, so a pull
  * that reports failure left the store exactly as it found it.
+ *
+ * With a `session` (multi-batch pull) the writes are appended to the LIVE
+ * session journal instead of a fresh one and the journal is NOT dropped:
+ * a throw rolls back EVERY batch so far (the whole pull, not just this
+ * batch), and the session survives for the next batch to extend when the
+ * writes land. Dropping it stays the final batch's caller's job.
  */
-function applyPullWrites(projectDir: string, writes: PullWrite[]): void {
+function applyPullWrites(
+  projectDir: string,
+  writes: PullWrite[],
+  session?: PullJournal,
+): void {
   if (writes.length === 0) return;
-  const journal = beginPullJournal(
-    projectDir,
-    writes.map((w) => w.path),
-  );
+  const paths = writes.map((w) => w.path);
+  if (session) {
+    extendPullJournalSession(session, paths);
+    try {
+      for (const write of writes) write.write();
+    } catch (err) {
+      const rolledBack = rollbackPullJournal(session.dir);
+      const cause = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        rolledBack
+          ? `Pull failed while writing to the local store; the WHOLE pull (every batch so far) was rolled back from its pre-pull journal, so the store is unchanged: ${cause}`
+          : `Pull failed while writing to the local store AND the rollback failed; the store is half-applied and the next pull will undo it from ${session.dir}: ${cause}`,
+        { cause: err },
+      );
+    }
+    return; // the session stays on disk — incomplete until the last batch
+  }
+  const journal = beginPullJournal(projectDir, paths);
   try {
     for (const write of writes) write.write();
   } catch (err) {
@@ -891,7 +1004,10 @@ export function applyPullEntries(
   // merge BEFORE planning, so this run plans against the store's real
   // pre-pull state. `dryRun` never writes — not even a rollback — and reports
   // the store exactly as it is, journal included.
-  if (!dryRun) recoverPullJournal(projectDir);
+  // A LIVE session must NOT be recovered here: its journal is this pull's
+  // own (rolling it back would undo batches that already landed) — the
+  // batch loop ran recoverPullJournal once before opening it.
+  if (!dryRun && opts?.journalSession === undefined) recoverPullJournal(projectDir);
 
   // ── Phase 1: plan every task write (reads only, no writes) ──
   const taskPlans: PullTaskPlan[] = [];
@@ -1149,8 +1265,9 @@ export function applyPullEntries(
   }
   // Journal first, then every planned write, then drop the journal: a throw
   // or a kill past this point leaves the store either fully applied or fully
-  // unchanged — never half.
-  if (!dryRun) applyPullWrites(projectDir, writes);
+  // unchanged — never half. A session keeps that guarantee ACROSS batches:
+  // its journal spans them all and only the final batch's caller drops it.
+  if (!dryRun) applyPullWrites(projectDir, writes, opts?.journalSession);
   summary.missingBytes = staging.missingBytes.length;
 
   if (ceilingTouched && !dryRun) invalidateSortKeyCeiling(projectDir);

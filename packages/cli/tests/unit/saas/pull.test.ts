@@ -14,6 +14,8 @@ import {
   fetchPullArchiveWithRetry,
   isPullRetryableStatus,
   readPullServerCode,
+  PULL_BATCH_LIMIT,
+  PULL_BATCH_MAX_BYTES,
 } from "../../../src/saas/pull.js";
 
 afterEach(() => {
@@ -185,5 +187,112 @@ describe("fetchPullArchiveWithRetry", () => {
     });
     expect(result.ok).toBe(false);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("fetchPullArchive — batched window", () => {
+  it("sends limit/maxBytes, and after= on continuations, beside boardId", async () => {
+    const bytes = gzipSync("archive");
+    const fetchImpl = vi.fn(async () => okBytes(bytes)) as unknown as typeof fetch;
+    const base = args(fetchImpl);
+    await fetchPullArchive({
+      ...base,
+      batch: { limit: PULL_BATCH_LIMIT, maxBytes: PULL_BATCH_MAX_BYTES },
+    });
+    await fetchPullArchive({
+      ...base,
+      batch: { limit: PULL_BATCH_LIMIT, maxBytes: PULL_BATCH_MAX_BYTES },
+      after: "t_9",
+    });
+    const urls = (fetchImpl as unknown as { mock: { calls: unknown[][] } }).mock.calls.map(
+      (c) => c[0] as string,
+    );
+    expect(urls[0]).toBe(
+      `https://api.example.test/api/v0/tasks/export/archive?boardId=b_1&limit=${PULL_BATCH_LIMIT}&maxBytes=${PULL_BATCH_MAX_BYTES}`,
+    );
+    expect(urls[1]).toBe(
+      `https://api.example.test/api/v0/tasks/export/archive?boardId=b_1&limit=${PULL_BATCH_LIMIT}&maxBytes=${PULL_BATCH_MAX_BYTES}&after=t_9`,
+    );
+    // The decision constants themselves — the bounds every request asks for.
+    expect(PULL_BATCH_LIMIT).toBe(100);
+    expect(PULL_BATCH_MAX_BYTES).toBe(512 * 1024);
+  });
+
+  it("reads complete/next-cursor headers into the batch state", async () => {
+    const more = new Response(gzipSync("part1"), {
+      status: 200,
+      headers: {
+        "x-vibeflow-export-complete": "false",
+        "x-vibeflow-export-next-cursor": "t_9",
+      },
+    });
+    const r1 = await fetchPullArchive(args(vi.fn(async () => more) as unknown as typeof fetch));
+    expect(r1.ok).toBe(true);
+    if (r1.ok) expect(r1.batch).toEqual({ complete: false, nextCursor: "t_9" });
+
+    const last = new Response(gzipSync("part2"), {
+      status: 200,
+      headers: { "x-vibeflow-export-complete": "true" },
+    });
+    const r2 = await fetchPullArchive(args(vi.fn(async () => last) as unknown as typeof fetch));
+    expect(r2.ok).toBe(true);
+    if (r2.ok) expect(r2.batch).toEqual({ complete: true, nextCursor: null });
+  });
+
+  it("an old server's headerless full archive reads as ONE complete batch", async () => {
+    const bytes = gzipSync("full archive");
+    const r = await fetchPullArchive(
+      args(vi.fn(async () => okBytes(bytes)) as unknown as typeof fetch),
+    );
+    expect(r.ok).toBe(true);
+    // No batch headers → complete, no cursor: the client must NOT loop.
+    if (r.ok) expect(r.batch).toEqual({ complete: true, nextCursor: null });
+  });
+
+  it("complete=false WITHOUT a cursor surfaces as nextCursor:null (the caller must fail loudly)", async () => {
+    const res = new Response(gzipSync("part"), {
+      status: 200,
+      headers: { "x-vibeflow-export-complete": "false" },
+    });
+    const r = await fetchPullArchive(args(vi.fn(async () => res) as unknown as typeof fetch));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.batch).toEqual({ complete: false, nextCursor: null });
+  });
+
+  it("streams the body and reports CUMULATIVE bytes to onProgress", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(3));
+        controller.enqueue(new Uint8Array(2));
+        controller.close();
+      },
+    });
+    const res = new Response(stream, {
+      status: 200,
+      headers: { "x-vibeflow-export-complete": "true" },
+    });
+    const seen: number[] = [];
+    const r = await fetchPullArchive({
+      ...args(vi.fn(async () => res) as unknown as typeof fetch),
+      onProgress: (received) => seen.push(received),
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.bytes).toHaveLength(5);
+    // Cumulative, once per chunk — the seam MCP progress hangs off.
+    expect(seen).toEqual([3, 5]);
+  });
+
+  it("a reset WHILE streaming is a retryable failure, never a throw", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2));
+        controller.error(new Error("connection reset"));
+      },
+    });
+    const res = new Response(stream, { status: 200 });
+    const r = await fetchPullArchive(
+      args(vi.fn(async () => res) as unknown as typeof fetch),
+    );
+    expect(r).toMatchObject({ ok: false, status: null, retryable: true });
   });
 });

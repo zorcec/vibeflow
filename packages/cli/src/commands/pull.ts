@@ -45,11 +45,22 @@ import type { OperationNotice } from "../core/operations.js";
 import { emitAfterHook, type HookScope } from "../core/hooks/emit.js";
 import { defaultToolForActivity } from "../core/hooks/tools.js";
 import { saasFailure } from "../saas/failure.js";
-import { fetchPullArchiveWithRetry } from "../saas/pull.js";
+import {
+  fetchPullArchiveWithRetry,
+  PULL_BATCH_LIMIT,
+  PULL_BATCH_MAX_BYTES,
+  type PullFetchFailure,
+} from "../saas/pull.js";
 import {
   runPullFromBytes,
   emptyPullSummary,
+  addPullSummaries,
   PullVerifyError,
+  beginPullJournal,
+  finishPullJournalSession,
+  recoverPullJournal,
+  rollbackPullJournal,
+  type PullJournal,
   type PullMergeSummary,
 } from "../saas/pull-archive.js";
 
@@ -61,6 +72,13 @@ export interface PullOptions {
   preferLocal?: boolean;
   dryRun?: boolean;
   json?: boolean;
+  /**
+   * MCP progress seam (ticket znk1bgzuuidb4156mrc3gzi0): called with
+   * human-readable fetch/apply updates; `force` lands a message even when
+   * the sender throttles (batch boundaries must reset pi's per-request
+   * timeout). Absent on the CLI — stdout is the report, not a wire.
+   */
+  onProgress?: (message: string, opts?: { force?: boolean }) => void;
   /**
    * Suppress ALL console output (MCP/stdout-is-JSON-RPC callers). The
    * returned PullResult carries everything the human lines would print.
@@ -262,7 +280,12 @@ export async function pull(
     }
   }
 
-  const fetched = await fetchPullArchiveWithRetry({
+  // Bounded batches (ticket znk1bgzuuidb4156mrc3gzi0): every request asks
+  // for the decision-constant window (PULL_BATCH_LIMIT /
+  // PULL_BATCH_MAX_BYTES — the math lives there). An old server ignores
+  // the params, answers the full archive, and reads as ONE complete batch:
+  // the historical path, byte-identical.
+  const fetchArgs = {
     apiUrl,
     token,
     // The resolved `--board` id scopes this fetch (ticket 605e503c): the
@@ -271,24 +294,37 @@ export async function pull(
     // account holds more than one board.
     headers: scopeHeaderFor(boardId),
     boardId,
-  });
+    batch: { limit: PULL_BATCH_LIMIT, maxBytes: PULL_BATCH_MAX_BYTES },
+    // Streamed body bytes → MCP progress (pi resets its per-request
+    // timeout on every message); the MCP boundary throttles the sends.
+    onProgress: (received: number) =>
+      opts.onProgress?.(`Pull: received ${Math.round(received / 1024)} KB`),
+  };
+  opts.onProgress?.(`Pull: fetching board ${boardLabel}…`, { force: true });
+  const fetched = await fetchPullArchiveWithRetry(fetchArgs);
 
-  if (!fetched.ok) {
+  // ONE failure renderer for every batch fetch (first or continuation).
+  // A retry loop already ran inside the fetch for transient failures; what
+  // returns here is final. Plan refusals and caps are non-retryable by
+  // construction (see saas/failure.ts) — the message says the fix.
+  // `rollbackNote` carries the multi-batch truth: what a failed
+  // continuation did to the batches already applied.
+  const reportFetchFailure = (
+    failure2: PullFetchFailure,
+    rollbackNote = "",
+  ): PullResult => {
     const failure = saasFailure({
       code: "HTTP_ERROR",
-      ...(fetched.status === null ? {} : { status: fetched.status }),
-      ...(fetched.serverCode ? { serverCode: fetched.serverCode } : {}),
+      ...(failure2.status === null ? {} : { status: failure2.status }),
+      ...(failure2.serverCode ? { serverCode: failure2.serverCode } : {}),
     });
-    // A retry loop already ran inside the fetch for transient failures; what
-    // returns here is final. Plan refusals and caps are non-retryable by
-    // construction (see saas/failure.ts) — the message says the fix.
     const detail =
-      fetched.serverCode !== null
-        ? ` (server: ${fetched.serverCode})`
-        : fetched.status !== null
-          ? ` (HTTP ${fetched.status})`
+      failure2.serverCode !== null
+        ? ` (server: ${failure2.serverCode})`
+        : failure2.status !== null
+          ? ` (HTTP ${failure2.status})`
           : "";
-    const message = `${failure.code === "E_PLAN_REQUIRED" ? failure.suggestion ?? "Export not allowed." : `Pull failed${detail}.`}${failure.suggestion && failure.code !== "E_PLAN_REQUIRED" ? ` ${failure.suggestion}` : ""}`;
+    const message = `${failure.code === "E_PLAN_REQUIRED" ? failure.suggestion ?? "Export not allowed." : `Pull failed${detail}.`}${failure.suggestion && failure.code !== "E_PLAN_REQUIRED" ? ` ${failure.suggestion}` : ""}${rollbackNote}`;
     if (opts.json) {
       console.log(
         JSON.stringify({
@@ -325,7 +361,9 @@ export async function pull(
       board: boardLabel,
       notices: [{ code: failure.code, message }],
     };
-  }
+  };
+
+  if (!fetched.ok) return reportFetchFailure(fetched);
 
   // Pre-gate (Stage 2, ADR-0006): pull INTENT (mode only — no single
   // task exists); runs after auth/scope, before the first store write.
@@ -372,25 +410,99 @@ export async function pull(
     }
   }
 
-  let summary: PullMergeSummary;
+  // One session across EVERY batch when the first response says more
+  // remains (ticket znk1bgzuuidb4156mrc3gzi0): pre-pull bytes are backed
+  // up as each batch first touches a path, the session journal is dropped
+  // only after the last batch, and ANY failure below rolls the whole pull
+  // back — the store ends exactly as it started. The single-batch path
+  // (small board, or an old server's full archive) keeps its per-merge
+  // journal: byte-identical to today.
+  let summary = emptyPullSummary();
+  let session: PullJournal | null = null;
   try {
-    ({ summary } = await runPullFromBytes(targetDir, fetched.bytes, {
-      preferRemote: opts.preferRemote === true,
-      preferLocal: opts.preferLocal === true,
-      dryRun,
-    }));
+    if (!fetched.batch.complete && !dryRun) {
+      // One recover first (a killed pull's journal must not be the merge
+      // basis), then the session opens EMPTY — its presence on disk from
+      // here means "this pull is incomplete".
+      recoverPullJournal(targetDir);
+      session = beginPullJournal(targetDir, []);
+    }
+    let current = fetched;
+    let batchNo = 1;
+    let sentAfter: string | null = null;
+    for (;;) {
+      const applied = await runPullFromBytes(targetDir, current.bytes, {
+        preferRemote: opts.preferRemote === true,
+        preferLocal: opts.preferLocal === true,
+        dryRun,
+        ...(session ? { journalSession: session } : {}),
+      });
+      summary = addPullSummaries(summary, applied.summary);
+      if (current.batch.complete) break;
+      const nextAfter = current.batch.nextCursor;
+      // A window that cannot advance must fail loudly: guessing (or
+      // looping on) the next cursor silently truncates or hangs a pull.
+      if (nextAfter === null || nextAfter === sentAfter) {
+        throw new Error(
+          nextAfter === null
+            ? "export server reported an incomplete batch without a next cursor (protocol violation); refusing to guess the next window"
+            : "export server repeated the batch cursor (protocol violation); refusing to loop on a window that cannot advance",
+        );
+      }
+      sentAfter = nextAfter;
+      opts.onProgress?.(
+        `Pull: batch ${batchNo} applied — fetching the next window…`,
+        { force: true },
+      );
+      const next = await fetchPullArchiveWithRetry({ ...fetchArgs, after: nextAfter });
+      if (!next.ok) {
+        // A continuation fetch failed: undo every batch applied so far,
+        // then report exactly like a first-batch failure.
+        const note =
+          session === null
+            ? ""
+            : rollbackPullJournal(session.dir)
+              ? " Every earlier batch was rolled back — the local store is unchanged."
+              : " Earlier batches could not be rolled back here; the next pull will undo them from the journal it finds.";
+        session = null;
+        return reportFetchFailure(next, note);
+      }
+      batchNo += 1;
+      current = next;
+    }
+    if (session) {
+      // Last batch landed: drop the session — dir gone = merge complete.
+      finishPullJournalSession(session);
+      session = null;
+    }
   } catch (err) {
+    // ANY batch failure rolls the whole pull back when a session is live
+    // (its journal holds pre-pull bytes for every path batches 1..N
+    // touched), so a failed multi-batch pull leaves the store
+    // byte-identical to its pre-pull state.
+    const rollbackState =
+      session === null
+        ? "none"
+        : rollbackPullJournal(session.dir)
+          ? "done"
+          : "failed";
+    session = null;
     const message = err instanceof Error ? err.message : String(err);
-    // A verification failure throws before the first store write, so the
-    // "nothing written" claim holds; any other throw (I/O mid-apply) may
-    // have left partial writes behind and must not make that claim.
+    // A verification failure throws before that batch's first store write,
+    // so in single-batch mode the "nothing written" claim holds; in
+    // multi-batch mode the rollback above makes it hold either way.
     const verified = err instanceof PullVerifyError;
     const prefix = verified
       ? "Pull archive failed verification"
       : "Pull failed while applying the archive";
-    const aftermath = verified
-      ? "Nothing was written to the local store."
-      : "The pull stopped partway — some changes may already have been written.";
+    const aftermath =
+      rollbackState === "done"
+        ? "Nothing was written to the local store (every batch was rolled back)."
+        : rollbackState === "failed"
+          ? "The pull stopped partway — earlier batches could not be rolled back; the next pull will undo them from the journal it finds."
+          : verified
+            ? "Nothing was written to the local store."
+            : "The pull stopped partway — some changes may already have been written.";
     if (opts.json) {
       console.log(
         JSON.stringify({ ok: false, code: "PULL_VERIFY_FAILED", message, retryable: false }),

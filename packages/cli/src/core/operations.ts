@@ -65,6 +65,16 @@ export interface OperationContext {
   boardId?: string;
   store?: TaskStore;
   artifacts?: LocalArtifactStore;
+  /**
+   * Per-call MCP progress sender (ticket znk1bgzuuidb4156mrc3gzi0): set
+   * by `invokeManifestTool` when the client sent a `_meta.progressToken`
+   * (pi resets its per-request timeout on EVERY `notifications/progress`
+   * message — that is what keeps a long `pull` export alive), read by
+   * operations that run long enough to need it. Absent on direct callers,
+   * the chat-MCP surface, and clients that do not ask — then nothing
+   * sends and behaviour is unchanged.
+   */
+  onProgress?: (message: string, opts?: { force?: boolean }) => void;
 }
 
 // ── Result wrapper ─────────────────────────────────────────────────────────
@@ -388,6 +398,9 @@ export async function pullFromBoard(
       json: true,
       silent: true,
       ...(ctx.hookBypass === true ? { hookBypass: true as const } : {}),
+      // Batch boundaries + streamed bytes → progress notifications when
+      // the client asked for them (ticket znk1bgzuuidb4156mrc3gzi0).
+      ...(ctx.onProgress ? { onProgress: ctx.onProgress } : {}),
     });
     // pull() returns void on early exits (no login, no board selected).
     // Normalise to an object so the success envelope is always

@@ -29,6 +29,11 @@ import {
   mergePullLinks,
   applyPullEntries,
   beginPullJournal,
+  extendPullJournalSession,
+  finishPullJournalSession,
+  rollbackPullJournal,
+  recoverPullJournal,
+  addPullSummaries,
   verifyPullStaging,
   stagePullArchive,
   runPullFromBytes,
@@ -1292,5 +1297,209 @@ describe("pull linked/stale rule — the record decides what materialises", () =
     // Independently recount: exactly one new file on disk after both pulls.
     const filesDir = join(projectDir, ".vibeflow", "tasks", "files", "legit-1");
     expect(readdirSync(filesDir)).toEqual(["a.txt"]);
+  });
+});
+
+// Multi-batch atomicity (ticket znk1bgzuuidb4156mrc3gzi0): one journal
+// session spans every batch of a stitched pull — pre-pull bytes are backed
+// up as each batch first touches a path, a later batch's failure rolls the
+// WHOLE pull back, and a kill between batches leaves the journal for the
+// next pull to undo. The safety model is the single-merge journal's, just
+// scoped across batches: presence still means "incomplete".
+describe("journal sessions — multi-batch atomicity", () => {
+  function snapshotStore(): Map<string, string> {
+    const root = join(projectDir, ".vibeflow");
+    const out = new Map<string, string>();
+    if (!existsSync(root)) return out;
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const abs = join(dir, entry.name);
+        if (entry.isDirectory()) walk(abs);
+        else if (entry.isFile()) {
+          out.set(abs.slice(root.length + 1), sha256Hex(readFileSync(abs)));
+        }
+      }
+    };
+    walk(root);
+    return out;
+  }
+
+  function journalDirs(): string[] {
+    const proto = join(projectDir, ".vibeflow");
+    if (!existsSync(proto)) return [];
+    return readdirSync(proto).filter((e) => e.startsWith(".pull-journal-"));
+  }
+
+  function stagingFor(
+    tasks: Array<{ clientId: string; record: Record<string, unknown> }>,
+  ): PullStaging {
+    return {
+      manifest: {
+        version: 1,
+        taskCount: tasks.length,
+        fileCount: 0,
+        tasks: tasks.map((t) => ({ cliId: t.clientId, hash: hashTaskRecord(t.record) })),
+        files: [],
+      },
+      tasks,
+      files: [],
+      missingBytes: [],
+    };
+  }
+
+  it("extend backs up pre-pull bytes ONCE (first touch wins) and finish drops the session", () => {
+    writeTask("t1", taskRecord("t1", { title: "pre-pull" }));
+    const t1Path = join(projectDir, ".vibeflow", "tasks", "2026-01-01", "t1.json");
+    const prePull = readFileSync(t1Path, "utf-8");
+
+    const session = beginPullJournal(projectDir, []);
+    expect(journalDirs()).toHaveLength(1);
+
+    extendPullJournalSession(session, [t1Path]);
+    expect(session.entries).toHaveLength(1);
+    // Batch 1 rewrites the path…
+    writeFileSync(t1Path, JSON.stringify({ ...taskRecord("t1"), title: "batch1" }));
+    // …and a repeat touch must NOT overwrite the original undo bytes with
+    // this pull's own output: the FIRST backup is the pre-pull state.
+    extendPullJournalSession(session, [t1Path]);
+    expect(session.entries).toHaveLength(1);
+    writeFileSync(t1Path, JSON.stringify({ ...taskRecord("t1"), title: "batch2" }));
+
+    expect(rollbackPullJournal(session.dir)).toBe(true);
+    expect(readFileSync(t1Path, "utf-8")).toBe(prePull);
+    expect(journalDirs()).toEqual([]);
+
+    // finish is the success path: dir gone = merge complete.
+    const session2 = beginPullJournal(projectDir, []);
+    finishPullJournalSession(session2);
+    expect(journalDirs()).toEqual([]);
+  });
+
+  it("a batch failure under a session rolls the WHOLE pull back to pre-pull bytes", () => {
+    writeTask("e1", taskRecord("e1", { sortKey: "0001", title: "pre-pull" }));
+    // The I/O sabotage is part of the baseline: a regular file where the
+    // SECOND batch's task files dir must be created (mkdirSync throws
+    // ENOTDIR mid-write). Batch 1 never touches files/n2, so creating it
+    // up front changes nothing until batch 2 executes.
+    const filesDir = join(projectDir, ".vibeflow", "tasks", "files");
+    mkdirSync(filesDir, { recursive: true });
+    writeFileSync(join(filesDir, "n2"), "a regular file where a task dir belongs");
+    const before = snapshotStore();
+
+    const session = beginPullJournal(projectDir, []);
+    // Batch 1 lands: one rewrite + one added task, journal stays ALIVE
+    // (the session is only finished after the last batch).
+    applyPullEntries(
+      projectDir,
+      stagingFor([
+        { clientId: "e1", record: taskRecord("e1", { sortKey: "0001", title: "from batch1" }) },
+        { clientId: "n1", record: taskRecord("n1", { sortKey: "0010" }) },
+      ]),
+      { journalSession: session, preferRemote: true },
+    );
+    expect(journalDirs()).toHaveLength(1);
+    expect(readStoredTask("e1").title).toBe("from batch1");
+
+    const n2Record = taskRecord("n2", { sortKey: "0011" });
+    const n2Bytes = Buffer.from("n2 bytes");
+    const batch2: PullStaging = {
+      manifest: {
+        version: 1,
+        taskCount: 1,
+        fileCount: 1,
+        tasks: [{ cliId: "n2", hash: hashTaskRecord(n2Record) }],
+        files: [
+          { cliId: "n2", name: "doc.txt", size: n2Bytes.length, sha256: sha256Hex(n2Bytes) },
+        ],
+      },
+      tasks: [{ clientId: "n2", record: n2Record }],
+      files: [{ clientId: "n2", name: "doc.txt", data: n2Bytes }],
+      missingBytes: [],
+    };
+    expect(() =>
+      applyPullEntries(projectDir, batch2, { journalSession: session }),
+    ).toThrow(/WHOLE pull.*rolled back/);
+
+    // NOT half: batch 1's rewrite and add are undone too — the store is
+    // byte-identical to its pre-pull state, and the journal went with it.
+    expect([...snapshotStore().entries()]).toEqual([...before.entries()]);
+    expect(readStoredTask("e1").title).toBe("pre-pull");
+    expect(
+      existsSync(join(projectDir, ".vibeflow", "tasks", "2026-01-01", "n1.json")),
+    ).toBe(false);
+    expect(journalDirs()).toEqual([]);
+  });
+
+  it("a kill between batches leaves the session journal; the next pull undoes it", () => {
+    writeTask("e1", taskRecord("e1", { sortKey: "0001", title: "pre-pull" }));
+    const before = snapshotStore();
+
+    const session = beginPullJournal(projectDir, []);
+    applyPullEntries(
+      projectDir,
+      stagingFor([
+        { clientId: "e1", record: taskRecord("e1", { sortKey: "0001", title: "from batch1" }) },
+        { clientId: "n1", record: taskRecord("n1", { sortKey: "0010" }) },
+      ]),
+      { journalSession: session },
+    );
+    // …kill here: batch 1 landed, the session was never finished.
+    expect(journalDirs()).toHaveLength(1);
+
+    // The next pull recovers BEFORE it plans (nothing is mid-apply), then
+    // plans cleanly against the restored store.
+    expect(recoverPullJournal(projectDir)).toHaveLength(1);
+    expect([...snapshotStore().entries()]).toEqual([...before.entries()]);
+    expect(journalDirs()).toEqual([]);
+
+    const emptyStaging: PullStaging = {
+      manifest: { version: 1, taskCount: 0, fileCount: 0 },
+      tasks: [],
+      files: [],
+      missingBytes: [],
+    };
+    const summary = applyPullEntries(projectDir, emptyStaging, {});
+    expect(summary.added + summary.merged).toBe(0);
+    expect(journalDirs()).toEqual([]);
+  });
+
+  it("a single-merge apply WITHOUT a session still opens and drops its own journal", () => {
+    writeTask("s1", taskRecord("s1", { title: "pre-pull" }));
+    const summary = applyPullEntries(
+      projectDir,
+      stagingFor([
+        { clientId: "s1", record: taskRecord("s1", { title: "merged" }) },
+        { clientId: "s2", record: taskRecord("s2", { sortKey: "0020" }) },
+      ]),
+      { preferRemote: true },
+    );
+    expect(summary.added).toBe(1);
+    expect(summary.merged).toBe(1);
+    // No session → no journal survives: the historical contract holds.
+    expect(journalDirs()).toEqual([]);
+  });
+
+  it("addPullSummaries sums every counter across batches", () => {
+    const zero = {
+      added: 0,
+      merged: 0,
+      unchanged: 0,
+      conflicts: 0,
+      filesWritten: 0,
+      filesIdentical: 0,
+      filesKept: 0,
+      statusAdopted: 0,
+      filesSkipped: 0,
+      missingBytes: 0,
+    };
+    const a = { ...zero, added: 2, filesWritten: 3 };
+    const b = { ...zero, added: 1, merged: 4, conflicts: 1 };
+    expect(addPullSummaries(a, b)).toEqual({
+      ...zero,
+      added: 3,
+      merged: 4,
+      conflicts: 1,
+      filesWritten: 3,
+    });
   });
 });
