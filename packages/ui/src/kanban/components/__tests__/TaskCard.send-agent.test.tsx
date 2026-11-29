@@ -11,10 +11,18 @@
  * - an EMPTY roster disables the trigger with the "no live agent" tooltip;
  * - selecting a row POSTs the message route with the @agent addressed text;
  * - a server 409 surfaces INLINE (and its roster flips the trigger honest);
- * - a closed button performs NO fetch over six intervals (roster on open only).
+ * - a closed button performs NO fetch over six intervals (roster on open only);
+ * - REVEAL (ticket xgpuimiardj70o65x430u9sk): the CARD trigger sits at
+ *   opacity 0 and lights up on card hover / its own keyboard focus exactly
+ *   like the cluster's other actions — opacity only, so the box keeps its
+ *   place in the tab order — while the detail-panel twin (no reveal class)
+ *   stays always visible.
  */
 import React from "react";
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   act,
   cleanup,
@@ -25,7 +33,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { TaskCard } from "../TaskCard";
-import { SEND_TO_AGENT_DISABLED_TIP } from "../SendToAgentButton";
+import { SEND_TO_AGENT_DISABLED_TIP, SendToAgentButton } from "../SendToAgentButton";
 import type { Task, Column, TaskStatus } from "../../types";
 
 const FEED = "/api/notifications";
@@ -297,5 +305,135 @@ describe("TaskCard send-to-agent button", () => {
     await act(async () => {});
     expect(fetchMock.mock.calls.length).toBe(afterOpen);
     expect(afterOpen).toBeLessThanOrEqual(1);
+  });
+});
+
+// ── Reveal contract (ticket xgpuimiardj70o65x430u9sk) ───────────────────
+/**
+ * The shipped stylesheet is injected into the rendered document; the box
+ * assertions read the RENDERED trigger through `getComputedStyle`, and the
+ * hover/focus reveal gates read parsed `CSSStyleRule`s out of the live CSSOM
+ * — the same split TaskCard.advance.test.tsx uses, because jsdom cannot
+ * activate `:hover`/`:focus-visible` on an element (a rule the CSS parser
+ * rejects can no longer satisfy them).
+ */
+beforeAll(() => {
+  const style = document.createElement("style");
+  style.textContent = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../kanban.css"),
+    "utf-8",
+  );
+  document.head.appendChild(style);
+});
+
+/** Every parsed style rule, with whether it sits inside a hover-gated media
+ * block and the media condition text of its enclosing block ("" at top level). */
+function styleRules(): Array<{
+  rule: CSSStyleRule;
+  hoverGated: boolean;
+  media: string;
+}> {
+  const out: Array<{ rule: CSSStyleRule; hoverGated: boolean; media: string }> = [];
+  const walk = (rules: CSSRuleList, hoverGated: boolean, media: string) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) out.push({ rule, hoverGated, media });
+      else if (rule instanceof CSSMediaRule) {
+        walk(
+          rule.cssRules,
+          hoverGated || /hover:\s*hover/.test(rule.conditionText),
+          rule.conditionText,
+        );
+      } else if (rule instanceof CSSSupportsRule) {
+        walk(rule.cssRules, hoverGated, media);
+      }
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules, false, "");
+  return out;
+}
+
+function selectorList(rule: CSSStyleRule): string[] {
+  return rule.selectorText.split(",").map((s) => s.trim());
+}
+
+describe("send-to-agent reveal on the card (xgpuimiardj70o65x430u9sk)", () => {
+  it("rests at opacity 0 with its 22px box still in flow and in the tab order", () => {
+    renderCard();
+    const trigger = screen.getByRole("button", { name: "Send to agent" });
+    expect(trigger).toHaveClass("task-card-send-to-agent");
+    const cs = getComputedStyle(trigger);
+    expect(cs.opacity).toBe("0");
+    expect(cs.width).toBe("22px");
+    expect(cs.height).toBe("22px");
+    // Opacity ONLY: never display/visibility — the box must stay in flow and
+    // reachable, so the card rect cannot shift and Tab still lands on it.
+    expect(cs.display).not.toBe("none");
+    expect(cs.visibility).not.toBe("hidden");
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("reveals on card hover only for hover-capable pointers (never on touch)", () => {
+    const reveals = styleRules().filter(({ rule }) =>
+      selectorList(rule).includes(".task-card:hover .task-card-send-to-agent"),
+    );
+    const gated = reveals.find(
+      ({ rule, hoverGated }) =>
+        hoverGated && rule.style.getPropertyValue("opacity") === "1",
+    );
+    expect(
+      gated,
+      "card-hover reveal must sit inside @media (hover: hover)",
+    ).toBeTruthy();
+    // …and no UNGATED card-hover reveal may exist alongside it.
+    const ungated = reveals.filter(({ hoverGated }) => !hoverGated);
+    expect(ungated, "no ungated card-hover reveal allowed").toEqual([]);
+  });
+
+  it("stays keyboard-reachable: its own focus reveals it", () => {
+    const focusRule = styleRules().find(({ rule }) =>
+      selectorList(rule).includes(".task-card-send-to-agent:focus-visible"),
+    );
+    expect(
+      focusRule,
+      ".task-card-send-to-agent:focus-visible rule must exist",
+    ).toBeTruthy();
+    expect(focusRule!.rule.style.getPropertyValue("opacity")).toBe("1");
+    expect(focusRule!.rule.style.getPropertyValue("pointer-events")).toBe("auto");
+  });
+
+  it("stays visible and tappable on touch (no hover on primary-touch devices)", () => {
+    const touch = styleRules().find(
+      ({ rule, media }) =>
+        selectorList(rule).includes(".task-card-send-to-agent") &&
+        /hover:\s*none|pointer:\s*coarse/.test(media),
+    );
+    expect(touch, "the coarse-pointer branch must exist").toBeTruthy();
+    expect(touch!.rule.style.getPropertyValue("opacity")).toBe("0.6");
+    expect(touch!.rule.style.getPropertyValue("pointer-events")).toBe("auto");
+  });
+
+  it("keeps the detail-panel header twin always visible (no reveal class there)", () => {
+    // Same component, panel header: it passes no className, so no reveal rule
+    // can match it — it is not a card action and must not fade in/out.
+    render(
+      <SendToAgentButton
+        endpoint="/api/notifications"
+        subscribersEndpoint="/api/notifications/subscribers"
+        taskId={TASK_ID}
+        title="Ship it"
+        size={26}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Send to agent" });
+    expect(trigger).not.toHaveClass("task-card-send-to-agent");
+    expect(trigger.className).toBe("");
+    // …and no reveal selector in kanban.css targets the un-classed trigger.
+    const bareReveals = styleRules().filter(
+      ({ rule }) =>
+        selectorList(rule).includes('[data-role="send-to-agent"]') ||
+        selectorList(rule).includes("button[data-role=send-to-agent]"),
+    );
+    expect(bareReveals).toEqual([]);
   });
 });

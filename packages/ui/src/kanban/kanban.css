@@ -466,6 +466,51 @@ body.h-screen {
 .task-card.dragging .task-card-advance {
  opacity: 0;
 }
+/* ── Send→agent trigger in the card's actions cluster (ticket xgpuimiardj70o65x430u9sk,
+   owner request "should appear on hover, same as other actions") ──
+   The EXACT reveal contract of the cluster's two siblings above
+   (.card-copy-id and .task-card-advance): the 22px box stays in flow at
+   rest and only opacity changes, so the card's rect cannot shift and the
+   button never leaves the tab order (never display/visibility). The class
+   is passed ONLY by TaskCard's cluster — the detail-panel header twin of
+   the same component passes no className, carries no class here, and stays
+   always visible. Box + colour stay in the component's inline styles (an
+   inline `background` outranks a :hover rule, so no background rule here). */
+.task-card-send-to-agent {
+ opacity: 0;
+ /* Hidden AND not hit-testable at rest, exactly like the advance chevron:
+    a click that lands where nothing is visible must not open the popover. */
+ pointer-events: none;
+ transition: opacity 0.1s, background 0.1s, color 0.1s;
+}
+@media (hover: hover) and (pointer: fine) {
+ .task-card:hover .task-card-send-to-agent {
+  opacity: 1;
+  pointer-events: auto;
+ }
+}
+/* Primary-touch devices never match `hover: hover`, so the reveal above
+   never fires — the trigger must be visible and tappable there (the same
+   rule the cluster's other controls follow, ticket 45a8e57c). */
+@media (hover: none), (pointer: coarse) {
+ .task-card-send-to-agent {
+  opacity: 0.6;
+  pointer-events: auto;
+ }
+}
+/* Keyboard: Tab reaches the button and its own focus reveals it (the
+   opacity-only rest state above never removed it from the tab order). */
+.task-card-send-to-agent:focus-visible {
+ opacity: 1;
+ pointer-events: auto;
+ outline: 2px solid color-mix(in srgb, var(--t-accent) 65%, transparent);
+ outline-offset: 1px;
+}
+/* Mid-drag the card is a drag source — the popover must not open from it
+   (same suppression as the advance chevron). */
+.task-card.dragging .task-card-send-to-agent {
+ opacity: 0;
+}
 /* 2e6b6b1f: in the details ID tile the pill must not outgrow the 11px
    value line. .card-copy-id's 22px min box made the ID value row 22px
    while Created stays text-height, pushing the ID underline ~6px below

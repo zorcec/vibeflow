@@ -15,10 +15,15 @@ import { feedGet, useHeadersRef } from "../feed-request";
  * header, shared by both surfaces.
  *
  * Contract:
- * - The trigger is ALWAYS in flow (own fixed box, no hover-only gating): the
- *   card rect can never shift with the roster, on hover, or on focus. This is
- *   the cross-cutting rule made structural — inline styles + `--t-*` tokens
- *   only, no CSS-class block.
+ * - The trigger is ALWAYS in flow (own fixed box): the card rect can never
+ *   shift with the roster, on hover, or on focus — reveal is opacity-only,
+ *   never `display`/`visibility`, so the button keeps its tab order either
+ *   way. Box and colour stay inline styles + `--t-*` tokens; `className` is
+ *   the one hook a host may pass to select a reveal rule in ITS stylesheet:
+ *   the card cluster passes `task-card-send-to-agent` (hover/focus reveal
+ *   beside the other card actions, ticket xgpuimiardj70o65x430u9sk — see
+ *   kanban.css), the detail-panel header twin passes none and stays always
+ *   visible.
  * - The roster is read from the subscribers route ON OPEN ONLY — no
  *   background poll. The server is the liveness authority, and a 409 carries
  *   the fresh roster back.
@@ -82,6 +87,13 @@ interface Props {
   title: string;
   /** Trigger box, px: 22 in the card cluster, 26 among the panel's header buttons. */
   size?: number;
+  /**
+   * Reveal class for the host's stylesheet — the card cluster passes
+   * `task-card-send-to-agent` so the trigger reveals on card hover/own
+   * focus like its cluster siblings. Omitted (the panel header) ⇒ no
+   * class ⇒ no reveal rule can match it: always visible.
+   */
+  className?: string;
 }
 
 export function SendToAgentButton({
@@ -91,6 +103,7 @@ export function SendToAgentButton({
   taskId,
   title,
   size = 22,
+  className,
 }: Props) {
   const [open, setOpen] = React.useState(false);
   /** null = not read yet — never "no agent" by guess. */
@@ -199,6 +212,7 @@ export function SendToAgentButton({
       ref={triggerRef}
       type="button"
       data-role="send-to-agent"
+      className={className}
       draggable={false}
       aria-label="Send to agent"
       aria-haspopup="dialog"

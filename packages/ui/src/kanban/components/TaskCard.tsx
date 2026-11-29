@@ -779,7 +779,13 @@ export const TaskCard = React.memo(function TaskCard({
                               {/* Send→agent (mock #5b): always in flow —
                                   the cluster's reserved space never varies
                                   with the roster, so the card rect cannot
-                                  shift. Copy stays flush right. */}
+                                  shift. `className` reveals it on card
+                                  hover / own keyboard focus EXACTLY like
+                                  the cluster's other actions (the
+                                  .task-card-send-to-agent rules in
+                                  kanban.css); opacity only, never
+                                  display:none, so the tab order is intact.
+                                  Copy stays flush right. */}
                               {sendToAgent !== undefined && (
                                     <SendToAgentButton
                                           endpoint={sendToAgent.endpoint}
@@ -789,6 +795,7 @@ export const TaskCard = React.memo(function TaskCard({
                                           headers={sendToAgent.headers}
                                           taskId={task.id}
                                           title={task.title}
+                                          className="task-card-send-to-agent"
                                     />
                               )}
                               <CopyIdButton taskId={task.id} />
