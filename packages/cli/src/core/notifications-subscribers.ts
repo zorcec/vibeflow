@@ -234,6 +234,53 @@ function describeFailure(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** Everything the four subscriber side-calls share about HOW to ask. */
+interface SubscriberRequest {
+  method: "GET" | "POST" | "DELETE";
+  /** Path appended to the subscribers route (the unsubscribe id). */
+  suffix?: string;
+  body?: unknown;
+  phase: string;
+  timeoutMs?: number;
+  /** Prefix of every transport failure sentence for this call. */
+  label: string;
+  noCredential: string;
+}
+
+/** The ONE request every subscriber side-calls make: the Response, or this call's own failure sentence — never a throw. */
+async function subscriberRequest(
+  projectDir: string,
+  target: NotificationTarget,
+  req: SubscriberRequest,
+  opts: SubscriberCallOptions,
+): Promise<{ ok: true; res: Response } | { ok: false; message: string }> {
+  let headers: Record<string, string> =
+    req.body === undefined ? {} : { "Content-Type": "application/json" };
+  if (target === "online") {
+    const online = await onlineHeaders(projectDir);
+    if (!online) return { ok: false, message: req.noCredential };
+    headers = { ...online, ...headers };
+  }
+  const url = `${subscribersUrl(projectDir, target)}${req.suffix ?? ""}`;
+  const init: RequestInit = {
+    method: req.method,
+    headers,
+    ...(req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
+  };
+  try {
+    const res = opts.fetchImpl
+      ? await opts.fetchImpl(url, init)
+      : // pi-lens-ignore: ts-ssrf — url is getApiUrl()/localhost + a constant path
+        await fetchWithTimeout(url, init, {
+          phase: req.phase,
+          timeoutMs: req.timeoutMs ?? SUBSCRIBER_REQUEST_TIMEOUT_MS,
+        });
+    return { ok: true, res };
+  } catch (err) {
+    return { ok: false, message: `${req.label}: ${describeFailure(err)}` };
+  }
+}
+
 /**
  * Register a follower, or refresh its heartbeat (the same POST). Idempotent
  * server-side: the badge counts the id once.
@@ -244,54 +291,34 @@ export async function registerNotificationSubscriber(
   identity: NotificationSubscriberIdentity,
   opts: SubscriberCallOptions = {},
 ): Promise<SubscriberCallResult> {
-  let headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (target === "online") {
-    const online = await onlineHeaders(projectDir);
-    if (!online) {
-      return {
-        ok: false,
-        message:
-          "No board credential for this project — the follower is not registered.",
-      };
-    }
-    headers = { ...online, "Content-Type": "application/json" };
+  const LABEL = "Subscriber registration failed";
+  const requested = await subscriberRequest(
+    projectDir,
+    target,
+    {
+      method: "POST",
+      body: {
+        subscriberId: identity.subscriberId,
+        agent: identity.agent,
+        // Omitted until something was delivered: an absent activity is the
+        // honest "no events yet", not a fabricated idle timestamp.
+        ...(identity.activity !== undefined ? { activity: identity.activity } : {}),
+        // Same rule for the claim: absent is "not working on anything", never
+        // a placeholder the board could render as a stale line.
+        ...(identity.current !== undefined ? { current: identity.current } : {}),
+      },
+      phase: "POST (notifications subscriber)",
+      label: LABEL,
+      noCredential:
+        "No board credential for this project — the follower is not registered.",
+    },
+    opts,
+  );
+  if (!requested.ok) return requested;
+  if (!requested.res.ok) {
+    return { ok: false, message: `${LABEL}: HTTP ${requested.res.status}` };
   }
-  const url = subscribersUrl(projectDir, target);
-  const init: RequestInit = {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      subscriberId: identity.subscriberId,
-      agent: identity.agent,
-      // Omitted until something was delivered: an absent activity is the
-      // honest "no events yet", not a fabricated idle timestamp.
-      ...(identity.activity !== undefined ? { activity: identity.activity } : {}),
-      // Same rule for the claim: absent is "not working on anything", never a
-      // placeholder the board could render as a stale line.
-      ...(identity.current !== undefined ? { current: identity.current } : {}),
-    }),
-  };
-  try {
-    const res = opts.fetchImpl
-      ? await opts.fetchImpl(url, init)
-      : // pi-lens-ignore: ts-ssrf — url is getApiUrl()/localhost + a constant path
-        await fetchWithTimeout(url, init, {
-          phase: "POST (notifications subscriber)",
-          timeoutMs: opts.timeoutMs ?? SUBSCRIBER_REQUEST_TIMEOUT_MS,
-        });
-    if (!res.ok) {
-      return {
-        ok: false,
-        message: `Subscriber registration failed: HTTP ${res.status}`,
-      };
-    }
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: `Subscriber registration failed: ${describeFailure(err)}`,
-    };
-  }
+  return { ok: true };
 }
 
 /** One live row as `GET .../subscribers` lists it — what `agents status` reads. */
@@ -315,50 +342,38 @@ export async function fetchNotificationSubscribers(
   | { ok: true; subscribers: NotificationSubscriberRow[] }
   | { ok: false; message: string }
 > {
-  let headers: Record<string, string> = {};
-  if (target === "online") {
-    const online = await onlineHeaders(projectDir);
-    if (!online) {
-      return { ok: false, message: "No board credential for this project." };
-    }
-    headers = online;
+  const LABEL = "Subscriber roster read failed";
+  const requested = await subscriberRequest(
+    projectDir,
+    target,
+    {
+      method: "GET",
+      phase: "GET (notifications subscribers)",
+      label: LABEL,
+      noCredential: "No board credential for this project.",
+    },
+    opts,
+  );
+  if (!requested.ok) return requested;
+  if (!requested.res.ok) {
+    return { ok: false, message: `${LABEL}: HTTP ${requested.res.status}` };
   }
-  const url = subscribersUrl(projectDir, target);
+  let body: { subscribers?: unknown };
   try {
-    const res = opts.fetchImpl
-      ? await opts.fetchImpl(url, { method: "GET", headers })
-      : // pi-lens-ignore: ts-ssrf — url is getApiUrl()/localhost + a constant path
-        await fetchWithTimeout(
-          url,
-          { method: "GET", headers },
-          {
-            phase: "GET (notifications subscribers)",
-            timeoutMs: opts.timeoutMs ?? SUBSCRIBER_REQUEST_TIMEOUT_MS,
-          },
-        );
-    if (!res.ok) {
-      return {
-        ok: false,
-        message: `Subscriber roster read failed: HTTP ${res.status}`,
-      };
-    }
-    const body = (await res.json()) as { subscribers?: unknown };
-    const subscribers: NotificationSubscriberRow[] = [];
-    if (Array.isArray(body.subscribers)) {
-      for (const raw of body.subscribers) {
-        const row = raw as Record<string, unknown>;
-        if (typeof row?.subscriberId === "string" && typeof row.agent === "string") {
-          subscribers.push({ subscriberId: row.subscriberId, agent: row.agent });
-        }
+    body = (await requested.res.json()) as { subscribers?: unknown };
+  } catch (err) {
+    return { ok: false, message: `${LABEL}: ${describeFailure(err)}` };
+  }
+  const subscribers: NotificationSubscriberRow[] = [];
+  if (Array.isArray(body.subscribers)) {
+    for (const raw of body.subscribers) {
+      const row = raw as Record<string, unknown>;
+      if (typeof row?.subscriberId === "string" && typeof row.agent === "string") {
+        subscribers.push({ subscriberId: row.subscriberId, agent: row.agent });
       }
     }
-    return { ok: true, subscribers };
-  } catch (err) {
-    return {
-      ok: false,
-      message: `Subscriber roster read failed: ${describeFailure(err)}`,
-    };
   }
+  return { ok: true, subscribers };
 }
 
 /**
@@ -378,44 +393,33 @@ export async function postSubscriberStatus(
   status: SubscriberStatus | null,
   opts: SubscriberCallOptions = {},
 ): Promise<{ ok: true } | { ok: false; code?: string; message: string }> {
-  let headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (target === "online") {
-    const online = await onlineHeaders(projectDir);
-    if (!online) {
-      return { ok: false, message: "No board credential for this project." };
-    }
-    headers = { ...online, "Content-Type": "application/json" };
+  const LABEL = "Status update failed";
+  const requested = await subscriberRequest(
+    projectDir,
+    target,
+    {
+      method: "POST",
+      body: { subscriberId, status },
+      phase: "POST (notifications subscriber status)",
+      label: LABEL,
+      noCredential: "No board credential for this project.",
+    },
+    opts,
+  );
+  if (!requested.ok) return requested;
+  if (!requested.res.ok) {
+    const parsed = (await requested.res.json().catch(() => null)) as {
+      code?: unknown;
+      error?: unknown;
+    } | null;
+    const code = typeof parsed?.code === "string" ? parsed.code : undefined;
+    const message =
+      typeof parsed?.error === "string"
+        ? parsed.error
+        : `${LABEL}: HTTP ${requested.res.status}`;
+    return { ok: false, ...(code !== undefined ? { code } : {}), message };
   }
-  const url = subscribersUrl(projectDir, target);
-  const init: RequestInit = {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ subscriberId, status }),
-  };
-  try {
-    const res = opts.fetchImpl
-      ? await opts.fetchImpl(url, init)
-      : // pi-lens-ignore: ts-ssrf — url is getApiUrl()/localhost + a constant path
-        await fetchWithTimeout(url, init, {
-          phase: "POST (notifications subscriber status)",
-          timeoutMs: opts.timeoutMs ?? SUBSCRIBER_REQUEST_TIMEOUT_MS,
-        });
-    if (!res.ok) {
-      const parsed = (await res.json().catch(() => null)) as {
-        code?: unknown;
-        error?: unknown;
-      } | null;
-      const code = typeof parsed?.code === "string" ? parsed.code : undefined;
-      const message =
-        typeof parsed?.error === "string"
-          ? parsed.error
-          : `Status update failed: HTTP ${res.status}`;
-      return { ok: false, ...(code !== undefined ? { code } : {}), message };
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, message: `Status update failed: ${describeFailure(err)}` };
-  }
+  return { ok: true };
 }
 
 /**
@@ -428,38 +432,25 @@ export async function unregisterNotificationSubscriber(
   subscriberId: string,
   opts: SubscriberCallOptions = {},
 ): Promise<SubscriberCallResult> {
-  let headers: Record<string, string> = {};
-  if (target === "online") {
-    const online = await onlineHeaders(projectDir);
-    // Without a credential the server cannot know the board; there is
-    // nothing to unsubscribe from (the TTL reaps the entry regardless).
-    if (!online) return { ok: false, message: "No board credential." };
-    headers = online;
+  const LABEL = "Subscriber unregister failed";
+  const requested = await subscriberRequest(
+    projectDir,
+    target,
+    {
+      method: "DELETE",
+      suffix: `/${encodeURIComponent(subscriberId)}`,
+      phase: "DELETE (notifications subscriber)",
+      timeoutMs: opts.timeoutMs ?? SUBSCRIBER_UNREGISTER_TIMEOUT_MS,
+      label: LABEL,
+      // Without a credential the server cannot know the board; there is
+      // nothing to unsubscribe from (the TTL reaps the entry regardless).
+      noCredential: "No board credential.",
+    },
+    opts,
+  );
+  if (!requested.ok) return requested;
+  if (!requested.res.ok) {
+    return { ok: false, message: `${LABEL}: HTTP ${requested.res.status}` };
   }
-  const url = `${subscribersUrl(projectDir, target)}/${encodeURIComponent(subscriberId)}`;
-  try {
-    const res = opts.fetchImpl
-      ? await opts.fetchImpl(url, { method: "DELETE", headers })
-      : // pi-lens-ignore: ts-ssrf — url is getApiUrl()/localhost + a constant path
-        await fetchWithTimeout(
-          url,
-          { method: "DELETE", headers },
-          {
-            phase: "DELETE (notifications subscriber)",
-            timeoutMs: opts.timeoutMs ?? SUBSCRIBER_UNREGISTER_TIMEOUT_MS,
-          },
-        );
-    if (!res.ok) {
-      return {
-        ok: false,
-        message: `Subscriber unregister failed: HTTP ${res.status}`,
-      };
-    }
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      message: `Subscriber unregister failed: ${describeFailure(err)}`,
-    };
-  }
+  return { ok: true };
 }
