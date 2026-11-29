@@ -285,9 +285,22 @@ export async function invokeManifestTool(
   const ambientScope = ctx.hookScope;
   ctx.hookScope = handle.scope;
   handle.target = { projectDir: ctx.projectDir, mode: ctx.mode };
+  // Per-call board scope (ticket cjdk7c1otcw1ugrhgnqwjttt): the optional
+  // `boardId` input rides onto a SHALLOW COPY of the context, never onto the
+  // shared per-server ctx — concurrent calls must not see each other's board.
+  // The strict schema already refused an unknown `boardId` before we get
+  // here, so only a tool that DECLARES the field can carry one.
+  const callBoardId =
+    typeof input === "object" && input !== null
+      ? (input as { boardId?: unknown }).boardId
+      : undefined;
+  const callCtx: OperationContext =
+    typeof callBoardId === "string" && callBoardId.length > 0
+      ? { ...ctx, boardId: callBoardId }
+      : ctx;
   let result: Awaited<ReturnType<typeof tool.run>>;
   try {
-    result = await tool.run(ctx, input);
+    result = await tool.run(callCtx, input);
   } finally {
     ctx.hookScope = ambientScope;
   }

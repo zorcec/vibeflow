@@ -37,7 +37,20 @@ import {
   type OperationPorts,
   type TaskStore,
 } from "./task-store.js";
-import { remoteTaskStore } from "./remote-task-store.js";
+import { remoteTaskStore, scopedRemoteTaskStore } from "./remote-task-store.js";
+
+/**
+ * The remote adapter a port resolution hands out (ticket cjdk7c1otcw1ugrhgnqwjttt).
+ *
+ * When the invocation's context carries a per-call `boardId` (an MCP tool
+ * input's optional board scope), the ports resolve to the SAME adapter bound
+ * to that board, so every read/claim/write of that one call is scoped to it —
+ * one mechanism, chosen here, never a per-tool special case. Without a
+ * `boardId` the singleton is returned and nothing changes.
+ */
+function remoteStoreFor(ctx: OperationContext): TaskStore {
+  return ctx.boardId ? scopedRemoteTaskStore(ctx.boardId) : remoteTaskStore;
+}
 
 /** Which store is authoritative for reads under an already-resolved mode. */
 export type ReadBackend = "local" | "remote";
@@ -64,7 +77,7 @@ export function resolveReadPorts(ctx: OperationContext): OperationPorts {
     };
   }
   if (resolveReadBackend(ctx.mode) === "remote") {
-    const store: TaskStore = remoteTaskStore;
+    const store: TaskStore = remoteStoreFor(ctx);
     return { store, artifacts: ctx.artifacts ?? localTaskStore };
   }
   return resolveOperationPorts(ctx);
@@ -89,7 +102,7 @@ export function resolveClaimPorts(ctx: OperationContext): OperationPorts {
     };
   }
   if (resolveReadBackend(ctx.mode) === "remote") {
-    const store: TaskStore = remoteTaskStore;
+    const store: TaskStore = remoteStoreFor(ctx);
     return { store, artifacts: ctx.artifacts ?? localTaskStore };
   }
   return resolveOperationPorts(ctx);
@@ -117,7 +130,7 @@ export function resolveWritePorts(ctx: OperationContext): OperationPorts {
     };
   }
   if (resolveReadBackend(ctx.mode) === "remote") {
-    const store: TaskStore = remoteTaskStore;
+    const store: TaskStore = remoteStoreFor(ctx);
     return { store, artifacts: ctx.artifacts ?? localTaskStore };
   }
   return resolveOperationPorts(ctx);

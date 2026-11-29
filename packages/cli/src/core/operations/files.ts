@@ -261,7 +261,13 @@ export async function attachStandalone(
       const { toRemoteWriteRefusal } = await import(
         "../remote-task-store.js"
       );
-      const uploaded = await uploadSaasFile(resolved.id, filename, bytes, ctx.projectDir);
+      const uploaded = await uploadSaasFile(
+        resolved.id,
+        filename,
+        bytes,
+        ctx.projectDir,
+        ctx.boardId,
+      );
       if (!uploaded.ok) {
         throw toRemoteWriteRefusal(
           uploaded.error,

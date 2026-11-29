@@ -128,6 +128,9 @@ export const ListTasksInput = z.object({
   children: z.boolean().default(false).describe(
     "Include child tasks in an UNFILTERED listing (default false: roots only, matching the board). A filtered query always includes matching children, so this flag only matters when no status/type/user/tag filter is given.",
   ),
+  boardId: z.string().min(1).optional().describe(
+    "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+  ),
 });
 export type ListTasksInputType = z.infer<typeof ListTasksInput>;
 
@@ -143,6 +146,9 @@ export const GetTaskInput = z.object({
     ),
   fields: z.array(z.string()).optional().describe(
     "Return only these task fields (e.g. [\"id\",\"title\",\"status\"]) instead of the full task with comments and files. Omit for full details.",
+  ),
+  boardId: z.string().min(1).optional().describe(
+    "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
   ),
 });
 export type GetTaskInputType = z.infer<typeof GetTaskInput>;
@@ -428,6 +434,9 @@ export const UpdateTaskInput = z.object({
     .describe(
       "REMOVE the listed links without touching the rest. Applied after clearLinks and after the links/addLinks merge.",
     ),
+  boardId: z.string().min(1).optional().describe(
+    "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+  ),
 });
 export type UpdateTaskInputType = z.infer<typeof UpdateTaskInput>;
 
@@ -444,6 +453,9 @@ export const ClaimNextTaskInput = z.object({
   ),
   dryRun: z.boolean().default(false).describe(
     "Preview only: name the task that WOULD be claimed without moving it to in-progress.",
+  ),
+  boardId: z.string().min(1).optional().describe(
+    "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
   ),
 });
 export type ClaimNextTaskInputType = z.infer<typeof ClaimNextTaskInput>;
@@ -469,6 +481,9 @@ export const AddCommentInput = z.object({
   dryRun: z.boolean().default(false).describe(
     "Preview only: validate the comment without writing it to the task.",
   ),
+  boardId: z.string().min(1).optional().describe(
+    "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+  ),
 });
 export type AddCommentInputType = z.infer<typeof AddCommentInput>;
 
@@ -493,6 +508,9 @@ export const AttachFileInput = z.object({
     ),
   dryRun: z.boolean().default(false).describe(
     "Preview only: validate the filename and payload without writing a file.",
+  ),
+  boardId: z.string().min(1).optional().describe(
+    "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
   ),
 });
 export type AttachFileInputType = z.infer<typeof AttachFileInput>;
@@ -856,7 +874,7 @@ export const MCP_TOOL_DECLARATIONS: McpToolDeclaration[] = [
     name: "verify_task",
     title: "Verify task",
     description:
-      "Run visual verification on a task with the Playwright engine: it loads the task's annotated page (url + selector) and compares the live element against the baseline captured at annotation time. MUTATES: every run appends a system comment with the outcome — pass dryRun to resolve the id and preview without launching a browser or writing anything. Pass `url` to check a different app URL for this run only, and `timeoutMs` (default 60000, refused VERIFY_TIMEOUT past it) for slow apps. A task with no baseline refuses with E_NO_BASELINE (re-annotate in `vibeflow kanban` to capture one); an unknown id with E_NOT_FOUND. Use it to check an annotated task before review; use update_task's setVerify to record the human verdict (this tool never sets it).",
+      "Run visual verification on a task with the Playwright engine: it loads the task's annotated page (url + selector) and compares the live element against the baseline captured at annotation time. MUTATES: every run appends a system comment with the outcome — pass dryRun to resolve the id and preview without launching a browser or writing anything. Pass `url` to check a different app URL for this run only, and `timeoutMs` (default 60000, refused VERIFY_TIMEOUT past it) for slow apps. A task with no baseline refuses with E_NO_BASELINE (re-annotate in `vibeflow kanban` to capture one); an unknown id with E_NOT_FOUND. Use it to check an annotated task before review; use update_task's setVerify to record the human verdict (this tool never sets it). Deliberately NO `boardId` field: the verify engine reads the task record and writes its system comment through the local store — it issues no board-scoped request, so a scope field here would silently do nothing; address a board with the other task tools instead.",
     cliRef: {
       command: "verify",
       flags: ["--json", "--url", "--timeout"],

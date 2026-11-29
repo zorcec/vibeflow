@@ -361,6 +361,28 @@ export const mcpOnlyFields: Record<string, string> = {
     "which feed to read. The CLI spells the same choice as two mutually exclusive flags (`--local` / `--online`, both classified in intentionallyNotExposed.flags), so the field is MCP-only in NAME and SHAPE (one enum vs two switches), not in capability. Omit it on either surface and the project's own connection decides.",
   "verify_task.timeoutMs":
     "per-call verification timeout, and the CLI equivalent DOES exist: `vibeflow verify <task-id> --timeout <ms>` bounds one run with the same unit (milliseconds), the same 1000-300000 range and the same 60000 default, through the same AbortSignal the engine already honours. The field is MCP-only in NAME and SHAPE (a camelCase input field with a default vs a `--timeout` flag that also defaults), not in capability. Kept because the dashed form G5 looks for is `--timeout-ms`, which is not a flag anyone types.",
+
+  // ── Per-call board scope (ticket cjdk7c1otcw1ugrhgnqwjttt) ─────────
+  // `boardId` on the task-scoped tools is the ONE per-call scope override:
+  // present → every request of that call carries `X-Vibeflow-Scope:
+  // <boardId>`; absent → byte-for-byte the project-pointer behaviour. The
+  // CLI has NO per-call --board on the task commands (it addresses the
+  // project's own board, ADR-0005 — --board exists only on pull/push), so
+  // no input field can spell a flag here: the capability is the server's
+  // own per-request scope header, surfaced as a field only over MCP, where
+  // a client may hold a boardId it learned from list_boards.
+  "list_tasks.boardId":
+    "per-call board scope: the CLI's task commands have no --board flag (they read the project's own board pointer, ADR-0005), so no input field can spell a flag — MCP-only in NAME, the same X-Vibeflow-Scope capability the server already applies per request.",
+  "get_task.boardId":
+    "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to.",
+  "update_task.boardId":
+    "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to; writes stay server-validated (a foreign boardId is refused with its membership error).",
+  "add_comment.boardId":
+    "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to.",
+  "claim_next_task.boardId":
+    "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to.",
+  "attach_file.boardId":
+    "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to; the upload POSTs to that board and the server asserts membership.",
 };
 
 // ── Tool Definitions ───────────────────────────────────────────────────────
@@ -691,7 +713,7 @@ export const manifest: ToolManifest[] = [
     name: "verify_task",
     title: "Verify task",
     description:
-      "Run visual verification on a task with the Playwright engine: it loads the task's annotated page (url + selector) and compares the live element against the baseline captured at annotation time. MUTATES: every run appends a system comment with the outcome — pass dryRun to resolve the id and preview without launching a browser or writing anything. Pass `url` to check a different app URL for this run only, and `timeoutMs` (default 60000, refused VERIFY_TIMEOUT past it) for slow apps. A task with no baseline refuses with E_NO_BASELINE (re-annotate in `vibeflow kanban` to capture one); an unknown id with E_NOT_FOUND. Use it to check an annotated task before review; use update_task's setVerify to record the human verdict (this tool never sets it).",
+      "Run visual verification on a task with the Playwright engine: it loads the task's annotated page (url + selector) and compares the live element against the baseline captured at annotation time. MUTATES: every run appends a system comment with the outcome — pass dryRun to resolve the id and preview without launching a browser or writing anything. Pass `url` to check a different app URL for this run only, and `timeoutMs` (default 60000, refused VERIFY_TIMEOUT past it) for slow apps. A task with no baseline refuses with E_NO_BASELINE (re-annotate in `vibeflow kanban` to capture one); an unknown id with E_NOT_FOUND. Use it to check an annotated task before review; use update_task's setVerify to record the human verdict (this tool never sets it). Deliberately NO `boardId` field: the verify engine reads the task record and writes its system comment through the local store — it issues no board-scoped request, so a scope field here would silently do nothing; address a board with the other task tools instead.",
     cliRef: {
       command: "verify",
       flags: ["--json", "--url", "--timeout"],

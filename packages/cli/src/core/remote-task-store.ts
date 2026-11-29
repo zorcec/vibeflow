@@ -121,9 +121,20 @@ export class RemoteWriteNotRoutedError extends Error {
   }
 }
 
-/** The board every request in one operation call carries. Empty means default. */
-async function resolveBoardOnce(projectDir?: string): Promise<string | undefined> {
-  const boardId = await resolveBoardScope(null, projectDir);
+/**
+ * The board every request in one operation call carries. Empty means default.
+ *
+ * `scopeBoardId` is the per-call `boardId` an MCP tool input carried
+ * (ticket cjdk7c1otcw1ugrhgnqwjttt): it WINS over the project pointer for
+ * this call, so an explicit flag short-circuits exactly like `--board` does
+ * — never a guess, never a validation of its own (the server asserts
+ * membership per request and its refusal travels back verbatim).
+ */
+async function resolveBoardOnce(
+  projectDir?: string,
+  scopeBoardId?: string,
+): Promise<string | undefined> {
+  const boardId = await resolveBoardScope(scopeBoardId ?? null, projectDir);
   return boardId ?? undefined;
 }
 
@@ -603,11 +614,21 @@ function toLocalComment(row: SaasComment): TaskComment {
  * (the caller decides miss vs refusal); a resolved full id is read back as
  * one detail request, and a detail 404 on that id REFUSES — the listing
  * row never overrides the authoritative detail answer.
+ *
+ * BOARD-LOCAL BY CONSTRUCTION (ticket cjdk7c1otcw1ugrhgnqwjttt): the
+ * listing below is ALWAYS scoped to exactly ONE board — the per-call
+ * `boardId` when the call carried one, otherwise the project's own board —
+ * so a prefix can never match tasks on more than one board. Ambiguity is
+ * therefore resolved INSIDE that one board (candidates from it), and a
+ * board this credential is not a member of answers 403/404 from the
+ * server rather than a cross-board guess. No extra ambiguity code exists
+ * for multi-board matches because no request here ever spans two boards.
  */
 async function resolvePrefix(
   boardId: string | undefined,
   raw: string,
   projectDir?: string,
+  scopeBoardId?: string,
 ): Promise<
   | { outcome: "resolved"; task: Task }
   | { outcome: "missing"; id: string }
@@ -618,7 +639,11 @@ async function resolvePrefix(
   // the very row the prefix names — and a `?sort=kanban&limit=K` page could
   // miss it too (the row may sit below the first page). Prefix resolution
   // always reads the whole board, never a narrowed or top-K page.
-  const board = await fetchSaasTasks(boardId, { hydrate: false, projectDir });
+  const board = await fetchSaasTasks(boardId, {
+    hydrate: false,
+    projectDir,
+    ...(scopeBoardId !== undefined ? { scopeBoardId } : {}),
+  });
   if (!board.ok) {
     throw toRemoteRefusal(board.error, "Check the backend is reachable and retry the read.");
   }
@@ -640,7 +665,7 @@ async function resolvePrefix(
     }
     return { outcome: "missing", id: raw };
   }
-  const detail = await fetchSaasTaskDetail(resolved.id, projectDir);
+  const detail = await fetchSaasTaskDetail(resolved.id, projectDir, scopeBoardId);
   if (!detail.ok) {
     // Deleted between the listing read and the detail request — or a
     // read-after-write race where the listing carries a row detail does
@@ -738,12 +763,21 @@ export const SERVER_PUSHABLE_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 class RemoteTaskStore implements TaskStore {
+  /**
+   * Per-call board scope (ticket cjdk7c1otcw1ugrhgnqwjttt): when set, every
+   * request this adapter issues is scoped to THAT board instead of the
+   * project's pointer — one constructor argument, not a per-method option,
+   * so every read/claim/write the store performs carries the same scope.
+   * The default instance (no argument) behaves exactly as before.
+   */
+  constructor(private readonly scopeBoardId?: string) {}
+
   async listTasks(
     _projectDir?: string,
     _reads?: unknown,
     preFilter?: { status?: string; sort?: "kanban"; limit?: number; scope?: "roots"; children?: boolean; q?: string },
   ): Promise<Task[]> {
-    const boardId = await resolveBoardOnce(_projectDir);
+    const boardId = await resolveBoardOnce(_projectDir, this.scopeBoardId);
     // Push the status only when predicate-equal (see
     // SERVER_PUSHABLE_STATUSES): the caller still filters/sorts/limits
     // client-side, so a narrowed fetch converges to the identical answer.
@@ -812,6 +846,7 @@ class RemoteTaskStore implements TaskStore {
     const board = await fetchSaasTasks(boardId, {
       hydrate: false,
       projectDir: _projectDir,
+      ...(this.scopeBoardId !== undefined ? { scopeBoardId: this.scopeBoardId } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(q !== undefined ? { q } : {}),
       ...(topK !== null ? { sort: "kanban" as const, limit: topK } : {}),
@@ -838,6 +873,7 @@ class RemoteTaskStore implements TaskStore {
       const full = await fetchSaasTasks(boardId, {
         hydrate: false,
         projectDir: _projectDir,
+        ...(this.scopeBoardId !== undefined ? { scopeBoardId: this.scopeBoardId } : {}),
         ...(status !== undefined ? { status } : {}),
       });
       if (!full.ok) {
@@ -855,11 +891,11 @@ class RemoteTaskStore implements TaskStore {
   }
 
   async resolveTask(_projectDir: string, idOrPrefix: string): Promise<TaskResolveOutcome> {
-    const boardId = await resolveBoardOnce(_projectDir);
+    const boardId = await resolveBoardOnce(_projectDir, this.scopeBoardId);
     // Detail-first: a full id costs exactly one request. A value that is
     // not an exact hit falls to the single-listing prefix rule — never a
     // board scan before the detail attempt.
-    const detail = await fetchSaasTaskDetail(idOrPrefix, _projectDir);
+    const detail = await fetchSaasTaskDetail(idOrPrefix, _projectDir, this.scopeBoardId);
     if (detail.ok) {
       // Ticket 38f085df: a 200 whose record does not validate is the
       // remote image of a corrupt local file — the `unreadable` outcome,
@@ -878,7 +914,7 @@ class RemoteTaskStore implements TaskStore {
     if (detail.error.code !== "TASK_NOT_FOUND") {
       throw toRemoteRefusal(detail.error, "Check the backend is reachable and retry the read.");
     }
-    const prefix = await resolvePrefix(boardId, idOrPrefix, _projectDir);
+    const prefix = await resolvePrefix(boardId, idOrPrefix, _projectDir, this.scopeBoardId);
     if (prefix.outcome === "missing") return { status: "missing", id: idOrPrefix };
     if (prefix.outcome === "unreadable") return { status: "unreadable", id: prefix.id };
     return { status: "found", id: prefix.task.id, task: prefix.task };
@@ -892,9 +928,9 @@ class RemoteTaskStore implements TaskStore {
    * exact, which is what the view's links need.
    */
   async relationScope(_projectDir: string, taskId: string): Promise<Task[]> {
-    const boardId = await resolveBoardOnce(_projectDir);
+    const boardId = await resolveBoardOnce(_projectDir, this.scopeBoardId);
     void boardId;
-    const detail = await fetchSaasTaskDetail(taskId, _projectDir);
+    const detail = await fetchSaasTaskDetail(taskId, _projectDir, this.scopeBoardId);
     if (!detail.ok) {
       throw toRemoteRefusal(detail.error, "Check the backend is reachable and retry the read.");
     }
@@ -1044,7 +1080,7 @@ class RemoteTaskStore implements TaskStore {
     // Identity is server-stamped: updates.author (claim/backfill) is a
     // local-column attribution the PATCH has no spelling for — dropped,
     // exactly like the CLI's online `--edit`, which never sends it.
-    const patched = await updateSaasTask(taskId, patch, _projectDir);
+    const patched = await updateSaasTask(taskId, patch, _projectDir, this.scopeBoardId);
     if (!patched.ok) {
       if (patched.error.code === "TASK_NOT_FOUND") return null;
       throw toRemoteWriteRefusal(
@@ -1072,7 +1108,7 @@ class RemoteTaskStore implements TaskStore {
     text: string,
   ): Promise<TaskComment> {
     void author;
-    const posted = await addSaasComment(taskId, text, _projectDir);
+    const posted = await addSaasComment(taskId, text, _projectDir, this.scopeBoardId);
     if (!posted.ok) {
       throw toRemoteWriteRefusal(
         posted.error,
@@ -1120,7 +1156,7 @@ class RemoteTaskStore implements TaskStore {
     return { task, childClaim: parentId !== null, parentId };
   }
   private async runRemoteClaim(projectDir: string | undefined, opts: ClaimOptions | undefined, dryRun: boolean): Promise<Task | null> {
-    const boardId = await resolveBoardOnce(projectDir);
+    const boardId = await resolveBoardOnce(projectDir, this.scopeBoardId);
     const claimed = await claimSaasTask(
       boardId,
       buildAgentClaimRequest(
@@ -1133,6 +1169,7 @@ class RemoteTaskStore implements TaskStore {
         boardId !== undefined ? { boardId } : undefined,
       ),
       projectDir,
+      this.scopeBoardId,
     );
     if (!claimed.ok) throw toRemoteClaimRefusal(claimed.error);
     const row = claimed.data.task;
@@ -1142,6 +1179,17 @@ class RemoteTaskStore implements TaskStore {
 }
 
 export const remoteTaskStore: TaskStore = new RemoteTaskStore();
+
+/**
+ * The SAME remote adapter bound to an explicit per-call board scope
+ * (ticket cjdk7c1otcw1ugrhgnqwjttt). Operations reach it through
+ * `resolveReadPorts`/`resolveWritePorts`/`resolveClaimPorts` when the
+ * invocation's context carries a `boardId`; without one the singleton
+ * above is used and nothing changes.
+ */
+export function scopedRemoteTaskStore(boardId: string): TaskStore {
+  return new RemoteTaskStore(boardId);
+}
 
 /** Narrowing helper so operations forward remote refusals without relabelling. */
 export function isRemoteReadError(err: unknown): err is RemoteReadError {

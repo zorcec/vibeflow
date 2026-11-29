@@ -272,6 +272,7 @@
       ],
       "inputFields": [
         "author",
+        "boardId",
         "comment",
         "dryRun",
         "id"
@@ -286,6 +287,7 @@
         "--set-status"
       ],
       "inputFields": [
+        "boardId",
         "contentB64",
         "dryRun",
         "filename",
@@ -300,6 +302,7 @@
         "--type"
       ],
       "inputFields": [
+        "boardId",
         "dryRun",
         "tag",
         "type",
@@ -379,6 +382,7 @@
         "--get"
       ],
       "inputFields": [
+        "boardId",
         "fields",
         "id"
       ]
@@ -402,6 +406,7 @@
         "--user"
       ],
       "inputFields": [
+        "boardId",
         "children",
         "fields",
         "limit",
@@ -465,6 +470,7 @@
       ],
       "inputFields": [
         "addLinks",
+        "boardId",
         "branch",
         "clearAttention",
         "clearLinks",

@@ -53,6 +53,16 @@ export interface OperationContext {
    * `ctx.hookScope ?? createHookScope({ tool: defaultToolForActivity(activity), surface: "cli" })`.
    */
   hookScope?: HookScope;
+  /**
+   * Per-call board scope (ticket cjdk7c1otcw1ugrhgnqwjttt): the optional
+   * `boardId` an MCP tool input carried, copied onto a per-invocation
+   * context by `invokeManifestTool` (never written onto the shared server
+   * context, so concurrent calls cannot see each other's board). When set,
+   * the remote ports resolve to the adapter bound to THIS board and every
+   * request of this call carries `X-Vibeflow-Scope: <boardId>` instead of
+   * the project pointer's board. Absent → today's behaviour byte-for-byte.
+   */
+  boardId?: string;
   store?: TaskStore;
   artifacts?: LocalArtifactStore;
 }

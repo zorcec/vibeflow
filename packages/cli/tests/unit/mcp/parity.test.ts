@@ -719,6 +719,7 @@ describe("add_comment input naming", () => {
     const tool = manifest.find((t) => t.name === "add_comment")!;
     expect(Object.keys(tool.input).sort()).toEqual([
       "author",
+      "boardId",
       "comment",
       "dryRun",
       "id",

@@ -213,9 +213,17 @@ export interface SaasTask {
  * Project-scoped bearer headers (ADR-0005): the token AND the board
  * scope come from the given project's resolution. No projectDir means
  * no headers (fail-closed) — there are no ambient global reads.
+ *
+ * `scopeBoardId` (ticket cjdk7c1otcw1ugrhgnqwjttt) is the ONE per-call
+ * scope override: an MCP tool call that carried an explicit `boardId`
+ * names it here, and THIS request alone is scoped to that board instead
+ * of the project's pointer. Absent → the pointer, byte-for-byte as before;
+ * the server validates membership per request, so a foreign boardId is
+ * refused there (403/404) and the refusal travels back verbatim.
  */
 async function getBearerHeaders(
   projectDir?: string,
+  scopeBoardId?: string,
 ): Promise<Record<string, string> | null> {
   if (projectDir === undefined) return null;
   const auth = await resolveProjectAuth(projectDir);
@@ -225,7 +233,9 @@ async function getBearerHeaders(
   // unscoped request on a multi-board account. The board is the
   // project's own pointer — the command entries (tasks/push) run
   // resolveBoardScope first, so auto-selection and the 2+ board refusal
-  // happen before any request.
+  // happen before any request. An explicit per-call `scopeBoardId`
+  // WINS over the pointer for that one request (the header is read per
+  // request by the server, never once per session).
   //
   // X-Vibeflow-Agent (ticket kzxaq0fd): the agent that CAUSED a hosted
   // write, so a follower can suppress its own write and nobody else's.
@@ -240,7 +250,7 @@ async function getBearerHeaders(
   // surface shares — no surface spells it inline any more.
   return {
     Authorization: `Bearer ${auth.token}`,
-    ...scopeHeaderFor(auth.workspaceId),
+    ...scopeHeaderFor(scopeBoardId ?? auth.workspaceId),
     ...agentHeader(),
   };
 }
@@ -502,9 +512,15 @@ export async function fetchSaasTasks(
      * (fail-closed, never a global credential).
      */
     projectDir?: string;
+    /**
+     * Per-call scope override (ticket cjdk7c1otcw1ugrhgnqwjttt): when the
+     * caller named a `boardId`, THIS request is scoped to it instead of the
+     * project's pointer — absent → byte-for-byte the old header.
+     */
+    scopeBoardId?: string;
   },
 ): Promise<SaasResult<{ tasks: SaasTask[]; boardId: string }>> {
-  const headers = await getBearerHeaders(opts?.projectDir);
+  const headers = await getBearerHeaders(opts?.projectDir, opts?.scopeBoardId);
   if (!headers)
     return {
       ok: false,
@@ -977,8 +993,10 @@ export async function fetchBoards(
 export async function fetchSaasTaskDetail(
   taskId: string,
   projectDir?: string,
+  /** Per-call scope override (ticket cjdk7c1otcw1ugrhgnqwjttt). */
+  scopeBoardId?: string,
 ): Promise<SaasResult<{ task: SaasTask }>> {
-  const headers = await getBearerHeaders(projectDir);
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
   if (!headers)
     return {
       ok: false,
@@ -1081,10 +1099,12 @@ export async function claimSaasTask(
   boardId: string | undefined,
   body: AgentClaimRequestType,
   projectDir?: string,
+  /** Per-call scope override (ticket cjdk7c1otcw1ugrhgnqwjttt). */
+  scopeBoardId?: string,
 ): Promise<
   SaasResult<{ task: SaasTask | null; warning?: string }>
 > {
-  const headers = await getBearerHeaders(projectDir);
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
   if (!headers)
     return {
       ok: false,
@@ -1213,8 +1233,10 @@ export async function updateSaasTask(
     links?: Array<{ taskId: string; type: string }>;
   },
   projectDir?: string,
+  /** Per-call scope override (ticket cjdk7c1otcw1ugrhgnqwjttt). */
+  scopeBoardId?: string,
 ): Promise<SaasResult<{ task: SaasTask; warning?: string }>> {
-  const headers = await getBearerHeaders(projectDir);
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
   if (!headers)
     return {
       ok: false,
@@ -1410,8 +1432,10 @@ export async function uploadSaasFile(
   filename: string,
   data: Uint8Array,
   projectDir?: string,
+  /** Per-call scope override (ticket cjdk7c1otcw1ugrhgnqwjttt). */
+  scopeBoardId?: string,
 ): Promise<SaasResult<SaasUploadedFile>> {
-  const headers = await getBearerHeaders(projectDir);
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
   if (!headers)
     return {
       ok: false,
@@ -1714,8 +1738,10 @@ export async function addSaasComment(
   taskId: string,
   body: string,
   projectDir?: string,
+  /** Per-call scope override (ticket cjdk7c1otcw1ugrhgnqwjttt). */
+  scopeBoardId?: string,
 ): Promise<SaasResult<SaasComment>> {
-  const headers = await getBearerHeaders(projectDir);
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
   if (!headers)
     return {
       ok: false,
