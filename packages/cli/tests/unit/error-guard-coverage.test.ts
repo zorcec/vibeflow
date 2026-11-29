@@ -20,6 +20,8 @@ const PW_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "playwright")
 const EXEMPT_SPECS: Record<string, string> = {
   "overlay-advanced.test.ts":
     "no browser page exists: node-fetch wire contract for the overlay Advanced payload (bundle smoke + POST /api/tasks), nothing renders",
+  "agent-filter-preview.test.ts":
+    "no browser page exists: mock #5c's preview is the follower CLI's own stderr line at a real served board (config-file filter vs the server's filteredCount), nothing renders",
 };
 
 function wiresGuard(src: string): boolean {
