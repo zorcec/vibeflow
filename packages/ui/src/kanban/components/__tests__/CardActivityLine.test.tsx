@@ -16,6 +16,11 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { CardActivityLine, cardActivityReduce, CARD_ACTIVITY_IDLE_AFTER_MS } from "../CardActivityLine";
+import {
+  eventDetail,
+  eventVerb,
+  feedEventFrom,
+} from "../TaskActivityLog";
 import { TaskCard } from "../TaskCard";
 import type { Task, Column, TaskStatus } from "../../types";
 
@@ -60,8 +65,23 @@ describe("cardActivityReduce", () => {
       event({ taskId: undefined }),
       event({ ts: "not-a-date" }),
       event({ actor: "" }),
+      event({ id: "" }),
     ]);
     expect(map.size).toBe(0);
+  });
+
+  it("a non-string `changed` entry is dropped the same way eventDetail drops it", () => {
+    // The card reduces through the log's OWN parse, so a row the log would
+    // half-drop can never read differently on the card than in the panel.
+    const raw = event({ changed: [1, "x"] });
+    const parsed = feedEventFrom(raw);
+    expect(parsed).not.toBeNull();
+    const detail = eventDetail(parsed!);
+    const entry = cardActivityReduce([raw]).get("task-a")!;
+    // The non-string `1` is dropped by BOTH parses, so the card's line and
+    // the panel's detail stay word-for-word the same.
+    expect(detail).toBe("x");
+    expect(entry.text).toBe(`${eventVerb("task.comment")} ${detail}`);
   });
 });
 

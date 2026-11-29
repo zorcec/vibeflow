@@ -842,11 +842,6 @@ function registerTaskApi(
       );
       return;
     }
-    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
-    if (!isValidTaskId(taskId)) {
-      refuse(res, 400, "INVALID_TASK_ID", "Invalid task id");
-      return;
-    }
     // Live-agent check BEFORE any write: an absent/expired registry row means
     // the addressed agent is gone, and a message for a dead agent is refused,
     // not stored. The roster rides the refusal so the drawer can re-render
@@ -868,6 +863,14 @@ function registerTaskApi(
           })),
         },
       );
+      return;
+    }
+    // The id SHAPE check sits AFTER the roster and BEFORE the lookup, so both
+    // hosts answer dead-subscriber-then-garbage-id with the same 409 (the
+    // hosted twin resolves the task only once the roster has passed).
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
+    if (!isValidTaskId(taskId)) {
+      refuse(res, 400, "INVALID_TASK_ID", "Invalid task id");
       return;
     }
     const taskFile = findTaskFilePath(projectDir, taskId);

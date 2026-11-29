@@ -111,7 +111,6 @@ export { KanbanListView } from "./components/KanbanListView";
 export { Header as KanbanHeader } from "./components/Header";
 export {
   WatchingBadge,
-  WATCHING_IDLE_AFTER_MS,
   WATCHING_POLL_INTERVAL_MS,
 } from "./components/WatchingBadge";
 export type {
@@ -119,18 +118,10 @@ export type {
   WatchingSnapshot,
   WatchingSubscriber,
 } from "./components/WatchingBadge";
-export {
-  TaskActivityLog,
-  TASK_ACTIVITY_LOG_LIMIT,
-  TASK_ACTIVITY_LOG_POLL_MS,
-} from "./components/TaskActivityLog";
+export { TaskActivityLog } from "./components/TaskActivityLog";
 export type { TaskActivityEvent } from "./components/TaskActivityLog";
 export { DetailPanel } from "./components/DetailPanel";
-export {
-  AgentChatDrawer,
-  CHAT_MESSAGE_MAX_LENGTH,
-  CHAT_COOLDOWN_MS,
-} from "./components/AgentChatDrawer";
+export { AgentChatDrawer } from "./components/AgentChatDrawer";
 export type {
   AgentChatSubscriber,
   AgentChatMessage,
@@ -146,8 +137,6 @@ export {
   cardActivityReduce,
   useBoardCardActivity,
   CARD_ACTIVITY_IDLE_AFTER_MS,
-  CARD_ACTIVITY_POLL_MS,
-  CARD_ACTIVITY_LIMIT,
 } from "./components/CardActivityLine";
 export type {
   CardActivityEntry,

@@ -175,6 +175,20 @@ describe("POST /api/notifications/message", () => {
     expect(await commentsOnTask()).toHaveLength(0);
   });
 
+  // Deep review #2, B2: BOTH hosts check the live roster before the task id
+  // SHAPE, so a dead subscriber plus a traversal id answers the same 409
+  // here and on the hosted twin (web notifications-message-route test).
+  it("a dead subscriber plus a traversal taskId answers 409, not INVALID_TASK_ID", async () => {
+    const res = await send({
+      taskId: "../x",
+      subscriberId: "sub-never-registered",
+      text: "hello",
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "NO_LIVE_AGENT" });
+    expect(await commentsOnTask()).toHaveLength(0);
+  });
+
   it("409s an EXPIRED registry row and writes nothing", async () => {
     // Same in-memory entry the register route writes, born past the TTL —
     // the purge runs on the route's very first read.

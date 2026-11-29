@@ -111,7 +111,7 @@ export function eventDetail(event: TaskActivityEvent): string {
   return parts.join(" · ");
 }
 
-function eventFrom(raw: unknown): TaskActivityEvent | null {
+export function feedEventFrom(raw: unknown): TaskActivityEvent | null {
   if (typeof raw !== "object" || raw === null) return null;
   const e = raw as Record<string, unknown>;
   if (
@@ -183,7 +183,7 @@ function feedAnswerFrom(raw: unknown, taskId: string): FeedAnswer | null {
   const body = raw as Record<string, unknown>;
   if (!Array.isArray(body.notifications)) return null;
   const events = body.notifications
-    .map(eventFrom)
+    .map(feedEventFrom)
     .filter((e): e is TaskActivityEvent => e !== null)
     // Older board: the unknown `taskId` dimension widened the read. Keep
     // this task's events only, so the panel never mixes two tasks.

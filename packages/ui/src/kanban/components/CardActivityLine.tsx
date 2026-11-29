@@ -3,7 +3,7 @@ import {
   agoLabel,
   eventDetail,
   eventVerb,
-  type TaskActivityEvent,
+  feedEventFrom,
 } from "./TaskActivityLog";
 
 /**
@@ -50,49 +50,38 @@ export interface CardActivityEntry {
 /**
  * Reduce the board-scoped feed answer to one entry per task: the LAST
  * delivered event wins (greatest `ts` — order-independent, so a newest-first
- * or oldest-first answer reduces identically). Events without a parseable
- * `taskId`/`ts` are dropped: no timestamp means no honest age.
+ * or oldest-first answer reduces identically). The rows go through the
+ * activity log's OWN parse (`feedEventFrom`), so the card and the panel can
+ * never disagree about what an event is; an unreadable row, one with no
+ * parseable `ts` and one with no non-empty `taskId`/`type`/`actor` are
+ * dropped: no timestamp means no honest age.
  */
 export function cardActivityReduce(
   raws: readonly unknown[],
 ): Map<string, CardActivityEntry> {
   const out = new Map<string, CardActivityEntry>();
   for (const raw of raws) {
-    if (typeof raw !== "object" || raw === null) continue;
-    const e = raw as Record<string, unknown>;
-    const taskId = typeof e.taskId === "string" ? e.taskId : "";
-    const ts = typeof e.ts === "string" ? e.ts : "";
-    const type = typeof e.type === "string" ? e.type : "";
-    const actor = typeof e.actor === "string" ? e.actor : "";
-    if (taskId === "" || ts === "" || type === "" || actor === "") continue;
-    const at = Date.parse(ts);
+    const event = feedEventFrom(raw);
+    if (
+      event === null ||
+      event.taskId === "" ||
+      event.ts === "" ||
+      event.type === "" ||
+      event.actor === ""
+    ) {
+      continue;
+    }
+    const at = Date.parse(event.ts);
     if (Number.isNaN(at)) continue;
-    const changed = Array.isArray(e.changed)
-      ? e.changed.filter((f): f is string => typeof f === "string")
-      : undefined;
-    const to =
-      typeof e.to === "object" && e.to !== null
-        ? (e.to as Record<string, unknown>)
-        : undefined;
-    const event: TaskActivityEvent = {
-      id: typeof e.id === "string" ? e.id : "",
-      ts,
-      type,
-      taskId,
-      actor,
-      ...(typeof e.agent === "string" && e.agent !== "" ? { agent: e.agent } : {}),
-      ...(changed !== undefined ? { changed } : {}),
-      ...(to !== undefined ? { to } : {}),
-    };
     const detail = eventDetail(event);
-    const verb = eventVerb(type);
+    const verb = eventVerb(event.type);
     const entry: CardActivityEntry = {
       agent: event.agent ?? event.actor,
       text: detail !== "" ? `${verb} ${detail}` : verb,
       at,
     };
-    const prev = out.get(taskId);
-    if (prev === undefined || entry.at >= prev.at) out.set(taskId, entry);
+    const prev = out.get(event.taskId);
+    if (prev === undefined || entry.at >= prev.at) out.set(event.taskId, entry);
   }
   return out;
 }
@@ -189,9 +178,12 @@ export function CardActivityLine({
 
 /** The board-scoped snapshot the cards consume. */
 export interface BoardCardActivity {
+  /**
+   * The ONE read's reduction. Replacing it re-renders every card, so their
+   * `agoLabel` ages refresh with it — the clock is read at render, never
+   * stored on this snapshot.
+   */
   entries: Map<string, CardActivityEntry>;
-  /** When the last successful read settled — re-renders refresh the ages. */
-  now: number;
 }
 
 /**
@@ -247,10 +239,7 @@ export function useBoardCardActivity(
         if (typeof body !== "object" || body === null) return;
         const notifications = (body as Record<string, unknown>).notifications;
         if (!Array.isArray(notifications)) return;
-        setState({
-          entries: cardActivityReduce(notifications),
-          now: Date.now(),
-        });
+        setState({ entries: cardActivityReduce(notifications) });
       } catch {
         // Aborted or unreachable: keep the previous snapshot.
       }
