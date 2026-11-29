@@ -791,9 +791,9 @@ function registerTaskApi(
   // - RATE: 1 message per (board, subscriberId) per CHAT_RATE_LIMIT_MS, else
   //   429 RATE_LIMITED + retryAfterMs. In-memory; it dies with the process.
   //
-  // The comment is then written with author "user" (ADR-0003: the sender is
-  // the board member at this keyboard — `VIBEFLOW_ACTOR` is never
-  // attribution), notified as `task.comment` and broadcast as a panel
+  // The comment is then written with author "user": the sender is the board
+  // member at this keyboard — `VIBEFLOW_ACTOR` is never attribution —
+  // notified as `task.comment` and broadcast as a panel
   // invalidation, exactly like the plain comment route.
   app.post("/api/notifications/message", async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;

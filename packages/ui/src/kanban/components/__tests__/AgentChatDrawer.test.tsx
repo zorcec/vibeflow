@@ -236,6 +236,38 @@ describe("AgentChatDrawer — stream fallback and teardown", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("a released:ready answer on an unchanged cursor falls back to the 10 s poll (no request storm)", async () => {
+    vi.useFakeTimers();
+    // The filtered read pins `nextTs` behind the oldest DROPPED event while
+    // returning newer matched events, so this answer repeats FOREVER: the
+    // same cursor, the same already-ingested boundary comment, always
+    // `released:"ready"`. `ready` means "answered at once" — never "re-ask
+    // at once" (the CLI follower guards the same way, packages/cli
+    // src/index.ts: `held = longPoll && released !== "ready"`).
+    const STAMP = "2026-11-28T10:00:00.000Z";
+    const STORM_LIMIT = 40;
+    let feedCalls = 0;
+    const feedAnswer = {
+      notifications: [comment("evt_boundary")],
+      nextTs: STAMP,
+      wait: { boundMs: 25_000, released: "ready" },
+    };
+    const fn = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/subscribers")) return json(ONE_AGENT);
+      feedCalls += 1;
+      if (feedCalls > STORM_LIMIT) {
+        // Loud stop instead of a hang: the loop dies, the count below fails.
+        throw new Error(`request storm: ${feedCalls} feed reads`);
+      }
+      return json(feedAnswer);
+    });
+    vi.stubGlobal("fetch", fn);
+    render(drawer());
+    await flush(20);
+    expect(fn.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+
   it("unmount stops the loop — zero requests over six intervals", async () => {
     vi.useFakeTimers();
     const fetchMock = installFetch({
@@ -316,5 +348,43 @@ describe("AgentChatDrawer — composer", () => {
     expect(screen.getByLabelText("Message the agent")).toHaveValue("");
     expect(screen.getByRole("button", { name: /\d+ s/ })).toBeDisabled();
     expect(screen.queryByTestId("chat-line")).not.toBeInTheDocument();
+  });
+
+  it("a successful send pokes the stream exactly once for its echo — never a second concurrent read", async () => {
+    vi.useFakeTimers();
+    // The P0 world: every answer is `ready` on an unchanged cursor, so the
+    // storm rule parks the loop on the 10 s poll. An empty chat's echo would
+    // otherwise wait out that poll — the send pokes it instead.
+    const fetchMock = installFetch({
+      roster: ONE_AGENT,
+      feeds: [
+        {
+          notifications: [],
+          nextTs: null,
+          wait: { boundMs: 25_000, released: "ready" },
+        },
+      ],
+      post: () => ({ status: 200, body: { ok: true } }),
+    });
+    render(drawer());
+    await flush(10);
+    // roster + history + the stream ask that answered `ready` and now waits.
+    const quiet = fetchMock.mock.calls.length;
+    expect(quiet).toBe(3);
+
+    // Fake timers: no findBy (it polls through the clock) — the roster is
+    // already in after the flush above.
+    const textarea = screen.getByLabelText("Message the agent");
+    fireEvent.change(textarea, { target: { value: "hello agent" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    await flush();
+    // the POST itself + ONE poked read (the echo's chance to land now).
+    expect(fetchMock.mock.calls.length).toBe(quiet + 2);
+    // …and the loop settles straight back onto the poll: the storm rule is
+    // never relaxed to make the echo arrive.
+    await flush(20);
+    expect(fetchMock.mock.calls.length).toBe(quiet + 2);
   });
 });

@@ -26,6 +26,12 @@
  *      through the real routes that status, roster/activity and the claim are
  *      ALL gone — and the message route refuses the dead writer with 409 and
  *      ZERO comments written.
+ *   7. the dropped-OLDER-than-matched filter state: a `task.update` seeded
+ *      BEFORE a `task.comment` pins `nextTs` on the dropped event, the
+ *      filtered read answers `released: "ready"` on EVERY read (observed,
+ *      not assumed — this state never holds), and the client loop built on
+ *      the ready⇒poll-interval fallback stays BOUNDED while the cursor never
+ *      advances past the dropped event.
  *
  * A registered follower is always unregistered (explicit DELETE, and SIGINT
  * for the spawned one) on the way out — a leftover row poisons the next run
@@ -585,6 +591,107 @@ describe("agent-visibility across surfaces", () => {
       }
     }
   }, 60_000);
+
+  // Leg 7 — the dropped-OLDER-than-matched state (deep-review prescription):
+  // a `task.update` is seeded BEFORE a `task.comment` on the same task, and
+  // the client reads with `type=task.comment`. The read answers `{notifications:
+  // [the comment], nextTs:<the DROPPED update's ts>}` — the cursor is pinned
+  // behind the dropped event by design (nextTs never walks past an event the
+  // caller filtered out), so the SAME page comes back on every read.
+  //
+  // Observed here, NOT assumed: the server NEVER holds this read — the page
+  // always holds an event newer than `since`, so `readNotificationsWithWait`
+  // answers `released:"ready"` at once. This leg therefore asserts the
+  // BOUNDED FALLBACK (ready ⇒ sleep the poll interval ⇒ a bounded request
+  // count over the window) rather than a hold, and that the cursor never
+  // advances past the dropped event. The unguarded client loop for exactly
+  // this answer is the request storm AgentChatDrawer.test.tsx pins.
+  it("the pinned-cursor filtered read answers ready forever — the client loop stays bounded and the cursor never passes the dropped event", async () => {
+    await boot();
+    const taskId = seedTask("Pinned cursor");
+
+    // DROPPED first, MATCHED second — the order no other test produces.
+    const patched = await fetch(`${instance!.url}/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "in-progress" }),
+    });
+    expect(patched.status).toBe(200);
+    const commented = await postJson(`/api/tasks/${taskId}/comments`, {
+      text: "the comment the filter lets through",
+      source: "web",
+    });
+    expect(commented.status).toBe(200);
+
+    const all = await readFeed({ limit: 500 });
+    const droppedEvent = all.notifications.find(
+      (event) => event.type === "task.update",
+    );
+    const matchedEvent = all.notifications.find(
+      (event) => event.type === "task.comment",
+    );
+    expect(droppedEvent, "a seeded task.update").toBeDefined();
+    expect(matchedEvent, "a seeded task.comment").toBeDefined();
+
+    // One client loop, the rule the surfaces apply (hold only while the
+    // answer says a request was actually held; `ready` ⇒ poll interval).
+    const POLL_MS = 250;
+    const WINDOW_MS = 1_000;
+    const deadline = Date.now() + WINDOW_MS;
+    let cursor: string | null = null;
+    let requests = 0;
+    let readyAnswers = 0;
+    let heldAnswers = 0;
+    const seenCursors = new Set<string | null>();
+    while (Date.now() < deadline) {
+      const answer = await readFeed({
+        ...(cursor !== null ? { since: cursor } : {}),
+        type: "task.comment",
+        taskId,
+        wait: 2_000,
+      });
+      requests += 1;
+      expect(answer.wait?.released, "a wait answer every round").toBeDefined();
+      if (answer.wait?.released === "ready") readyAnswers += 1;
+      else heldAnswers += 1;
+      // The cursor only ever comes from the answer — nothing local.
+      cursor = answer.nextTs;
+      seenCursors.add(cursor);
+      if (answer.wait?.released !== "ready") continue; // a held read: re-ask now
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+
+    // BOUNDED: ready is the FALLBACK, never a re-ask at once. A storm would
+    // be hundreds of requests in this window.
+    const maxExpected = Math.ceil(WINDOW_MS / POLL_MS) + 5;
+    expect(requests).toBeLessThanOrEqual(maxExpected);
+    expect(requests).toBeGreaterThan(0);
+    // The mode this state produces: answered immediately, never held.
+    expect(readyAnswers).toBeGreaterThan(0);
+    expect(heldAnswers).toBe(0);
+    // The cursor is pinned ON the dropped event — from the very first read
+    // (no `since` yet) onward it never walked past it, so the dropped event
+    // stays reachable behind the caller.
+    expect(seenCursors).toEqual(new Set([droppedEvent!.ts]));
+    const reread = await readFeed({
+      since: droppedEvent!.ts,
+      limit: 500,
+    });
+    expect(
+      reread.notifications.map((event) => event.id),
+      "the dropped event is still in the window behind the cursor",
+    ).toContain(droppedEvent!.id);
+    const filtered = await readFeed({
+      since: droppedEvent!.ts,
+      type: "task.comment",
+      limit: 500,
+    });
+    expect(filtered.nextTs).toBe(droppedEvent!.ts);
+    expect(filtered.filteredCount).toBeGreaterThanOrEqual(1);
+    expect(
+      filtered.notifications.map((event) => event.id),
+    ).toContain(matchedEvent!.id);
+  }, 30_000);
 
   it("past the heartbeat TTL no surface still names the dead writer (status, roster, claim, chat)", async () => {
     await boot();

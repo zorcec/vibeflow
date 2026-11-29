@@ -231,6 +231,14 @@ export function AgentChatDrawer({
     (subscribers ?? []).map((s) => s.agent),
   );
 
+  // Set by the stream effect, called by a SUCCESSFUL send (supervisor
+  // decision on this run): an empty chat's feed echo arrives only through the
+  // next stream read, and the storm rule (a `ready` answer ⇒ the 10 s poll)
+  // must not be weakened to get it — so the send pokes the loop instead.
+  // Exactly one extra read per send: a poke during an in-flight request is
+  // FLAGGED, never a second concurrent ask.
+  const streamPokeRef = React.useRef<(() => void) | null>(null);
+
   // ── Roster: one read per open drawer (no background poll — the server is
   //    the liveness authority and a 409 carries the fresh roster back).
   React.useEffect(() => {
@@ -289,6 +297,10 @@ export function AgentChatDrawer({
     let timer: number | undefined;
     let controller: AbortController | null = null;
     let cursor: string | null = null;
+    /** A stream request is awaiting its answer — a poke waits for it. */
+    let inFlight = false;
+    /** A send poked while a request was in flight: re-ask the moment it lands. */
+    let pokePending = false;
 
     const chain = (delayMs: number, next: () => void): void => {
       if (cancelled) return;
@@ -299,8 +311,22 @@ export function AgentChatDrawer({
       timer = window.setTimeout(next, delayMs);
     };
 
+    // Land one answer → schedule the next read, honoring a poke that arrived
+    // while it was in flight (one extra read, never two concurrent ones).
+    const schedule = (first: boolean, delayMs: number): void => {
+      inFlight = false;
+      if (cancelled) return;
+      if (pokePending) {
+        pokePending = false;
+        chain(0, () => void ask(false));
+        return;
+      }
+      chain(delayMs, () => void ask(first));
+    };
+
     const ask = async (first: boolean): Promise<void> => {
       if (cancelled) return;
+      inFlight = true;
       controller = new AbortController();
       const base = `${endpoint}?taskId=${encodeURIComponent(taskId)}&type=task.comment&limit=${CHAT_HISTORY_LIMIT}`;
       const url = first
@@ -314,7 +340,7 @@ export function AgentChatDrawer({
           signal: controller.signal,
         });
         if (cancelled || !res.ok) {
-          if (!cancelled) chain(pollIntervalMs, () => void ask(first));
+          if (!cancelled) schedule(first, pollIntervalMs);
           return;
         }
         const body = (await res.json()) as Record<string, unknown>;
@@ -339,15 +365,40 @@ export function AgentChatDrawer({
         // answer's OWN `wait` object is the capability signal — present ⇒
         // the board long-polls and an immediate re-ask is one held request
         // at a time; absent ⇒ an older board — fall back to the 10 s poll.
+        // `released:"ready"` is NOT a hold: it means the board answered at
+        // once (fresh cursor, backlog, or a filtered read whose `nextTs` sits
+        // behind a DROPPED event — that answer would otherwise re-ask at full
+        // speed forever). Same rule the CLI follower already applies
+        // (`held = longPoll && released !== "ready"`, packages/cli src/index.ts).
+        const released = (
+          body.wait as { released?: unknown } | undefined
+        )?.released;
         delay =
-          first || (events !== null && isWaitAnswer(body))
+          first ||
+          (events !== null && isWaitAnswer(body) && released !== "ready")
             ? 0
             : pollIntervalMs;
       } catch {
         if (cancelled) return;
         delay = pollIntervalMs;
       }
-      chain(delay, () => void ask(false));
+      schedule(false, delay);
+    };
+
+    streamPokeRef.current = (): void => {
+      if (cancelled) return;
+      if (inFlight) {
+        // Whatever this request is holding will carry the echo this very send
+        // stored (the append releases the hold); if it cannot, the pending
+        // flag re-asks the instant it lands.
+        pokePending = true;
+        return;
+      }
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+      void ask(false);
     };
 
     setMessages([]);
@@ -355,6 +406,7 @@ export function AgentChatDrawer({
     void ask(true);
     return () => {
       cancelled = true;
+      streamPokeRef.current = null;
       if (timer !== undefined) window.clearTimeout(timer);
       controller?.abort();
     };
@@ -400,6 +452,10 @@ export function AgentChatDrawer({
         setDraft("");
         setCooldownUntil(Date.now() + CHAT_COOLDOWN_MS);
         setNow(Date.now());
+        // Supervisor decision on this run: poke the stream ONCE so the feed
+        // echo renders now — an empty chat would otherwise wait out the
+        // storm rule's 10 s poll. The rule above is never relaxed for it.
+        streamPokeRef.current?.();
         return;
       }
       const body = (await res.json().catch(() => ({}))) as {

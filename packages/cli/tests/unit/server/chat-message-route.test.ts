@@ -208,7 +208,7 @@ describe("POST /api/notifications/message", () => {
       agent: string;
     };
     expect(body.success).toBe(true);
-    // Sender attribution (ADR-0003): the board member, server-stamped —
+    // Sender attribution: the board member, server-stamped —
     // never a body- or env-supplied identity.
     expect(body.comment.author).toBe("user");
     expect(body.comment.text).toBe("ping");
