@@ -10,9 +10,13 @@ export async function openAddTask(page: Page, columnId: string) {
 }
 
 export async function openTaskByTitle(page: Page, title: string) {
+  // Case-insensitive on both sides: a caller may pass any casing, so a title
+  // that differs only in case still resolves (the stronger of the two shapes
+  // that used to be copy-pasted per file).
   await page.evaluate((taskTitle) => {
+    const needle = taskTitle.toLowerCase();
     const card = [...document.querySelectorAll("#kanban-board article.task-card")]
-      .find((candidate) => candidate.textContent?.includes(taskTitle)) as HTMLElement | undefined;
+      .find((candidate) => (candidate.textContent ?? "").toLowerCase().includes(needle)) as HTMLElement | undefined;
     card?.click();
   }, title);
   await page.waitForSelector("#detail-panel.open");

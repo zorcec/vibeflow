@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { WebSocket } from "ws";
 import { serve } from "../../src/server/server.js";
 import type { ServeInstance } from "../../src/server/server.js";
+import { createTask } from "../../src/core/tasks.js";
 
 const PORT = 3903;
 const BASE = `http://localhost:${PORT}`;
@@ -58,26 +59,22 @@ describe("Stress: Kanban UI and WebSocket scalability", () => {
   it(`renders ${STRESS_TASK_COUNT} tasks: measure UI render time and browser memory`, async () => {
     const statuses = ["todo", "in-progress", "review", "backlog", "done"];
     const taskIds: string[] = [];
-
-    // Create tasks in parallel batches of 50
-    for (let batch = 0; batch < STRESS_TASK_COUNT / 50; batch++) {
-      const results = await Promise.all(
-        Array.from({ length: 50 }, (_, i) =>
-          fetch(API, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: `Stress task ${batch * 50 + i} — performance test`,
-              status: statuses[(batch * 50 + i) % statuses.length],
-              selector: `/page-${(batch * 50 + i) % 10}`,
-            }),
-          }).then((r) => r.json() as Promise<{ task?: { id: string } }>),
-        ),
-      );
-      for (const data of results) {
-        if (data.task?.id) taskIds.push(data.task.id);
-      }
+    // Seed through the store, not through 500 HTTP round trips: the load
+    // this test measures is the BOARD's (render time, heap, RSS), and the
+    // POST path dominated the wall clock without asserting anything
+    // (measured: 12.1s of create vs 1.9s render). Same 500 rows, same
+    // statuses, same selectors — only the write path differs.
+    const createStart = Date.now();
+    for (let i = 0; i < STRESS_TASK_COUNT; i++) {
+      const task = createTask(tempDir, {
+        title: `Stress task ${i} — performance test`,
+        description: "",
+        status: statuses[i % statuses.length],
+        selector: `/page-${i % 10}`,
+      });
+      taskIds.push(task.id);
     }
+    console.log(`[stress-ui] create phase: ${Date.now() - createStart}ms`);
     expect(taskIds.length).toBe(STRESS_TASK_COUNT);
 
     const memBefore = await page.evaluate(() => {
@@ -114,9 +111,11 @@ describe("Stress: Kanban UI and WebSocket scalability", () => {
     expect(renderMs).toBeLessThan(15_000);
 
     // Clean up
+    const deleteStart = Date.now();
     await Promise.all(taskIds.map((id) =>
       fetch(`${API}/${id}`, { method: "DELETE" }),
     ));
+    console.log(`[stress-ui] delete phase: ${Date.now() - deleteStart}ms`);
   }, 120_000);
 
   it("WebSocket: 50 concurrent clients all receive broadcast within 2s", async () => {

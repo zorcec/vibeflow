@@ -17,12 +17,15 @@ export default defineConfig({
     testTimeout: 15_000,
     hookTimeout: 30_000,
     // Run test files in parallel — each file uses unique ports so there are no conflicts.
-    // Capped at 4 concurrent files: each file boots its own kanban server +
-    // headless chromium (~0.9GB per file measured), so 8-wide peaks at ~7.7GB
-    // aggregate RSS and thrashes a shared dev box. 4-wide halves the peak
-    // (~3.9GB) for ~1.7x wall time. Re-measure with /tmp/mem-sample.mjs if
-    // the file count or per-file footprint changes materially.
+    // Capped at 5 concurrent files: each file boots its own kanban server +
+    // headless chromium. MEASURED 2026-11-29 on the 16GB dev box (42 files,
+    // 273 tests, /tmp/mem-sample.mjs over the whole run):
+    //   4-wide → wall 79.9s, peak RSS 5.96GB
+    //   5-wide → wall 62.9s, peak RSS 6.52GB   (this setting, −21% wall)
+    // 6+ is deliberately NOT raised: the box is shared with other lanes and
+    // the old 8-wide measurement (7.7GB) already thrashed it. Re-measure here
+    // if the file count or per-file footprint changes materially.
     pool: "forks",
-    poolOptions: { forks: { minForks: 2, maxForks: 4 } },
+    poolOptions: { forks: { minForks: 2, maxForks: 5 } },
   },
 });
