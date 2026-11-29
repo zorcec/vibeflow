@@ -718,15 +718,23 @@ function registerTaskApi(
       );
       return;
     }
-    // `vibeflow agents status` (ticket w7knq2anvb14axzpea5k7qwv): the
-    // `status` KEY marks a status-only update — `null` clears, an object
-    // replaces, a malformed value is dropped (best-effort like activity and
-    // claim, never a 400). It never refreshes `lastSeenAt`: a one-shot command
-    // must not resurrect a dead follower, so an absent/expired row is
-    // 409 NO_LIVE_AGENT and nothing is written. Activity/current are left
-    // alone, so the caller sends only { subscriberId, status } — no
-    // read-modify-write race with the follower's own heartbeat.
-    if ("status" in body) {
+    // The HEARTBEAT carries `agent` (identity) — THAT, not the `status` key,
+    // marks the register/refresh path. `status` WITHOUT `agent` is the
+    // one-shot `vibeflow agents status` update (ticket w7knq2anvb14axzpea5k7qwv):
+    // `null` clears, an object replaces, a malformed value is dropped
+    // (best-effort like activity and claim, never a 400). It never refreshes
+    // `lastSeenAt`: a one-shot command must not resurrect a dead follower, so
+    // an absent/expired row is 409 NO_LIVE_AGENT and nothing is written.
+    // Activity/current are left alone, so the caller sends only
+    // { subscriberId, status } — no read-modify-write race with the
+    // follower's own heartbeat.
+    //
+    // A body with BOTH `agent` and `status` is a heartbeat that also reports
+    // status: it refreshes `lastSeenAt` AND applies the status (reviewer P2 —
+    // branching on the `status` key alone would make a future heartbeat skip
+    // the liveness refresh and expire a LIVE follower in one TTL).
+    const isHeartbeat = "agent" in body;
+    if ("status" in body && !isHeartbeat) {
       const status =
         body.status === null ? null : parseSubscriberStatus(body.status);
       if (!updateSubscriberStatus(projectDir, subscriberId, status)) {
@@ -755,6 +763,16 @@ function registerTaskApi(
       // follower that finished must not leave the old task behind).
       ...(current !== undefined ? { current } : {}),
     });
+    if ("status" in body) {
+      // Heartbeat WITH status: the row was just (re)registered, so it is live
+      // here — apply the status with the status-only path's own parse
+      // (`null` clears, malformed drops), never a second lastSeenAt write.
+      updateSubscriberStatus(
+        projectDir,
+        subscriberId,
+        body.status === null ? null : parseSubscriberStatus(body.status),
+      );
+    }
     res.json({ subscriberId, total: listSubscribers(projectDir).total });
   });
 
@@ -876,15 +894,26 @@ function registerTaskApi(
     }
     // Stamp BEFORE the await: two racing sends must not both pass the gate.
     chatLastSentAt.set(chatRateKey(projectDir, subscriberId), now);
-    const comment = await addComment(
-      projectDir,
-      taskId,
-      "user",
-      text,
-      undefined,
-      undefined,
-      "web",
-    );
+    let comment: Awaited<ReturnType<typeof addComment>>;
+    try {
+      comment = await addComment(
+        projectDir,
+        taskId,
+        "user",
+        text,
+        undefined,
+        undefined,
+        "web",
+      );
+    } catch {
+      // A FAILED write must not consume the sender's 5 s budget (reviewer P2):
+      // release the stamp so the next send inside the window is admitted.
+      // Released only on failure — during a successful write the stamp still
+      // fences the racing second send it was taken for.
+      chatLastSentAt.delete(chatRateKey(projectDir, subscriberId));
+      refuse(res, 500, "INTERNAL", "comment could not be stored");
+      return;
+    }
     notifyBoardEffect(projectDir, "task.comment", {
       taskId,
       commentId: comment.id,

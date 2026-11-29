@@ -14,10 +14,30 @@
  *
  * Mutation not run (on-request only).
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+
+// A FORCED write failure (reviewer P2): the route stamps its 5 s limiter
+// before the await to fence racing sends, but a failed write must release
+// that stamp — otherwise one failure costs the sender its whole budget.
+const forcedWriteFailures = vi.hoisted(() => ({ remaining: 0 }));
+
+vi.mock("../../../src/core/comments.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../src/core/comments.js")>();
+  return {
+    ...actual,
+    addComment: async (...args: Parameters<typeof actual.addComment>) => {
+      if (forcedWriteFailures.remaining > 0) {
+        forcedWriteFailures.remaining -= 1;
+        throw new Error("forced write failure");
+      }
+      return actual.addComment(...args);
+    },
+  };
+});
 import { writeConfig } from "../../../src/core/config.js";
 import { createTask, findTaskFilePath, readTaskFile } from "../../../src/core/tasks.js";
 import {
@@ -48,6 +68,7 @@ describe("POST /api/notifications/message", () => {
     // the shared setup pins VIBEFLOW_EVENTS=0 for hermeticity.
     process.env.VIBEFLOW_EVENTS = "1";
     __resetChatRateLimitForTests();
+    forcedWriteFailures.remaining = 0;
     tempDir = mkdtempSync(join(tmpdir(), "vf-chat-msg-"));
     writeConfig(tempDir, { mode: "attach", port: 3700 });
     const task = createTask(tempDir, {
@@ -197,6 +218,25 @@ describe("POST /api/notifications/message", () => {
     // Only the two admitted sends became comments — the 429 was not stored.
     expect(await commentsOnTask()).toHaveLength(2);
   }, 20_000);
+
+  it("a FAILED write does not consume the sender's 5 s budget", async () => {
+    followAs("sub-flaky");
+
+    // Force the write itself to throw: the limiter is stamped before the
+    // await (so racing sends cannot both pass), and a failure must RELEASE
+    // that stamp (reviewer P2) — otherwise one failed write costs the sender
+    // the whole window.
+    forcedWriteFailures.remaining = 1;
+    const failed = await send(chatBody("never stored", "sub-flaky"));
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toMatchObject({ code: "INTERNAL" });
+    expect(await commentsOnTask()).toHaveLength(0);
+
+    // The budget is intact: the very next send INSIDE the window is admitted.
+    const retry = await send(chatBody("stored after failure", "sub-flaky"));
+    expect(retry.status).toBe(200);
+    expect(await commentsOnTask()).toHaveLength(1);
+  });
 
   it("one send appends exactly one comment and one task.comment event", async () => {
     followAs("sub-once");

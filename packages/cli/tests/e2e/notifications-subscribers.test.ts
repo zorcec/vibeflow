@@ -243,6 +243,46 @@ describe("local subscriber routes", () => {
     expect((await readSubscribers()).total).toBe(1);
   });
 
+  it("a heartbeat that ALSO carries status refreshes the clock AND applies the status", async () => {
+    instance = await serveWithPort(undefined, {
+      open: false,
+      projectDir,
+      _testToken: null,
+      _testWorkspace: null,
+    });
+    const post = (body: unknown) =>
+      fetch(`${instance!.url}/api/notifications/subscribers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    expect(
+      (await post({ subscriberId: "sub_hs", agent: "claude" })).status,
+    ).toBe(200);
+    const before = (await readSubscribers()).subscribers[0]!;
+
+    // Make a lastSeenAt refresh observable: same-ms writes would hide it.
+    await new Promise((r) => setTimeout(r, 30));
+    const at = Date.now();
+    const res = await post({
+      subscriberId: "sub_hs",
+      agent: "claude",
+      status: { text: "reviewing", at },
+    });
+    expect(res.status).toBe(200);
+    const row = (await readSubscribers()).subscribers[0]!;
+    // Applied …
+    expect(row.status).toEqual({ text: "reviewing", at });
+    // … AND the live follower's clock was refreshed. The branch is chosen by
+    // the `agent` KEY (the heartbeat carries identity), never by `status`
+    // alone: a future heartbeat carrying status must not be mistaken for the
+    // one-shot `agents status` command and expire a LIVE follower in one TTL
+    // (reviewer P2). The status-only body `{ subscriberId, status }` keeps its
+    // own no-refresh rule — pinned above.
+    expect(row.lastSeenAt).toBeGreaterThan(before.lastSeenAt);
+  });
+
   it("vibeflow agents status with no live follower exits 2 (E_USAGE) and posts nothing", async () => {
     instance = await serveWithPort(undefined, {
       open: false,
