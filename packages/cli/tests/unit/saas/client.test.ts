@@ -22,6 +22,8 @@ import {
   createSaasTask,
   deleteSaasTask,
   resolveSaasTaskId,
+  downloadSaasFile,
+  fileIdFromV0FileUrl,
 } from "../../../src/saas/client.js";
 
 const SAMPLE_TASK = {
@@ -1984,5 +1986,138 @@ describe("fetchSaasTasks — roots scope (ticket 05076246, LANE Z)", () => {
     for (const url of seen) {
       expect(new URL(url).searchParams.has("scope")).toBe(false);
     }
+  });
+});
+
+/**
+ * `get_file` on a file the task lists (ticket lkdbw6vvpda408x5eelv8wms):
+ * the hosted `GET /api/v0/tasks/:id/files` rows carry NO `id` — the fileId
+ * rides inside `url` — and the download route resolves by that id alone.
+ * A client that fell back to the bare name asked for
+ * `/files/report-all-boards.md`, got 404, and answered FILE_NOT_FOUND for a
+ * file `get_task` had just listed. Regression: list it → fetch it, by the id
+ * the list itself hands out, with the same board scope get_task sends.
+ */
+describe("downloadSaasFile — if get_task lists it, get_file fetches it (lkdbw6vvpda408x5eelv8wms)", () => {
+  const TASK_ID = "n9zrxyyn4nr42aktc1avitx7";
+  const FILE_NAME = "report-all-boards.md";
+  const FILE_ID = "file-cuid0001";
+  const BYTES = "# all the boards\n";
+
+  function jsonResponse(body: unknown, status = 200) {
+    const text = JSON.stringify(body);
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => "application/json" },
+      text: () => Promise.resolve(text),
+      json: () => Promise.resolve(JSON.parse(text)),
+    };
+  }
+
+  function bytesResponse(body: string) {
+    const buf = Buffer.from(body);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: (k: string) => (k === "content-type" ? "text/markdown" : null) },
+      text: () => Promise.resolve(body),
+      json: () => Promise.reject(new Error("not json")),
+      arrayBuffer: () =>
+        Promise.resolve(
+          buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+        ),
+    };
+  }
+
+  /** The hosted list row shape: name/url, NO id field (the real route). */
+  const hostedList = (rows: Array<Record<string, unknown>>) =>
+    jsonResponse({ files: rows });
+
+  it("downloads by the fileId inside the row's `url`, scoped like get_task", async () => {
+    const requested: string[] = [];
+    const scopes: Array<string | null> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requested.push(url);
+        scopes.push(new Headers(init?.headers).get("X-Vibeflow-Scope"));
+        if (url.endsWith(`/api/v0/tasks/${TASK_ID}/files`)) {
+          return hostedList([
+            {
+              name: FILE_NAME,
+              size: BYTES.length,
+              mimeType: "text/markdown",
+              system: false,
+              url: `/api/v0/tasks/${TASK_ID}/files/${FILE_ID}`,
+              createdAt: "2026-11-28T10:00:00.000Z",
+            },
+          ]);
+        }
+        if (url.endsWith(`/api/v0/tasks/${TASK_ID}/files/${FILE_ID}`)) {
+          return bytesResponse(BYTES);
+        }
+        // Anything else — notably the bare NAME in the id position — 404s,
+        // exactly as the hosted download route answers it.
+        return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
+      }),
+    );
+
+    const result = await downloadSaasFile(TASK_ID, FILE_NAME, PROJ);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.name).toBe(FILE_NAME);
+    expect(Buffer.from(result.data.bytes).toString("utf8")).toBe(BYTES);
+    expect(result.data.mimeType).toBe("text/markdown");
+
+    // The download went to the id the LIST handed out, never the bare name.
+    expect(requested).toHaveLength(2);
+    expect(requested[1]).toContain(`/files/${FILE_ID}`);
+    // Both requests carry the board scope get_task sends (hypothesis a).
+    expect(scopes).toEqual(["board-1", "board-1"]);
+  });
+
+  it("still answers by name when a row carries no id and no url", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith(`/api/v0/tasks/${TASK_ID}/files`)) {
+          return hostedList([{ name: FILE_NAME }]);
+        }
+        if (url.endsWith(`/files/${encodeURIComponent(FILE_NAME)}`)) {
+          return bytesResponse(BYTES);
+        }
+        return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
+      }),
+    );
+
+    const result = await downloadSaasFile(TASK_ID, FILE_NAME, PROJ);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(Buffer.from(result.data.bytes).toString("utf8")).toBe(BYTES);
+  });
+
+  it("keeps FILE_NOT_FOUND honest when the list really lacks the file", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => hostedList([{ name: "some-other-file.md", url: "/api/v0/tasks/x/files/y" }])),
+    );
+    const result = await downloadSaasFile(TASK_ID, FILE_NAME, PROJ);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("FILE_NOT_FOUND");
+    expect(result.error.message).toContain(FILE_NAME);
+  });
+
+  it("reads the fileId out of a v0 file url (absolute or relative)", () => {
+    expect(
+      fileIdFromV0FileUrl(`/api/v0/tasks/${TASK_ID}/files/${FILE_ID}`),
+    ).toBe(FILE_ID);
+    expect(
+      fileIdFromV0FileUrl(`https://app.vibeflow.tools/api/v0/tasks/${TASK_ID}/files/${FILE_ID}`),
+    ).toBe(FILE_ID);
+    expect(fileIdFromV0FileUrl("/api/v0/tasks/x/files")).toBeNull();
   });
 });

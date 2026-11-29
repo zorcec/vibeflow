@@ -1420,6 +1420,29 @@ interface SaasFileListRow {
 }
 
 /**
+ * The file id a v0 task-files row addresses its bytes by.
+ *
+ * The hosted list route answers `{ name, size, mimeType, system, url,
+ * createdAt }` — deliberately NO `id` ("the row id and storage details
+ * never leave the server — download and delete are addressed by the
+ * fileId inside `url`"), so `url` (`/api/v0/tasks/:id/files/:fileId`) is
+ * the only place the id leaves the server. The download route resolves
+ * by that id alone and never by name, so a client that falls back to the
+ * bare name 404s → FILE_NOT_FOUND for a file the task lists (ticket
+ * lkdbw6vvpda408x5eelv8wms). Null for a row that carries no address.
+ */
+export function fileIdFromV0FileUrl(url: string): string | null {
+  const match = /\/files\/([^/?#]+)\/?$/.exec(url);
+  if (match === null) return null;
+  const segment = match[1] as string;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
  * Download one file's bytes from a task in the SaaS (online get_file).
  * Two requests, both Bearer-autenticated through the project's own
  * credential (the same `getBearerHeaders` every other v0 call reuses —
@@ -1429,12 +1452,13 @@ interface SaasFileListRow {
  * file download itself, read as raw bytes (never decoded as text —
  * binary attachments must round-trip byte-identical).
  *
- * A list row that names no file id downloads by name: the download keeps
- * the (task, name) addressing the local store uses, so either spelling
- * reaches the same bytes. A 404 on either request answers
- * `FILE_NOT_FOUND` (unknown file) or `TASK_NOT_FOUND` (unknown task);
- * other HTTP refusals carry status + path, transport failures the
- * network message.
+ * A list row that names no file id still downloads: the id is read out
+ * of the row's `url` (the hosted list's normal shape), and only a row
+ * with neither answers by (task, name) — the addressing the local store
+ * uses, so either spelling reaches the same bytes. A 404 on either
+ * request answers `FILE_NOT_FOUND` (unknown file) or `TASK_NOT_FOUND`
+ * (unknown task); other HTTP refusals carry status + path, transport
+ * failures the network message.
  */
 export async function downloadSaasFile(
   taskId: string,
@@ -1486,7 +1510,12 @@ export async function downloadSaasFile(
       : [];
     const match = rows.find((row) => {
       if (typeof row !== "object" || row === null) return false;
-      return row.name === nameOrId || row.id === nameOrId || row.fileId === nameOrId;
+      return (
+        row.name === nameOrId ||
+        row.id === nameOrId ||
+        row.fileId === nameOrId ||
+        (typeof row.url === "string" && fileIdFromV0FileUrl(row.url) === nameOrId)
+      );
     });
     if (!match) {
       return {
@@ -1501,12 +1530,19 @@ export async function downloadSaasFile(
     }
     const matched = match as SaasFileListRow;
     const name = typeof matched.name === "string" ? matched.name : nameOrId;
+    // Id first (a row that carries one), then the id inside the row's `url`
+    // — the hosted list's normal shape — and only then the name: the local
+    // store addresses bytes by name, the hosted download route by
+    // `taskFiles.id`, so the name fallback 404s there (FILE_NOT_FOUND for
+    // a file get_task just listed — ticket lkdbw6vvpda408x5eelv8wms).
+    const urlFileId =
+      typeof matched.url === "string" ? fileIdFromV0FileUrl(matched.url) : null;
     const remoteId =
       typeof matched.id === "string"
         ? matched.id
         : typeof matched.fileId === "string"
           ? matched.fileId
-          : name;
+          : (urlFileId ?? name);
     const downloadPath = `${listPath}/${encodeURIComponent(remoteId)}`;
     // pi-lens-ignore: ts-ssrf — apiUrl is getApiUrl(), downloadPath extends the constant-mapped listPath
     const dlRes = await fetchWithTimeout(`${apiUrl}${downloadPath}`, { headers }, { phase: "board-resolution" });
