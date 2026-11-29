@@ -2622,6 +2622,17 @@ function useSecurityHeaders(app: express.Application): void {
           // Additional explicit localhost patterns for compatibility.
           "connect-src 'self' ws://localhost:* ws://127.0.0.1:* wss://localhost:* wss://127.0.0.1:*",
           "frame-ancestors 'none'",
+          // Decision (owner-approved 2026-11-29 through the supervisor,
+          // ticket ra4b0ckvwcbzza3m8qvwrhkk): `frame-src 'self' blob:` lets
+          // the HTML preview modal frame its bytes from a blob: URL — the
+          // frame is `sandbox=""` (unique origin, no scripts, no
+          // same-origin), so stored HTML renders but never executes, and
+          // blob: URLs here can only be minted by our own JS. This adds ONLY
+          // framing sources (it replaces the accidental `default-src`
+          // fallback); `frame-ancestors 'none'`, `object-src 'none'` and
+          // every other directive are untouched — same precedent as
+          // `img-src … blob:` above.
+          "frame-src 'self' blob:",
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self'",

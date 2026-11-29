@@ -1727,18 +1727,11 @@ function BoardApp() {
     }
     if (resolved.origin !== window.location.origin) return;
     if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return;
-    // HTML files open in a new tab for sandboxed preview; all others use the modal.
-    if (/\.html?$/i.test(name)) {
-      // Open the same-origin relative form, not the absolute href: the
-      // origin check above already passed, and a relative target cannot
-      // resolve off-site even if that guard is ever weakened.
-      window.open(
-        resolved.pathname + resolved.search + resolved.hash,
-        "_blank",
-        "noopener,noreferrer",
-      );
-      return;
-    }
+    // HTML previews in the modal's fully sandboxed iframe, like every other
+    // previewable type — never a new tab (ticket ra4b0ckvwcbzza3m8qvwrhkk:
+    // a blob/new-tab page saved under the URL's id instead of the file's
+    // name; the modal's named Download link is the only download). The
+    // origin guard above still gates the fetch the modal performs.
     setFilePreview({ open: true, name, url });
   }
 

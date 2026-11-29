@@ -16,10 +16,6 @@ function isPreviewable(f: FileEntry): boolean {
   return /\.(png|jpe?g|gif|webp|svg|html?)$/i.test(f.name);
 }
 
-function isHtmlFile(f: FileEntry): boolean {
-  return /\.html?$/i.test(f.name);
-}
-
 interface FileItemProps {
   file: FileEntry;
   url: string;
@@ -32,7 +28,6 @@ interface FileItemProps {
 
 export function FileItem({ file: f, url, variant, onPreview, onDownload, onDelete }: FileItemProps) {
   const canPreview = isPreviewable(f);
-  const isHtml = isHtmlFile(f);
 
   function handlePreview() {
     if (onPreview) {
@@ -67,8 +62,8 @@ export function FileItem({ file: f, url, variant, onPreview, onDownload, onDelet
             <button
               onClick={handlePreview}
               style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', borderRadius: 4, fontSize: 11, color: 'var(--t-text-muted)' }}
-              title={isHtml ? 'Open in new tab' : 'Preview'}
-            >{isHtml ? '↗' : '👁'}</button>
+              title="Preview"
+            >👁</button>
           )}
           {onDownload ? (
             <button
@@ -119,8 +114,8 @@ export function FileItem({ file: f, url, variant, onPreview, onDownload, onDelet
           <button
             onClick={handlePreview}
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', borderRadius: 4, fontSize: 11, color: 'var(--t-text-muted)' }}
-            title={isHtml ? 'Open in new tab' : 'Preview'}
-          >{isHtml ? '↗' : '👁'}</button>
+            title="Preview"
+          >👁</button>
         )}
         {onDownload ? (
           <button

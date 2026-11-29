@@ -21,6 +21,9 @@ function isMarkdown(name: string) {
 function isJson(name: string) {
   return /\.json$/i.test(name);
 }
+function isHtml(name: string) {
+  return /\.html?$/i.test(name);
+}
 
 type JsonToken = {
   type: "key" | "string" | "number" | "bool" | "null" | "punct";
@@ -304,7 +307,37 @@ export function FilePreviewModal({
             ))}
           </pre>
         )}
-        {!isImage(name) && !isMarkdown(name) && !isJson(name) && (
+        {isHtml(name) && loading && (
+          <p className="text-xs kb-text-faint py-4">Loading…</p>
+        )}
+        {/* Stored HTML renders, NEVER executes: `sandbox` with no
+            allow-scripts and no allow-same-origin gives the frame a unique
+            origin, so an uploaded page cannot script against the app — the
+            same "never served inline against this origin" posture as
+            contentDispositionFor (disposition.ts), client-side
+            (ticket ra4b0ckvwcbzza3m8qvwrhkk: the preview used to open in a
+            new tab as a blob: URL, and saving that tab named the file after
+            the blob's v4 id instead of the real one — here the named
+            Download link below is the only download). */}
+        {isHtml(name) && !loading && blobUrl !== null && (
+          <iframe
+            id="file-preview-html"
+            title={name}
+            src={blobUrl}
+            sandbox=""
+            style={{
+              width: "100%",
+              height: "70vh",
+              border: "1px solid var(--t-border)",
+              borderRadius: 8,
+              background: "#fff",
+            }}
+          />
+        )}
+        {!isImage(name) &&
+          !isMarkdown(name) &&
+          !isJson(name) &&
+          !(isHtml(name) && blobUrl !== null) && (
           <div className="flex flex-col items-center justify-center gap-3 py-12 kb-text-faint">
             <FileText className="w-10 h-10 opacity-40" />
             <p className="text-sm">Preview not available for this file type.</p>
