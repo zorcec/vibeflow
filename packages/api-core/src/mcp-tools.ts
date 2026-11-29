@@ -152,6 +152,15 @@ export type GetTaskInputType = z.infer<typeof GetTaskInput>;
 export const GetProjectInput = z.object({});
 export type GetProjectInputType = z.infer<typeof GetProjectInput>;
 
+// No input by design: board discovery is ACCOUNT-scoped — the endpoint
+// (`GET /api/v0/boards`) answers without a board scope precisely because it
+// is the call a client makes BEFORE it has a boardId to pass. The schema
+// lives here for the same reason as every other input: this module is the
+// one place the CLI manifest and the operation-registry generator read
+// input shapes from.
+export const ListBoardsInput = z.object({});
+export type ListBoardsInputType = z.infer<typeof ListBoardsInput>;
+
 // CLI-only tool (see CLI_ONLY_MCP_TOOLS): the feed lives in the caller's
 // project directory, so only the local surface can answer it. The schema
 // lives here anyway because this module is the one place the CLI manifest
@@ -698,6 +707,24 @@ export const MCP_TOOL_DECLARATIONS: McpToolDeclaration[] = [
     input: GetProjectInput.shape,
   },
   {
+    name: "list_boards",
+    title: "List boards",
+    // Description mirrors MCP_TOOL_DECLARATIONS in this file — same
+    // vocabulary, same spelling; update both together (same rule as
+    // list_tasks in the CLI manifest).
+    description:
+      "List every board this credential can see — id, name, slug and YOUR role on it — from the account-scoped board listing. Membership-scoped: only boards you are a member of come back, each carrying your role (owner/admin/member), and NO board scope is required, so this answers on a multi-board account where every board-scoped read answers 422 SCOPE_REQUIRED. Read-only; changes nothing. Call it FIRST when you need a `boardId` for another tool: discover the ids here, then pass the one you mean. An empty account is a success with an empty list, never an error.",
+    cliRef: { command: "status", flags: [] },
+    category: "admin",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    input: ListBoardsInput.shape,
+  },
+  {
     name: "create_task",
     title: "Create task",
     description:
@@ -923,7 +950,18 @@ export const MCP_TOOL_DECLARATIONS: McpToolDeclaration[] = [
  * test can assert a TOTAL PARTITION — every declared tool is either hosted or
  * CLI-only, never both, never neither — and adding a tool forces a decision.
  */
-export const CLI_ONLY_MCP_TOOLS = ["pull", "get_notifications"] as const;
+export const CLI_ONLY_MCP_TOOLS = [
+  "pull",
+  "get_notifications",
+  // Board discovery is what the LOCAL surface needs: its credential is
+  // account-scoped and addresses a board per call (it must learn a boardId
+  // before it can scope a request to it). The hosted surface is already
+  // addressed to one board by its own principal, so it has no boardId to
+  // discover — and a hosted runner does not exist yet, so declaring it
+  // hosted would ship a declaration no surface runs. Declared rather than
+  // implied so the partition forces a decision when that changes.
+  "list_boards",
+] as const;
 export type CliOnlyMcpTool = (typeof CLI_ONLY_MCP_TOOLS)[number];
 
 /** The declarations a HOSTED server must register: everything else. */

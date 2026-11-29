@@ -119,7 +119,11 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   // narrates the one-shot update. `agents` itself is a pure container node.
   { tool: "agents", surface: "cli", before: container, after: container },
   { tool: "agents.status", surface: "cli", before: notGateable, after: readAfter() },
-  // ── MCP (14) ──────────────────────────────────────────────────────
+  // ── MCP (15) ──────────────────────────────────────────────────────
+  // Board discovery (ticket hftrzxnp930w4be2m9wkwspc): a read of the
+  // account-scoped board listing — `.before` refused like every read,
+  // `.after` narrates it.
+  { tool: "list_boards", surface: "mcp", before: notGateable, after: readAfter() },
   { tool: "create_task", surface: "mcp", before: gateable("task.create"), after: gateable("task.create") },
   { tool: "update_task", surface: "mcp", before: gateable("task.update"), after: gateable("task.update") },
   { tool: "claim_next_task", surface: "mcp", before: gateable("task.claim"), after: gateable("task.claim") },

@@ -16,6 +16,7 @@
 
 /** Stable operation identities shared by every surface. */
 export type OperationId =
+  | "listBoards"
   | "listTasks"
   | "getTask"
   | "getFile"

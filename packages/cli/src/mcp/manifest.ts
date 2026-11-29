@@ -9,6 +9,7 @@ import type { AnySchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import type { McpToolDeclaration } from "@vibeflow-tools/api-core";
 import type { OperationContext, OperationResult } from "../core/operations.js";
 import {
+  ListBoardsInput,
   ListTasksInput,
   GetTaskInput,
   GetProjectInput,
@@ -23,6 +24,7 @@ import {
   PullInput,
   StartKanbanInput,
   GetIntegrationGuideInput,
+  listBoards,
   listTasks,
   getTask,
   getProject,
@@ -364,6 +366,30 @@ export const mcpOnlyFields: Record<string, string> = {
 // ── Tool Definitions ───────────────────────────────────────────────────────
 
 export const manifest: ToolManifest[] = [
+  {
+    // Board discovery FIRST: a client learns boardIds here before it can
+    // scope any board-addressed call, and the endpoint is the one v0 read
+    // that needs no board scope (account-scoped by design).
+    name: "list_boards",
+    title: "List boards",
+    // Description mirrors MCP_TOOL_DECLARATIONS list_boards in
+    // @vibeflow-tools/api-core — same vocabulary, same spelling; update both
+    // together (same rule as list_tasks above).
+    description:
+      "List every board this credential can see — id, name, slug and YOUR role on it — from the account-scoped board listing. Membership-scoped: only boards you are a member of come back, each carrying your role (owner/admin/member), and NO board scope is required, so this answers on a multi-board account where every board-scoped read answers 422 SCOPE_REQUIRED. Read-only; changes nothing. Call it FIRST when you need a `boardId` for another tool: discover the ids here, then pass the one you mean. An empty account is a success with an empty list, never an error.",
+    cliRef: { command: "status", flags: [] },
+    category: "admin",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    input: ListBoardsInput.shape,
+    schema: ListBoardsInput.strict(),
+    run: (ctx, input) =>
+      listBoards(ctx, input as z.infer<typeof ListBoardsInput>),
+  },
   {
     name: "list_tasks",
     title: "List tasks",

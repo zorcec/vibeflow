@@ -91,13 +91,15 @@ describe("MCP drift test", () => {
     expect(unique.size).toBe(names.length);
   });
 
-  it("all 14 MCP tools are registered", () => {
+  it("all 15 MCP tools are registered", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // get_task covers the single-task read, `vibeflow tasks --get` the render.
     // `pull` (board → local additive sync) brings the count back to 12, and
     // `get_file` (ticket q2xx837y1ji49vwgq6504rt1: download an attachment's
     // bytes, the read mirror of attach_file) brings it to 13. `get_notifications`
-    // (ticket ae96cee7: the task-mutation feed; CLI-only) makes 14.
+    // (ticket ae96cee7: the task-mutation feed; CLI-only) makes 14, and
+    // `list_boards` (ticket hftrzxnp930w4be2m9wkwspc: account-scoped board
+    // discovery before a boardId exists) makes 15.
     const expectedTools = [
       "add_comment",
       "attach_file",
@@ -108,6 +110,7 @@ describe("MCP drift test", () => {
       "get_notifications",
       "get_project",
       "get_task",
+      "list_boards",
       "list_tasks",
       "pull",
       "start_kanban",
@@ -120,6 +123,7 @@ describe("MCP drift test", () => {
 
   it("read-only tools have readOnlyHint=true", () => {
     const readOnlyTools = [
+      "list_boards",
       "list_tasks",
       "get_task",
       "get_file",

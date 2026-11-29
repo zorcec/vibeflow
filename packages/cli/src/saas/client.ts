@@ -849,6 +849,122 @@ async function downloadTextFile(
 }
 
 /**
+ * One row of the account-scoped board listing (`GET /api/v0/boards`).
+ * Projected from the v0 board serialization: `id` + `name` always, `slug`
+ * and `role` (the caller's membership role) when the server carried them.
+ */
+export interface SaasBoard {
+  id: string;
+  name: string;
+  slug?: string | null;
+  role?: string | null;
+  icon?: string | null;
+}
+
+/**
+ * List every board the credential's account is a member of
+ * (`GET /api/v0/boards`) — the discovery call a client makes BEFORE it has
+ * a boardId to address anything with.
+ *
+ * ACCOUNT-SCOPED BY DESIGN: no `X-Vibeflow-Scope` is sent. The route
+ * resolves with `allowUnscoped` precisely because requiring a board here
+ * would 422 every multi-board account out of its own board list, so this
+ * request must stay the one v0 read that carries no scope header (the
+ * endpoint's membership query scopes it instead). Pages are followed via
+ * `?cursor=` (bounded like the login/board-resolution listings) so the
+ * whole membership comes back.
+ *
+ * NOT_AUTHENTICATED when the project resolves local (fail-closed: no
+ * ambient global credential, ADR-0005); an HTTP or transport failure
+ * names status + path instead of a catch-all.
+ */
+export async function fetchBoards(
+  projectDir?: string,
+): Promise<SaasResult<{ boards: SaasBoard[] }>> {
+  const auth =
+    projectDir === undefined ? null : await resolveProjectAuth(projectDir);
+  const token = auth && auth.mode === "saas" ? auth.token : null;
+  if (!token)
+    return {
+      ok: false,
+      error: { code: "NOT_AUTHENTICATED", message: "Not logged in" },
+    };
+  // Deliberately Authorization ONLY: getBearerHeaders() would add the
+  // project pointer's scope header, and this endpoint must stay unscoped.
+  const headers = { Authorization: `Bearer ${token}` };
+  const apiUrl = getApiUrl();
+  // Cloud-only path: apiUrl is the getApiUrl() SaaS base → always "cloud".
+  const listPath = surfacePath("cloud", "/api/cli/workspaces");
+  const boards: SaasBoard[] = [];
+  try {
+    let cursor: string | null = null;
+    for (let page = 0; page < 50; page++) {
+      const url = new URL(`${apiUrl}${listPath}`);
+      if (cursor) url.searchParams.set("cursor", cursor);
+      // SAFETY: apiUrl is getApiUrl() (validated http(s), SSRF/credential-leak
+      // guard) and listPath is the constant mapping to /api/v0/boards; the
+      // cursor is appended as a query param, never a host.
+      // pi-lens-ignore: ts-ssrf — apiUrl validated by getApiUrl()
+      const res = await fetchWithTimeout(url.toString(), { headers }, {
+        phase: "board-resolution",
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        const serverMessage =
+          typeof errBody.error === "string" ? errBody.error : undefined;
+        return {
+          ok: false,
+          error: {
+            code: "HTTP_ERROR",
+            message: serverMessage ?? `HTTP ${res.status}`,
+            status: res.status,
+            path: listPath,
+            ...(typeof errBody.code === "string" && errBody.code
+              ? { serverCode: errBody.code }
+              : {}),
+          },
+        };
+      }
+      const body = (await res.json()) as {
+        items?: unknown;
+        nextCursor?: unknown;
+      };
+      const rows = Array.isArray(body.items) ? body.items : [];
+      for (const row of rows) {
+        if (typeof row !== "object" || row === null) continue;
+        const r = row as Record<string, unknown>;
+        if (typeof r.id !== "string" || r.id.length === 0) continue;
+        boards.push({
+          id: r.id,
+          name: typeof r.name === "string" && r.name ? r.name : r.id,
+          ...(typeof r.slug === "string" ? { slug: r.slug } : {}),
+          ...(typeof r.role === "string" ? { role: r.role } : {}),
+          ...(typeof r.icon === "string" ? { icon: r.icon } : {}),
+        });
+      }
+      cursor =
+        typeof body.nextCursor === "string" && body.nextCursor.length > 0
+          ? body.nextCursor
+          : null;
+      if (!cursor) break;
+    }
+    return { ok: true, data: { boards } };
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message: err instanceof Error ? err.message : String(err),
+        path: listPath,
+      },
+    };
+  }
+}
+
+/**
  * Fetch a single task from the SaaS by ID — exactly ONE detail request
  * (`GET /api/v0/tasks/:id`), never a whole-board listing. The returned
  * task still carries its comments/files: the single item is hydrated with

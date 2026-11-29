@@ -186,6 +186,8 @@ import {
   type GetProjectInputType,
   GetTaskInput,
   type GetTaskInputType,
+  ListBoardsInput,
+  type ListBoardsInputType,
   ListTasksInput,
   type ListTasksInputType,
   PullInput,
@@ -216,6 +218,8 @@ export {
   type GetProjectInputType,
   GetTaskInput,
   type GetTaskInputType,
+  ListBoardsInput,
+  type ListBoardsInputType,
   ListTasksInput,
   type ListTasksInputType,
   PullInput,
@@ -494,6 +498,9 @@ export async function getIntegrationGuide(
 // The migrated local operations. `core/operations.ts` stays the
 // compatibility barrel: the P0 registry callable bindings, the manifest
 // and every existing importer keep resolving these symbols here.
+export {
+  listBoards,
+} from "./operations/boards.js";
 export {
   listTasks,
   listAllTasksForCli,

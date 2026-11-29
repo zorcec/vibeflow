@@ -21,28 +21,39 @@ describe("MCP manifest single source", () => {
     expect(new Set([...hosted, ...cliOnly]).size).toBe(all.length);
   });
 
-  it("`pull` and `get_notifications` are declared CLI-only, and they exist", () => {
+  it("`pull`, `get_notifications` and `list_boards` are declared CLI-only, and they exist", () => {
     // A hosted MCP server has no project directory to pull into. The exclusion
     // is declared in api-core so the hosted surface cannot answer a different
-    // set of names without a decision.
-    expect([...CLI_ONLY_MCP_TOOLS]).toEqual(["pull", "get_notifications"]);
+    // set of names without a decision. `list_boards` joins them for its own
+    // reason (board discovery is what the LOCAL credential needs before it can
+    // scope a call; see CLI_ONLY_MCP_TOOLS) — declared, never implied.
+    expect([...CLI_ONLY_MCP_TOOLS]).toEqual([
+      "pull",
+      "get_notifications",
+      "list_boards",
+    ]);
     expect(manifest.map((tool) => tool.name)).toContain("pull");
+    expect(manifest.map((tool) => tool.name)).toContain("list_boards");
     expect(
       HOSTED_MCP_TOOL_DECLARATIONS.map((tool) => tool.name),
     ).not.toContain("pull");
+    expect(
+      HOSTED_MCP_TOOL_DECLARATIONS.map((tool) => tool.name),
+    ).not.toContain("list_boards");
   });
 
-  it("has exactly 14 tools", () => {
+  it("has exactly 15 tools", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // Then `pull` was added (board -> local additive sync), back to 12. Then
     // `get_file` was added (ticket q2xx837y1ji49vwgq6504rt1: download an
     // attachment's bytes — the read mirror of attach_file), now 13.
     // `get_notifications` (ticket ae96cee7: the task-mutation feed, CLI-only)
-    // makes 14. The
+    // makes 14, and `list_boards` (ticket hftrzxnp930w4be2m9wkwspc:
+    // account-scoped board discovery, CLI-only) makes 15. The
     // count is pinned deliberately: a tool appearing or vanishing without a
     // decision should break this file, and drift.test.ts names every tool so
     // the two cannot disagree.
-    expect(manifest.length).toBe(14);
+    expect(manifest.length).toBe(15);
   });
 
   it("export_prompt is absent (removed, ticket 53b622fc)", () => {

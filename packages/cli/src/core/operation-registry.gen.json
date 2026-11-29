@@ -1,6 +1,21 @@
 {
   "generatedBy": "scripts/generate-operation-registry.mjs",
   "commands": {
+    "agents": {
+      "flags": [],
+      "positionals": []
+    },
+    "agents status": {
+      "flags": [
+        "--clear",
+        "--json",
+        "--local",
+        "--online"
+      ],
+      "positionals": [
+        "[text]"
+      ]
+    },
     "auth": {
       "flags": [
         "--clear",
@@ -85,10 +100,17 @@
     "notifications": {
       "flags": [
         "--exec",
+        "--filter-actor",
+        "--filter-reset",
+        "--filter-status",
+        "--filter-taskId",
+        "--filter-taskType",
+        "--filter-type",
         "--follow",
         "--json",
         "--limit",
         "--local",
+        "--no-filter",
         "--online",
         "--since"
       ],
@@ -147,7 +169,8 @@
         "--dry-run",
         "--force",
         "--json",
-        "--project"
+        "--project",
+        "--uninstall"
       ],
       "positionals": [
         "[target]"
@@ -180,6 +203,7 @@
         "--get",
         "--get-file",
         "--json",
+        "--lease-token",
         "--limit",
         "--message",
         "--move",
@@ -358,6 +382,11 @@
         "fields",
         "id"
       ]
+    },
+    "list_boards": {
+      "cliCommand": "status",
+      "cliFlags": [],
+      "inputFields": []
     },
     "list_tasks": {
       "cliCommand": "tasks",
@@ -691,6 +720,18 @@
       ],
       "operationFn": "linkCommitAuthors",
       "requirement": "local-only"
+    },
+    "listBoards": {
+      "mapping": "intentionally-different",
+      "mcpTools": [
+        "list_boards"
+      ],
+      "mode": "online",
+      "cli": [
+        "status"
+      ],
+      "operationFn": "listBoards",
+      "requirement": "none"
     },
     "listTasks": {
       "mapping": "one-to-one",

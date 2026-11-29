@@ -11,6 +11,7 @@ exports[`MCP drift test > snapshot of tool names matches fixture 1`] = `
   "get_notifications",
   "get_project",
   "get_task",
+  "list_boards",
   "list_tasks",
   "pull",
   "start_kanban",

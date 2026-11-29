@@ -253,6 +253,17 @@ export const OPERATION_REGISTRY: Record<OperationId, OperationRecord> = {
     reason:
       "Git-tracked store enrichment through the shared operation; stays a deliberate human action, never a remotely triggered write (P6 landed).",
   },
+  listBoards: {
+    id: "listBoards",
+    mode: "online",
+    requirement: "none",
+    mapping: "intentionally-different",
+    cli: ["status"],
+    mcpTools: ["list_boards"],
+    operationFn: "listBoards",
+    reason:
+      "Partial counterpart only: `status` prints the ONE bound board for a human, list_boards enumerates every board the credential can see over the account-scoped listing (no scope header — the endpoint is the discovery call made before a boardId exists); there is no board-enumerating CLI command, so status is the connection probe this tool extends.",
+  },
   listTasks: {
     id: "listTasks",
     mode: "both",

@@ -134,8 +134,8 @@ describe("tool registry vs the commander tree", () => {
   });
 });
 
-describe("tool registry vs the MCP manifest (14 tools)", () => {
-  it("the manifest is the source of truth: 14 tools", () => {
+describe("tool registry vs the MCP manifest (15 tools)", () => {
+  it("the manifest is the source of truth: 15 tools", () => {
     expect(manifest.map((t) => t.name).sort()).toEqual(
       [
         "add_comment",
@@ -147,6 +147,7 @@ describe("tool registry vs the MCP manifest (14 tools)", () => {
         "get_project",
         "get_notifications",
         "get_task",
+        "list_boards",
         "list_tasks",
         "pull",
         "start_kanban",
@@ -175,7 +176,7 @@ describe("tool registry vs the MCP manifest (14 tools)", () => {
       expect(row?.before.status, name).toBe("supported");
       expect(row?.after.status, name).toBe("supported");
     }
-    const readTools = ["list_tasks", "get_task", "get_file", "get_notifications", "attach_file", "get_project", "start_kanban", "get_integration_guide"];
+    const readTools = ["list_boards", "list_tasks", "get_task", "get_file", "get_notifications", "attach_file", "get_project", "start_kanban", "get_integration_guide"];
     for (const name of readTools) {
       const row = findHookTool(name, "mcp");
       expect(row?.before.status, name).toBe("unsupported");

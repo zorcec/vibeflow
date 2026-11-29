@@ -280,6 +280,7 @@ vibeflow mcp --project /path/to/project
 
 | Tool | What it does |
 | ---- | ------------ |
+| `list_boards` | List every board the credential can see (id, name, role) before passing a `boardId` |
 | `list_tasks` | List or fuzzy-search tasks with optional filters (root tasks only unless `children`) |
 | `get_task` | One task by ID, with comments and files |
 | `get_project` | The resolved project this server is attached to — root, branch, mode |
