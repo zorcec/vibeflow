@@ -2,6 +2,9 @@ import React from "react";
 import { Eye } from "lucide-react";
 import { Button } from "../../primitives";
 import { shortId } from "../task-links";
+// The ONE strict roster parse (deep review #2, S1) — shared with both chat
+// surfaces so the badge, the drawer and the send button read one parser.
+import { parseSubscriberRows } from "./chat-client";
 
 /**
  * The "Watching" badge (ticket cgor65lmpv31cib1ef9zce5m): who is subscribed
@@ -69,8 +72,8 @@ export interface WatchingSnapshot {
   total: number;
   byUser: Array<{ user: string; agents: number }>;
   byAgent: Array<{ agent: string; count: number }>;
-  /** Optional on the wire: an older board answers counts only. */
-  subscribers?: WatchingSubscriber[];
+  /** Always present: `snapshotFrom` parses rows (or []) itself. */
+  subscribers: WatchingSubscriber[];
 }
 
 interface Props {
@@ -104,63 +107,11 @@ function snapshotFrom(body: unknown): WatchingSnapshot | null {
           typeof (row as { count?: unknown }).count === "number",
       )
     : [];
-  const subscribers = Array.isArray(b.subscribers)
-    ? b.subscribers
-        .map(subscriberFrom)
-        .filter((row): row is WatchingSubscriber => row !== null)
-    : [];
-  return { total: b.total, byUser, byAgent, subscribers };
-}
-
-function activityFrom(raw: unknown): WatchingActivity | undefined {
-  if (typeof raw !== "object" || raw === null) return undefined;
-  const a = raw as Record<string, unknown>;
-  if (typeof a.at !== "number" || !Number.isFinite(a.at)) return undefined;
   return {
-    ...(typeof a.taskId === "string" && a.taskId !== ""
-      ? { taskId: a.taskId }
-      : {}),
-    ...(typeof a.type === "string" && a.type !== "" ? { type: a.type } : {}),
-    at: a.at,
-  };
-}
-
-/**
- * The optional status a row carries (ticket c9ei8dck7tpcog0wcypddren).
- * "Absent stays absent", exactly like {@link activityFrom}: a follower that
- * never sent one gets NO line — never a placeholder the badge invented.
- */
-function statusFrom(raw: unknown): WatchingStatus | undefined {
-  if (typeof raw !== "object" || raw === null) return undefined;
-  const s = raw as Record<string, unknown>;
-  if (typeof s.text !== "string" || s.text === "") return undefined;
-  if (typeof s.at !== "number" || !Number.isFinite(s.at)) return undefined;
-  return { text: s.text, at: s.at };
-}
-
-function subscriberFrom(raw: unknown): WatchingSubscriber | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const s = raw as Record<string, unknown>;
-  if (
-    typeof s.subscriberId !== "string" ||
-    s.subscriberId === "" ||
-    typeof s.user !== "string" ||
-    typeof s.agent !== "string" ||
-    typeof s.registeredAt !== "number" ||
-    typeof s.lastSeenAt !== "number"
-  ) {
-    return null;
-  }
-  const activity = activityFrom(s.activity);
-  const status = statusFrom(s.status);
-  return {
-    subscriberId: s.subscriberId,
-    user: s.user,
-    agent: s.agent,
-    registeredAt: s.registeredAt,
-    lastSeenAt: s.lastSeenAt,
-    ...(activity !== undefined ? { activity } : {}),
-    ...(status !== undefined ? { status } : {}),
+    total: b.total,
+    byUser,
+    byAgent,
+    subscribers: parseSubscriberRows(b.subscribers),
   };
 }
 
@@ -347,7 +298,7 @@ export function WatchingBadge({
   if (snapshot === null) return null;
 
   const label = `Watching ${snapshot.total} ${agentWord(snapshot.total)}`;
-  const subscribers = snapshot.subscribers ?? [];
+  const subscribers = snapshot.subscribers;
   // One clock for the whole popover: every row's "12 s ago" agrees.
   const now = Date.now();
 

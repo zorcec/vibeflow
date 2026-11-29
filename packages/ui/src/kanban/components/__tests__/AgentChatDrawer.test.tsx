@@ -7,7 +7,8 @@
  *   that cannot deliver never shows as live;
  * - mixed actors render both sides (me vs agent by actor/agent);
  * - a repeated event id appends ONCE (inclusive `since`, history/stream
- *   overlap, socket `task.comment.add` echo — one bubble per comment id);
+ *   overlap, a `task.comment` echo carrying the same comment id — one
+ *   bubble per comment id);
  * - a no-`wait` answer schedules the 10 s poll (older board fallback);
  * - a 409 NO_LIVE_AGENT keeps the draft and shows the inline system line
  *   (same for RATE_LIMITED / INVALID_MESSAGE);
@@ -170,7 +171,7 @@ describe("AgentChatDrawer — history and sides", () => {
     expect(streamUrl).toContain("type=task.comment");
   });
 
-  it("a repeated event id appends once (history ∩ stream ∩ socket echo)", async () => {
+  it("a repeated event id appends once (history ∩ stream ∩ a comment echo)", async () => {
     installFetch({
       roster: ONE_AGENT,
       feeds: [
@@ -179,31 +180,34 @@ describe("AgentChatDrawer — history and sides", () => {
           nextTs: "2026-11-28T10:00:00.000Z",
         },
         {
-          // boundary repeat of evt_1, a NEW event, and a socket-shaped echo
-          // of the comment already rendered (task.comment.add, no evt id).
+          // boundary repeat of evt_1, a NEW event, and a `task.comment` echo
+          // of the comment already rendered — another transport's view of
+          // the SAME stored comment, carrying its `to.commentId` (S3: only
+          // `task.comment` feed events count).
           notifications: [
             comment("evt_1"),
             comment("evt_2", {
               ts: "2026-11-28T10:02:00.000Z",
               to: { commentId: "c-2", text: "second" },
             }),
-            {
-              type: "task.comment.add",
-              taskId: TASK,
-              commentId: "c-evt_1",
-              text: "echo of the first comment",
-            },
+            comment("evt_3", {
+              ts: "2026-11-28T10:02:30.000Z",
+              to: {
+                commentId: "c-evt_1",
+                text: "echo of the first comment",
+              },
+            }),
           ],
-          nextTs: "2026-11-28T10:02:00.000Z",
+          nextTs: "2026-11-28T10:02:30.000Z",
           wait: { boundMs: 25000, released: "timeout" },
         },
-        { notifications: [], nextTs: "2026-11-28T10:02:00.000Z" },
+        { notifications: [], nextTs: "2026-11-28T10:02:30.000Z" },
       ],
     });
     render(drawer());
     await flush();
     // evt_1's line keys on commentId c-evt_1 — the boundary repeat AND the
-    // socket echo of the SAME comment share that key and must not become
+    // echo of the SAME comment share that key and must not become
     // second/third bubbles; evt_2 keys on its own comment id and lands once.
     const lines = screen.getAllByTestId("chat-line");
     expect(lines).toHaveLength(2);
@@ -348,6 +352,40 @@ describe("AgentChatDrawer — composer", () => {
     expect(screen.getByLabelText("Message the agent")).toHaveValue("");
     expect(screen.getByRole("button", { name: /\d+ s/ })).toBeDisabled();
     expect(screen.queryByTestId("chat-line")).not.toBeInTheDocument();
+  });
+
+  it("two Send clicks in one tick send exactly ONE POST and no system line", async () => {
+    // The POST resolves on the SECOND microtask, so the second click lands
+    // while the first send is still in flight — a state guard would only
+    // apply after a re-render and would let it through.
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/subscribers")) return json(ONE_AGENT);
+      if (init?.method === "POST") {
+        await Promise.resolve();
+        await Promise.resolve();
+        return json({ ok: true }, 200);
+      }
+      return json({ notifications: [], nextTs: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(drawer());
+    const textarea = await screen.findByLabelText("Message the agent");
+    fireEvent.change(textarea, { target: { value: "hello agent" } });
+    const send = screen.getByRole("button", { name: "Send" });
+
+    await act(async () => {
+      fireEvent.click(send);
+      fireEvent.click(send);
+    });
+
+    const posts = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(posts).toHaveLength(1);
+    expect(screen.queryByTestId("chat-system-line")).not.toBeInTheDocument();
+    // The one admitted send still clears the draft into its cooldown.
+    expect(screen.getByLabelText("Message the agent")).toHaveValue("");
   });
 
   it("a successful send pokes the stream exactly once for its echo — never a second concurrent read", async () => {

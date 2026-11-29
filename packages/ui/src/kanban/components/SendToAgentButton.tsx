@@ -2,6 +2,11 @@ import React from "react";
 import ReactDOM from "react-dom";
 import { Send } from "lucide-react";
 import { CHAT_MESSAGE_MAX_LENGTH } from "./AgentChatDrawer";
+import {
+  parseSubscriberRows,
+  postChatMessage,
+  refusalLine,
+} from "./chat-client";
 
 /**
  * Send → agent affordance (mock #5b, ticket vk4k14rtd255cb3t4l5nixp7): a
@@ -64,19 +69,6 @@ function boardUrl(): string {
   return typeof window === "undefined" ? "" : window.location.href;
 }
 
-/** Server refusal wording, mirroring the drawer's system-line labels. */
-const REFUSAL_LABELS: Record<string, string> = {
-  NO_LIVE_AGENT: "no live agent — the addressed follower stopped following",
-  RATE_LIMITED: "rate limited — one message per 5 seconds",
-  INVALID_MESSAGE: "message must be 1–500 characters",
-};
-
-function refusalLine(code: string, serverMessage: string): string {
-  const label = REFUSAL_LABELS[code];
-  if (label === undefined) return serverMessage || code;
-  return serverMessage !== "" ? `${label}: ${serverMessage}` : label;
-}
-
 interface Props {
   /** Notifications feed route — the send is `POST {endpoint}/message`. */
   endpoint: string;
@@ -128,34 +120,7 @@ export function SendToAgentButton({
         if (cancelled || !res.ok) return;
         const body = (await res.json()) as { subscribers?: unknown };
         if (cancelled || !Array.isArray(body.subscribers)) return;
-        const parsed: SendToAgentSubscriber[] = [];
-        for (const row of body.subscribers) {
-          if (typeof row !== "object" || row === null) continue;
-          const r = row as Record<string, unknown>;
-          if (typeof r.subscriberId !== "string" || r.subscriberId === "") {
-            continue;
-          }
-          const status =
-            typeof r.status === "object" && r.status !== null
-              ? (() => {
-                  const s = r.status as Record<string, unknown>;
-                  if (typeof s.text !== "string" || s.text === "") {
-                    return undefined;
-                  }
-                  if (typeof s.at !== "number" || !Number.isFinite(s.at)) {
-                    return undefined;
-                  }
-                  return { text: s.text, at: s.at };
-                })()
-              : undefined;
-          parsed.push({
-            subscriberId: r.subscriberId,
-            agent:
-              typeof r.agent === "string" && r.agent !== "" ? r.agent : "agent",
-            ...(status !== undefined ? { status } : {}),
-          });
-        }
-        setRoster(parsed);
+        setRoster(parseSubscriberRows(body.subscribers));
       } catch {
         // A failed read keeps whatever roster is known — never empties it.
       }
@@ -209,55 +174,22 @@ export function SendToAgentButton({
     setSending(true);
     setError(null);
     try {
-      const res = await fetch(`${endpoint}/message`, {
-        method: "POST",
-        headers: {
-          ...(headersRef.current ?? {}),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          taskId,
-          subscriberId: target.subscriberId,
-          text: addressedMessage(target.agent, title, boardUrl()),
-        }),
+      const result = await postChatMessage(endpoint, headersRef.current, {
+        taskId,
+        subscriberId: target.subscriberId,
+        text: addressedMessage(target.agent, title, boardUrl()),
       });
-      if (res.ok) {
+      if (result.ok) {
         // The server stored it — the feed echo carries it to the board.
         close();
         return;
       }
-      const body = (await res.json().catch(() => ({}))) as {
-        code?: unknown;
-        error?: unknown;
-        details?: { roster?: unknown };
-        roster?: unknown;
-      };
-      const code = typeof body.code === "string" ? body.code : "";
-      const serverMessage = typeof body.error === "string" ? body.error : "";
-      if (code === "NO_LIVE_AGENT") {
-        // The refusal carries the CURRENT roster — adopt it so the trigger
-        // flips to its honest disabled state instead of pointing at a ghost.
-        const rows = body.details?.roster ?? body.roster;
-        if (Array.isArray(rows)) {
-          const adopted: SendToAgentSubscriber[] = [];
-          for (const row of rows) {
-            if (typeof row !== "object" || row === null) continue;
-            const r = row as Record<string, unknown>;
-            if (typeof r.subscriberId !== "string") continue;
-            adopted.push({
-              subscriberId: r.subscriberId,
-              agent:
-                typeof r.agent === "string" && r.agent !== ""
-                  ? r.agent
-                  : "agent",
-            });
-          }
-          setRoster(adopted);
-        }
+      // The refusal carries the CURRENT roster — adopt it so the trigger
+      // flips to its honest disabled state instead of pointing at a ghost.
+      if (result.code === "NO_LIVE_AGENT" && result.roster !== null) {
+        setRoster(result.roster);
       }
-      setError(refusalLine(code, serverMessage));
-    } catch {
-      setError("couldn't send — the message route did not answer");
+      setError(refusalLine(result.code, result.message));
     } finally {
       setSending(false);
     }
@@ -310,7 +242,10 @@ export function SendToAgentButton({
 
   // Portalled to <body> with fixed coordinates: the column scroll container
   // would clip an in-card popover (ChildPopover learned the same lesson).
-  const top = Math.min(anchor.bottom + 6, Math.max(8, window.innerHeight - 8));
+  // The clamp budgets the popover's own `maxHeight: 260` (+8): a trigger on
+  // the last 268 px of the viewport flips the popover UP into view instead
+  // of letting its bottom run off-screen (deep review #2, B3).
+  const top = Math.min(anchor.bottom + 6, Math.max(8, window.innerHeight - 268));
   const right = Math.max(8, window.innerWidth - anchor.right);
   const defaultTarget = roster?.[0];
 

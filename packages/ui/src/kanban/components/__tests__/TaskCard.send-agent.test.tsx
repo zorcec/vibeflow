@@ -183,6 +183,34 @@ describe("TaskCard send-to-agent button", () => {
     ).toBe(true);
   });
 
+  it("clamps the popover to the viewport when the trigger sits on the last 268 px", async () => {
+    installFetch({ roster: ROSTER });
+    renderCard();
+    const trigger = screen.getByRole("button", { name: "Send to agent" });
+    // A stubbed rect at `innerHeight - 20`: without the 268 px budget the
+    // popover's 260 maxHeight would run ~250 px off the bottom of the screen.
+    const bottom = window.innerHeight - 20;
+    trigger.getBoundingClientRect = () =>
+      ({
+        bottom,
+        top: bottom - 22,
+        left: 0,
+        right: 40,
+        width: 22,
+        height: 22,
+        x: 0,
+        y: bottom - 22,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.click(trigger);
+    await screen.findByRole("dialog");
+
+    const top = Number.parseFloat(screen.getByRole("dialog").style.top);
+    expect(Number.isNaN(top)).toBe(false);
+    expect(top + 260).toBeLessThanOrEqual(window.innerHeight);
+  });
+
   it("an empty roster disables the trigger with the 'no live agent' tooltip", async () => {
     installFetch({ roster: { subscribers: [] } });
     renderCard();

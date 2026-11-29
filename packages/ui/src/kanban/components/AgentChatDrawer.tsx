@@ -1,4 +1,9 @@
 import React from "react";
+import {
+  parseSubscriberRows,
+  postChatMessage,
+  refusalLine,
+} from "./chat-client";
 
 /**
  * Task-scoped chat drawer on the detail panel (mock #3, ticket
@@ -21,10 +26,10 @@ import React from "react";
  * dead agent flips the composer to its honest "no live agent" state.
  *
  * Dedupe: a message's key is its COMMENT id when the event names one, else
- * the event id — one bubble per id across the inclusive `since` boundary,
- * the history/stream overlap, and any socket `task.comment.add` echo a host
- * may surface alongside the feed (the plan's "dedupe socket echoes by comment
- * id" rule).
+ * the event id — one bubble per id across the inclusive `since` boundary and
+ * the history/stream overlap (deep review #2, S3: only `task.comment` feed
+ * events count; a host's socket echo of the same stored comment carries the
+ * same `to.commentId` and therefore the same key).
  *
  * Styling: inline styles + `--t-*` tokens only — no CSS-class blocks (the
  * cross-cutting rule for this lane).
@@ -70,70 +75,46 @@ export interface AgentChatMessage {
 }
 
 /**
- * Which side a stored comment is on. A feed event that names an `agent`
- * identity, an unattributed "agent" actor, or an actor the live roster knows
- * as an agent label ⇒ the agent's side; everything else (the board's own
- * writes) is "me". This is the plan's rule: me vs agent by actor/agent —
- * never a guess from the message text.
+ * Which side a stored comment is on: an unattributed "agent" actor, or an
+ * actor the live roster knows as an agent label ⇒ the agent's side; everything
+ * else (the board's own writes) is "me". The plan's rule: me vs agent by
+ * actor/agent — never a guess from the message text.
  */
-export function chatSideOf(
-  event: { actor: string; agent?: string },
+function chatSideOf(
+  actor: string,
   agentLabels: ReadonlySet<string>,
 ): "me" | "agent" {
-  return event.agent !== undefined ||
-    event.actor === "agent" ||
-    agentLabels.has(event.actor)
-    ? "agent"
-    : "me";
+  return actor === "agent" || agentLabels.has(actor) ? "agent" : "me";
 }
 
 /**
- * Parse ONE raw event into a message, or null when it is not a chat line:
- * only `task.comment` feed events (and `task.comment.add` socket echoes —
- * the same comment, another transport) count, and an event with neither a
- * comment id nor an event id has no key to dedupe on and is dropped rather
- * than double-rendered.
+ * Parse ONE raw `task.comment` feed event into a message, or null when it is
+ * not a chat line: an event with neither a comment id nor an event id has no
+ * key to dedupe on and is dropped rather than double-rendered.
  */
-export function chatMessageFrom(
+function chatMessageFrom(
   raw: unknown,
   agentLabels: ReadonlySet<string>,
 ): AgentChatMessage | null {
   if (typeof raw !== "object" || raw === null) return null;
   const e = raw as Record<string, unknown>;
-  if (e.type !== "task.comment" && e.type !== "task.comment.add") return null;
+  if (e.type !== "task.comment") return null;
   const to =
     typeof e.to === "object" && e.to !== null
       ? (e.to as Record<string, unknown>)
       : undefined;
   const commentId =
-    typeof to?.["commentId"] === "string"
-      ? (to["commentId"] as string)
-      : typeof e.commentId === "string"
-        ? e.commentId
-        : undefined;
+    typeof to?.["commentId"] === "string" ? to["commentId"] : undefined;
   const eventId = typeof e.id === "string" && e.id !== "" ? e.id : undefined;
   const key = commentId ?? eventId;
   if (key === undefined) return null;
-  const text =
-    typeof to?.["text"] === "string"
-      ? (to["text"] as string)
-      : typeof e.text === "string"
-        ? e.text
-        : "";
-  const actor =
-    typeof e.actor === "string"
-      ? e.actor
-      : typeof e.actorId === "string"
-        ? e.actorId
-        : "";
+  const text = typeof to?.["text"] === "string" ? to["text"] : "";
+  const actor = typeof e.actor === "string" ? e.actor : "";
   const agent = typeof e.agent === "string" && e.agent !== "" ? e.agent : undefined;
   return {
     key,
     kind: "message",
-    side:
-      agent !== undefined
-        ? "agent"
-        : chatSideOf({ actor, ...(agent !== undefined ? { agent } : {}) }, agentLabels),
+    side: agent !== undefined ? "agent" : chatSideOf(actor, agentLabels),
     ts: typeof e.ts === "string" ? e.ts : "",
     text,
     ...(commentId !== undefined ? { commentId } : {}),
@@ -144,11 +125,11 @@ export function chatMessageFrom(
 /**
  * Append `raws` to `existing`, keeping ONE message per key (comment id, else
  * event id) and the first side parsed for that key. The same function is the
- * component's ingest path, so a repeated feed id, a history/stream overlap
- * and a socket echo of a comment already rendered all land on one bubble.
- * Returns `existing` unchanged when nothing new arrives (no re-render churn).
+ * component's ingest path, so a repeated feed id and the history/stream
+ * overlap all land on one bubble. Returns `existing` unchanged when nothing
+ * new arrives (no re-render churn).
  */
-export function ingestChatEvents(
+function ingestChatEvents(
   existing: AgentChatMessage[],
   raws: readonly unknown[],
   agentLabels: ReadonlySet<string>,
@@ -182,18 +163,6 @@ interface Props {
 }
 
 /** The inline refusal lines this drawer can render, by code. */
-const REFUSAL_LABELS: Record<string, string> = {
-  NO_LIVE_AGENT: "no live agent — the addressed follower stopped following",
-  RATE_LIMITED: "rate limited — one message per 5 seconds",
-  INVALID_MESSAGE: "message must be 1–500 characters",
-};
-
-function refusalLine(code: string, serverMessage: string): string {
-  const label = REFUSAL_LABELS[code];
-  if (label === undefined) return serverMessage || code;
-  return serverMessage !== "" ? `${label}: ${serverMessage}` : label;
-}
-
 const LINE_STYLE: React.CSSProperties = {
   display: "flex",
   gap: 6,
@@ -239,6 +208,10 @@ export function AgentChatDrawer({
   // FLAGGED, never a second concurrent ask.
   const streamPokeRef = React.useRef<(() => void) | null>(null);
 
+  // Set SYNCHRONOUSLY by the click handler: two Send clicks in one tick must
+  // produce ONE POST (a state guard would only apply after the re-render).
+  const sendingRef = React.useRef(false);
+
   // ── Roster: one read per open drawer (no background poll — the server is
   //    the liveness authority and a 409 carries the fresh roster back).
   React.useEffect(() => {
@@ -257,27 +230,7 @@ export function AgentChatDrawer({
         }
         const body = (await res.json()) as { subscribers?: unknown };
         if (cancelled) return;
-        const rows = Array.isArray(body.subscribers) ? body.subscribers : [];
-        const parsed: AgentChatSubscriber[] = [];
-        for (const row of rows) {
-          if (typeof row !== "object" || row === null) continue;
-          const r = row as Record<string, unknown>;
-          if (typeof r.subscriberId !== "string" || r.subscriberId === "") {
-            continue;
-          }
-          parsed.push({
-            subscriberId: r.subscriberId,
-            agent:
-              typeof r.agent === "string" && r.agent !== ""
-                ? r.agent
-                : "agent",
-            ...(typeof r.user === "string" ? { user: r.user } : {}),
-            ...(typeof r.lastSeenAt === "number"
-              ? { lastSeenAt: r.lastSeenAt }
-              : {}),
-          });
-        }
-        setSubscribers(parsed);
+        setSubscribers(parseSubscriberRows(body.subscribers));
         setRosterFailed(false);
       } catch {
         if (!cancelled) setRosterFailed(true);
@@ -435,94 +388,51 @@ export function AgentChatDrawer({
     trimmed.length > CHAT_MESSAGE_MAX_LENGTH;
 
   const send = async (): Promise<void> => {
-    if (composerBlocked || target === undefined) return;
-    const message = trimmed;
-    try {
-      const res = await fetch(`${endpoint}/message`, {
-        method: "POST",
-        headers: {
-          ...(headersRef.current ?? {}),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ taskId, subscriberId: target.subscriberId, text: message }),
-      });
-      if (res.ok) {
-        // The server stored it; the feed echo renders it (no optimistic
-        // bubble the server never stored). Clear + cooldown, nothing appended.
-        setDraft("");
-        setCooldownUntil(Date.now() + CHAT_COOLDOWN_MS);
-        setNow(Date.now());
-        // Supervisor decision on this run: poke the stream ONCE so the feed
-        // echo renders now — an empty chat would otherwise wait out the
-        // storm rule's 10 s poll. The rule above is never relaxed for it.
-        streamPokeRef.current?.();
-        return;
-      }
-      const body = (await res.json().catch(() => ({}))) as {
-        code?: unknown;
-        error?: unknown;
-        retryAfterMs?: unknown;
-        roster?: unknown;
-        details?: { roster?: unknown; retryAfterMs?: unknown };
-      };
-      const code = typeof body.code === "string" ? body.code : "";
-      const serverMessage = typeof body.error === "string" ? body.error : "";
-      if (code === "NO_LIVE_AGENT") {
-        // The refusal carries the CURRENT roster — adopt it so a dead
-        // agent flips the composer to its honest state.
-        const roster = body.roster ?? body.details?.roster;
-        if (Array.isArray(roster)) {
-          const rows: AgentChatSubscriber[] = [];
-          for (const row of roster) {
-            if (typeof row !== "object" || row === null) continue;
-            const r = row as Record<string, unknown>;
-            if (typeof r.subscriberId !== "string") continue;
-            rows.push({
-              subscriberId: r.subscriberId,
-              agent:
-                typeof r.agent === "string" && r.agent !== "" ? r.agent : "agent",
-            });
-          }
-          setSubscribers(rows);
-        }
-      }
-      const retry =
-        code === "RATE_LIMITED"
-          ? typeof body.retryAfterMs === "number"
-            ? body.retryAfterMs
-            : typeof body.details?.retryAfterMs === "number"
-              ? body.details.retryAfterMs
-              : CHAT_COOLDOWN_MS
-          : 0;
-      if (retry > 0) {
-        setCooldownUntil(Date.now() + retry);
-        setNow(Date.now());
-      }
-      // Refusal ⇒ the DRAFT STAYS (nothing typed is thrown away) and the
-      // refusal becomes an inline system line.
-      setMessages((prev) => [
-        ...prev,
-        {
-          key: `system-${Date.now()}-${prev.length}`,
-          kind: "system",
-          side: "system",
-          ts: "",
-          text: refusalLine(code, serverMessage),
-          ...(code !== "" ? { code } : {}),
-        },
-      ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          key: `system-${Date.now()}-${prev.length}`,
-          kind: "system",
-          side: "system",
-          ts: "",
-          text: "couldn't send — the message route did not answer",
-        },
-      ]);
+    if (sendingRef.current || composerBlocked || target === undefined) return;
+    sendingRef.current = true;
+    const result = await postChatMessage(endpoint, headersRef.current, {
+      taskId,
+      subscriberId: target.subscriberId,
+      text: trimmed,
+    });
+    sendingRef.current = false;
+    if (result.ok) {
+      // The server stored it; the feed echo renders it (no optimistic
+      // bubble the server never stored). Clear + cooldown, nothing appended.
+      setDraft("");
+      setCooldownUntil(Date.now() + CHAT_COOLDOWN_MS);
+      setNow(Date.now());
+      // Supervisor decision on this run: poke the stream ONCE so the feed
+      // echo renders now — an empty chat would otherwise wait out the
+      // storm rule's 10 s poll. The rule above is never relaxed for it.
+      streamPokeRef.current?.();
+      return;
     }
+    // The refusal carries the CURRENT roster — adopt it so a dead agent
+    // flips the composer to its honest state (a refusal with no roster
+    // leaves the one the drawer already read alone).
+    if (result.code === "NO_LIVE_AGENT" && result.roster !== null) {
+      setSubscribers(result.roster);
+    }
+    if (result.code === "RATE_LIMITED") {
+      const retry = result.retryAfterMs || CHAT_COOLDOWN_MS;
+      setCooldownUntil(Date.now() + retry);
+      setNow(Date.now());
+    }
+    // Refusal ⇒ the DRAFT STAYS (nothing typed is thrown away) and the
+    // refusal becomes an inline system line (a transport failure carries the
+    // same wording with no code).
+    setMessages((prev) => [
+      ...prev,
+      {
+        key: `system-${Date.now()}-${prev.length}`,
+        kind: "system",
+        side: "system",
+        ts: "",
+        text: refusalLine(result.code, result.message),
+        ...(result.code !== "" ? { code: result.code } : {}),
+      },
+    ]);
   };
 
   const rosterKnown = subscribers !== null;
