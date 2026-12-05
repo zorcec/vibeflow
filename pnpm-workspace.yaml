@@ -34,6 +34,13 @@ overrides:
   "qs": ">=6.16.0"
   # Patched releases for Express 4 and 5 body-parser lines.
   "body-parser@1": "1.20.9"
+  # Security floor (2026-12-05, release blocker): GHSA-ghv9-86vm-4v8m (critical)
+  # plus GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f (high) are fixed in
+  # cross-spawn 7.1.1; the tree shipped 7.0.6 through @modelcontextprotocol/sdk,
+  # execa/clipboardy and glob/foreground-child. Every parent pins ^7, so a RANGE
+  # floor is the safe fix — a major 8 would break them. (ws moved to ^8.23.1 in
+  # packages/cli/package.json for GHSA-37g9-w4hg-h9qr.)
+  "cross-spawn": "^7.1.1"
   "body-parser@2": "2.4.0"
   "express@4>body-parser": "1.20.9"
   "undici": "7.30.1"
