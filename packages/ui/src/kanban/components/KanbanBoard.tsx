@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 import type { Task, Column, TaskStatus, LiveActivity } from "../types";
 import { MOBILE_VIEWPORT_MAX_WIDTH } from "../viewState";
 import { TaskCard, nextLaneStatus } from "./TaskCard";
-import { useBoardCardActivity, type BoardCardActivity } from "./CardActivityLine";
 import { laneReservesLeadingSlot } from "./TaskCardLeadingSlot";
 import {
   groupTasksByRoot,
@@ -418,14 +417,6 @@ interface Props {
    */
   rightInset?: number;
   /**
-   * Board's notification feed (mock #5a), scoped `GET {endpoint}?limit=200`
-   * — the ONE board-scoped read behind every card's activity line, reduced
-   * to a per-task map and passed down (30 cards ⇒ 1 request, never 30
-   * per-card polls; hidden tab ⇒ no read). Same host-decision shape as
-   * DetailPanel's `activity`. Omitted = no line, never a guessed route.
-   */
-  activity?: { endpoint: string; headers?: Record<string, string> };
-  /**
    * Send→agent endpoints (mock #5b), forwarded to every card's button —
    * the same host-decision shape DetailPanel's `chat` uses.
    */
@@ -454,15 +445,8 @@ export function KanbanBoard({
   columnFooter,
   doneTotal,
   rightInset,
-  activity,
   sendToAgent,
 }: Props) {
-  // Mock #5a: ONE board-scoped read per refresh (visibility-gated), reduced
-  // to a per-task map. An unwired host passes no endpoint ⇒ null ⇒ no line.
-  const boardActivity = useBoardCardActivity(
-    activity?.endpoint,
-    activity?.headers,
-  );
   const boardRef = React.useRef<HTMLElement>(null);
   const thumbRef = React.useRef<HTMLDivElement>(null);
   /** MOBILE-KANBAN M1: true only while the viewport is <=767px (see
@@ -1160,7 +1144,6 @@ export function KanbanBoard({
               onDetach={onDetach}
               footer={columnFooter?.(col.id) ?? null}
               doneTotal={doneTotal}
-              boardActivity={boardActivity}
               sendToAgent={sendToAgent}
             />
           );
@@ -1263,11 +1246,6 @@ interface ColumnProps {
    * second query. Absent keeps legacy output.
    */
   doneTotal?: number | null;
-  /**
-   * Board-scoped activity snapshot (mock #5a) — forwarded from the board
-   * into each card's single activity line (per-card lookup, one read).
-   */
-  boardActivity?: BoardCardActivity | null;
   /** Send→agent endpoints (mock #5b), forwarded into each card's button. */
   sendToAgent?: {
     endpoint: string;
@@ -1305,7 +1283,6 @@ function KanbanColumn({
   onDetach,
   footer,
   doneTotal,
-  boardActivity,
   sendToAgent,
 }: ColumnProps) {
   // Tickets mqd8syq9 + d2zka3bd: the single count source for the Done
@@ -1611,7 +1588,6 @@ function KanbanColumn({
                       COLUMNS.find((c) => c.id === nextLaneStatus(col.id))?.color
                     }
                     sendToAgent={sendToAgent}
-                    cardActivity={boardActivity?.entries.get(task.id)}
                   />
                   {isReorderTarget && dropIntent!.position === "after" && (
                     <div

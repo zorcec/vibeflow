@@ -6,10 +6,10 @@
  * the surfaces consume (no per-surface mock server anywhere):
  *   1. `vibeflow agents status` (the BUILT CLI) → the subscribers payload the
  *      Watching popover renders, and `--clear` removing the line again.
- *   2. a board comment → `to.text` on the feed → `cardActivityReduce` (the
- *      card line's own reducer, imported from the UI package) → one
- *      `agent · verb · age` entry for the commented task and NO entry for an
- *      untouched task (absent delivery ⇒ no line).
+ *   2. a board comment → `to.text` on the feed → one delivery row for the
+ *      commented task and NO row for an untouched one (the per-card status
+ *      line that used to reduce this was removed — ticket
+ *      ltoqwkodkgchdpzsnkv9vs2l — the feed fact it read must stay true).
  *   3. send→agent (`POST /api/notifications/message`) → exactly ONE comment
  *      and exactly ONE `task.comment` event, addressed with the agent name the
  *      REGISTRY holds — the request body never carries one.
@@ -55,7 +55,6 @@ import {
 import { createSubscriberIdentity } from "../../src/core/notifications-subscribers.js";
 // The card line's REAL reducer — the same function the board's one
 // board-scoped read pipes the feed answer through (CardActivityLine.tsx).
-import { cardActivityReduce } from "@vibeflow-tools/ui/kanban";
 import type { ServeInstance } from "../../src/server/server.js";
 import type {
   NotificationReadResult,
@@ -318,16 +317,18 @@ describe("agent-visibility across surfaces", () => {
     // drawer/notification line renders.
     expect(commentEvents[0]!.to).toMatchObject({ text: body });
 
-    // Pipe the answer through the component's own reducer: one honest
-    // `agent · verb · age` entry for the commented task…
-    const entries = cardActivityReduce(feed.notifications);
-    expect(entries.get(watched)).toEqual({
-      agent: "board",
-      text: "commented",
-      at: Date.parse(commentEvents[0]!.ts),
-    });
-    // …and NO entry for the task with no delivery (absent ⇒ no line).
-    expect(entries.has(untouched)).toBe(false);
+    // The feed is the board fact the (removed) card line used to read: the
+    // commented task has exactly one delivery, and the untouched task NONE.
+    // The per-card status line was removed on the owner's instruction
+    // (2026-12-05, ticket ltoqwkodkgchdpzsnkv9vs2l); the feed contract it
+    // consumed is what must stay true here.
+    expect(
+      feed.notifications.filter((event) => event.taskId === watched),
+    ).toHaveLength(1);
+    expect(
+      feed.notifications.some((event) => event.taskId === untouched),
+      "no delivery for a task nobody wrote to",
+    ).toBe(false);
   }, 30_000);
 
   it("send→agent writes exactly ONE comment and exactly ONE task.comment event, addressed by the registry", async () => {
@@ -387,13 +388,9 @@ describe("agent-visibility across surfaces", () => {
       text,
     });
 
-    // And the card-line reduce sees exactly that delivery.
-    const entries = cardActivityReduce(after.notifications);
-    expect(entries.get(taskId)).toEqual({
-      agent: "board",
-      text: "commented",
-      at: Date.parse(after.notifications[0]!.ts),
-    });
+    // The delivery is a persisted board fact (the card line that read it was
+    // removed — ticket ltoqwkodkgchdpzsnkv9vs2l) and carries the preview.
+    expect(after.notifications[0]!.actor).toBe("board");
 
     await unregister(subscriberId);
   }, 30_000);
@@ -809,16 +806,14 @@ describe("agent-visibility across surfaces", () => {
     expect(await del.json()).toEqual({ removed: false, total: 0 });
     registered.length = 0;
 
-    // The card line is deliberately the exception that PROVES the rule: its
-    // feed events are PERSISTED board facts (somebody really did comment),
-    // so they outlive the follower BY DESIGN — what ages out there is the
-    // line's own freshness window (CARD_ACTIVITY_IDLE_AFTER_MS → "idle,
-    // watching"), pinned in CardActivityLine.test.tsx and the Playwright
-    // spec, not the row's 90 s clock.
+    // The persisted comment event outlives the writer BY DESIGN (it is a board
+    // fact, not follower state). The card line that used to read it was
+    // removed (ticket ltoqwkodkgchdpzsnkv9vs2l); what must survive is the feed
+    // row's own 90 s clock being irrelevant to it.
     const feed = await readFeed({ limit: 200 });
     expect(
-      cardActivityReduce(feed.notifications).has(taskId),
-      "the persisted event is a board fact, still reduced after the writer died",
+      feed.notifications.some((event) => event.taskId === taskId),
+      "the persisted event is a board fact, still in the feed after the writer died",
     ).toBe(true);
   }, 30_000);
 });

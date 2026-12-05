@@ -133,16 +133,6 @@ export {
 } from "./components/SendToAgentButton";
 export type { SendToAgentSubscriber } from "./components/SendToAgentButton";
 export {
-  CardActivityLine,
-  cardActivityReduce,
-  useBoardCardActivity,
-  CARD_ACTIVITY_IDLE_AFTER_MS,
-} from "./components/CardActivityLine";
-export type {
-  CardActivityEntry,
-  BoardCardActivity,
-} from "./components/CardActivityLine";
-export {
   TaskCard as KanbanTaskCard,
   StatusDot,
   resolveTaskCardBorderColor,

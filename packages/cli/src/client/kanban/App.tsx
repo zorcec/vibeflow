@@ -1880,7 +1880,6 @@ function BoardApp() {
           // every card's line. Mock #5b: the card's send→agent roster +
           // message route — both host decisions, exactly like the panel's
           // `activity`/`chat` props.
-          activity={{ endpoint: "/api/notifications" }}
           sendToAgent={{
             endpoint: "/api/notifications",
             subscribersEndpoint: "/api/notifications/subscribers",

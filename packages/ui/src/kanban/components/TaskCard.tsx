@@ -26,7 +26,6 @@ import { resolveAttribution } from "../attribution";
 import { AgentBadge } from "./shared/AttributionBadge";
 import { LeadingSlot } from "./TaskCardLeadingSlot";
 import { SendToAgentButton } from "./SendToAgentButton";
-import { CardActivityLine, type CardActivityEntry } from "./CardActivityLine";
 
 interface Props {
       task: Task;
@@ -97,7 +96,6 @@ interface Props {
        * ONE board-scoped read. Absent (no delivery, unwired host) ⇒ no line
        * at all — never a placeholder.
        */
-      cardActivity?: CardActivityEntry;
 }
 
 function isImageFileName(name: string): boolean {
@@ -496,7 +494,6 @@ export const TaskCard = React.memo(function TaskCard({
       onAdvanceTask,
       advanceColor,
       sendToAgent,
-      cardActivity,
 }: Props) {
       const isInProgress = col.id === "in-progress";
       const isDone = col.id === "done";
@@ -1034,13 +1031,6 @@ export const TaskCard = React.memo(function TaskCard({
                               </span>
                         )}
                   </div>
-
-                  {/* Delivery activity line (mock #5a): one line after the
-                      meta row, only when the board's feed actually delivered
-                      an event for THIS task — absent ⇒ no node. */}
-                  {cardActivity !== undefined && (
-                        <CardActivityLine entry={cardActivity} />
-                  )}
 
                   {/* Children zone — INSIDE the card, animated via CSS grid rows */}
                   {(() => {
