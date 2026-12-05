@@ -493,6 +493,21 @@ export function notificationStatusOf(
 }
 
 /**
+ * ONE spelling for a status TOKEN (ticket l5npqfrpczft7bnzv5a4o6cl).
+ *
+ * The local vocabulary announces `in-progress` (hyphen — `task.claim`'s
+ * `to.to`), while the hosted ring copies the database enum verbatim
+ * (`in_progress`). Comparing the RAW strings made the very same query —
+ * `?status=in-progress`, the only spelling the CLI documents — match NOTHING on
+ * a hosted board. So the status predicate compares the NORMALISED token on
+ * both cores. This can only fold the two spellings of one status together: the
+ * status set is closed and lowercase, so it never widens to a different one.
+ */
+function normaliseStatusToken(token: string): string {
+  return token.trim().toLowerCase().replace(/_/g, "-");
+}
+
+/**
  * dimension → "does this event satisfy it". Keyed by the union, so a new
  * dimension breaks this table instead of silently never matching.
  */
@@ -505,7 +520,14 @@ const FILTER_PREDICATES: {
 } = {
   taskId: (event, value) => event.taskId === value,
   type: (event, value) => event.type === value,
-  status: (event, value) => notificationStatusOf(event) === value,
+  // Spelling parity across backends (see {@link normaliseStatusToken}).
+  status: (event, value) => {
+    const announced = notificationStatusOf(event);
+    return (
+      announced !== undefined &&
+      normaliseStatusToken(announced) === normaliseStatusToken(value)
+    );
+  },
   agent: (event, value) => event.agent === value,
   actor: (event, value) => event.actor === value,
   // The only predicate that reads OUTSIDE the event (ticket

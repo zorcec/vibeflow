@@ -268,4 +268,53 @@ describe("vibeflow notifications (e2e)", () => {
     expect(broken.stderr).toContain("not valid JSON");
     expect(broken.stderr).toContain("following unfiltered");
   });
+
+  /**
+   * A ONE-SHOT filtered read must be honest about what it dropped (ticket
+   * l5npqfrpczft7bnzv5a4o6cl). Before the fix `--json` omitted `filteredCount`
+   * and human mode printed only `no notifications`, so "a filter hid every
+   * event" and "the feed is empty" were indistinguishable — the config module
+   * promises the preview line says which.
+   */
+  it("a one-shot filtered read prints the preview and carries filteredCount", async () => {
+    const add = await runCli(["tasks", "--add", "--title", "One-shot filter"]);
+    expect(add.code, `stderr: ${add.stderr}`).toBe(0);
+
+    // Human mode: no match, yet the honest counts are on stderr — stdout
+    // stays the plain feed + cursor.
+    const human = await runCli([
+      "notifications",
+      "--local",
+      "--filter-type",
+      "task.delete",
+    ]);
+    expect(human.code, `stderr: ${human.stderr}`).toBe(0);
+    expect(human.stdout).toContain("no notifications");
+    expect(human.stdout).toContain("nextTs:");
+    expect(human.stderr).toContain(
+      "filters: type=task.delete · 1 events in window, 0 delivered, 1 filtered",
+    );
+
+    // Machine mode: the SAME counts travel in the envelope — a consumer that
+    // only sees `count` cannot tell a filtered page from an empty feed.
+    const json = await runCli([
+      "notifications",
+      "--json",
+      "--local",
+      "--filter-type",
+      "task.delete",
+    ]);
+    expect(json.code, `stderr: ${json.stderr}`).toBe(0);
+    const payload = JSON.parse(json.stdout) as {
+      count: number;
+      filteredCount: number;
+    };
+    expect(payload.count).toBe(0);
+    expect(payload.filteredCount).toBe(1);
+
+    // An UNFILTERED read reports zero drops — the field is never a guess.
+    const all = await runCli(["notifications", "--json", "--local"]);
+    const allPayload = JSON.parse(all.stdout) as { filteredCount: number };
+    expect(allPayload.filteredCount).toBe(0);
+  });
 });

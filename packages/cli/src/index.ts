@@ -8753,7 +8753,9 @@ program
         // our dimensions degrades to a wider feed with a warning, never a dead
         // read (a filter that matches nothing is fine; a 400 is the board
         // saying it does not know the dimension).
+        let filterRefused = false;
         if (!result.ok && filter !== undefined && result.status === 400) {
+          filterRefused = true;
           console.error(
             chalk.yellow(
               "! filter: this board refused the filter (HTTP 400) — retrying once WITHOUT it",
@@ -8778,7 +8780,10 @@ program
         }
         if (opts.json === true) {
           // Exactly the fetch result on stdout — hints/diagnostics stay on
-          // stderr (see the gap notice below).
+          // stderr (see the gap notice below). `filteredCount` belongs here
+          // (ticket l5npqfrpczft7bnzv5a4o6cl): a one-shot consumer that only
+          // sees `count` cannot tell a filtered read from an empty feed, so
+          // the honest drop count travels with the page on EVERY surface.
           outputEnvelope({
             ok: true,
             json: true,
@@ -8790,6 +8795,7 @@ program
               gap: result.gap,
               truncated: result.truncated,
               count: result.count,
+              filteredCount: result.filteredCount,
             },
           });
         } else if (result.count === 0) {
@@ -8803,6 +8809,21 @@ program
         // back as --since, and reopening the feed with it is the whole contract.
         if (opts.json !== true) {
           console.log(`nextTs: ${result.nextTs ?? "null"}`);
+        }
+        // The honest preview in ONE-SHOT mode too (ticket
+        // l5npqfrpczft7bnzv5a4o6cl): `--follow` prints this line, and a
+        // one-shot read needs it MORE — `no notifications` from a filtered read
+        // is a different fact from an empty feed, and a JSON consumer cannot
+        // see the drop count unless it is told. stderr, so --json/--exec stdout
+        // stays pure.
+        // A refused filter degrades to an UNFILTERED read, so the preview is
+        // suppressed there — printing "filters: …" over a page the board
+        // produced without consulting them would be a lie (the warning above
+        // already says what happened).
+        if (filter !== undefined && !filterRefused) {
+          console.error(
+            chalk.dim(renderNotificationsFilterPreview(filter, result)),
+          );
         }
         if (result.gap) {
           console.error(

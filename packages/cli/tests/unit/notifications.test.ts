@@ -1018,6 +1018,53 @@ describe("readNotifications — subscription filters", () => {
     expect(notificationStatusOf(event({ type: "task.update" }))).toBeUndefined();
   });
 
+  /**
+   * One status, two spellings (ticket l5npqfrpczft7bnzv5a4o6cl): the local
+   * vocabulary announces `in-progress` while the hosted ring copies the DB enum
+   * `in_progress`. The RAW comparison made `?status=in-progress` — the only
+   * spelling the CLI documents — return ZERO hosted events while the identical
+   * query matched locally. Both spellings must now select the same event.
+   */
+  it("folds the two status spellings together (`in-progress` == `in_progress`)", () => {
+    appendNotification(
+      projectDir,
+      event({
+        ts: "2026-01-01T00:00:00.000Z",
+        type: "task.update",
+        // The shape the hosted ring produces for a task.patch.
+        to: { status: "in_progress" },
+      }),
+    );
+    appendNotification(
+      projectDir,
+      event({
+        ts: "2026-01-01T00:00:10.000Z",
+        type: "task.claim",
+        to: { from: "todo", to: "in-progress" },
+      }),
+    );
+    appendNotification(
+      projectDir,
+      event({
+        ts: "2026-01-01T00:00:20.000Z",
+        type: "task.create",
+        to: { status: "review" },
+      }),
+    );
+
+    for (const spelled of ["in-progress", "in_progress", "IN-PROGRESS"]) {
+      const read = readNotifications(projectDir, { filter: { status: spelled } });
+      expect(read.notifications.map((e) => e.type)).toEqual([
+        "task.update",
+        "task.claim",
+      ]);
+      expect(read.filteredCount).toBe(1);
+    }
+    // Normalising the TOKEN must never fold two different statuses together.
+    const review = readNotifications(projectDir, { filter: { status: "review" } });
+    expect(review.notifications.map((e) => e.type)).toEqual(["task.create"]);
+  });
+
   it("matches `agent` only on an event that NAMES that agent", () => {
     seedBoard();
     const read = readNotifications(projectDir, { filter: { agent: "pi-a" } });
