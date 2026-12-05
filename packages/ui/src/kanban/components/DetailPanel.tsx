@@ -27,7 +27,6 @@ import { ConfirmModal } from "./ConfirmModal";
 import RelationsSection from "./RelationsSection";
 import { VerifyIndicator, displayedVerifyState } from "./VerifyIndicator";
 import { TaskActivityLog } from "./TaskActivityLog";
-import { AgentChatDrawer } from "./AgentChatDrawer";
 import { SendToAgentButton } from "./SendToAgentButton";
 import { AttentionBadge } from "../../AttentionBadge";
 
@@ -255,12 +254,17 @@ interface Props {
    */
   activity?: { endpoint: string; headers?: Record<string, string> };
   /**
-   * Board's chat endpoints, for the task-scoped drawer (mock #3, ticket
-   * bu7y0yk3zrxwue7od8jcgtrz). The same host-decision shape as `activity`:
-   * the local board passes `/api/notifications` + its subscriber route, the
-   * hosted board the `/api/v0` twins + its scope header — the drawer derives
-   * the message POST as `{endpoint}/message`, where both hosts serve it.
-   * Omitted = no chat section, never a guessed route.
+   * Board's agent endpoints, for the send→agent button in the panel header
+   * (mock #5b, ticket vk4k14rtd255cb3t4l5nixp7). The same host-decision shape
+   * as `activity`: the local board passes `/api/notifications` + its subscriber
+   * route, the hosted board the `/api/v0` twins + its scope header.
+   * Omitted = no send→agent button, never a guessed route.
+   *
+   * The task-scoped chat DRAWER (mock #3) used to read these too; it was
+   * removed from the panel on the owner's instruction (2026-12-05, ticket
+   * hcnpxxpqvzvzo02br6c0670g) because chat is agent-scoped, not task-scoped —
+   * the replacement is the 1-1 agent stream (feature esh964fr5jlde6d8ptv0q6h7).
+   * Do not re-mount a chat surface here.
    */
   chat?: {
     endpoint: string;
@@ -2086,14 +2090,11 @@ export function DetailPanel({
               onFileDownload={onFileDownload}
               taskLookup={taskLookup}
             />
-            {!isAdd && task && chat !== undefined && (
-              <AgentChatDrawer
-                endpoint={chat.endpoint}
-                subscribersEndpoint={chat.subscribersEndpoint}
-                headers={chat.headers}
-                taskId={task.id}
-              />
-            )}
+            {/* The task-scoped chat drawer was removed here (owner, 2026-12-05,
+                ticket hcnpxxpqvzvzo02br6c0670g): chat is 1-1 with an AGENT, not
+                a task, and its replacement is the agent-scoped stream
+                (feature esh964fr5jlde6d8ptv0q6h7). The `chat` prop above still
+                feeds the header's SendToAgentButton (mock #5b). */}
           </div>
 
           {/* ── Files pane ── */}
