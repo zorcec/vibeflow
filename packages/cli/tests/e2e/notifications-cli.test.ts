@@ -18,6 +18,8 @@ import { spawnCliIsolated } from "./spawn-isolated.js";
 // builds the same env through the chokepoint directly.
 import { CLI_ENTRY, isolatedCliEnv } from "./spawn-isolated.js";
 import { ensureTaskDirs } from "../../src/core/tasks.js";
+import { readConfig, writeConfig } from "../../src/core/config.js";
+import { createServer, type Server, type AddressInfo } from "node:http";
 
 /** The unit setup pins `VIBEFLOW_EVENTS=0`; a spawned child opts back in. */
 const EVENTS_ON = { VIBEFLOW_EVENTS: "1" };
@@ -118,9 +120,51 @@ describe("vibeflow notifications (e2e)", () => {
 
   it("follows with --exec: one NDJSON line per new event, clean exit on SIGINT", async () => {
     const children: ChildProcess[] = [];
+    // HERMETIC BOARD PIN (ticket ltoqwkodkgchdpzsnkv9vs2l). A scratch project
+    // has no `.vibeflow/config.json`, so `readConfig` falls back to port 3700 —
+    // which on this box is the OWNER'S live board. The follower then long-polls
+    // THAT board and never sees this project's events (measured 2026-12-05:
+    // three consecutive 20 s timeouts the moment the owner's board came up at
+    // 21:28). A dead port is NOT a fix either: a closed localhost port STALLS
+    // instead of refusing on this box (bounded probe: exit 124 after 5 s). So
+    // pin an ephemeral port that answers 404 — `readLocalBoard` returns null at
+    // once and the follower reads the file, deterministically.
+    const stubBoard: Server = createServer((_req, res) => {
+      res.statusCode = 404;
+      res.end("no board here");
+    });
+    await new Promise<void>((resolve) => stubBoard.listen(0, "127.0.0.1", resolve));
+    writeConfig(projectDir, {
+      ...readConfig(projectDir),
+      port: (stubBoard.address() as AddressInfo).port,
+    } as Parameters<typeof writeConfig>[1]);
+    // Deterministic cursor (ticket ltoqwkodkgchdpzsnkv9vs2l, flake): the
+    // follower used to start with NO --since, so a slow node boot under load
+    // let its FIRST read happen AFTER the mutation — the event then looked
+    // pre-existing and nothing was ever delivered (20 s deadline, three
+    // consecutive failures at load ~7). Anchor the cursor at a seed event
+    // created BEFORE the spawn: the mutation's event is inside the window no
+    // matter when the follower's first read lands, and the assertion below
+    // waits for THAT task id, not merely for any line.
+    const seed = await runCli(["tasks", "--add", "--title", "Cursor anchor"]);
+    expect(seed.code, `stderr: ${seed.stderr}`).toBe(0);
+    const seeded = await runCli(["notifications", "--json", "--local"]);
+    expect(seeded.code, `stderr: ${seeded.stderr}`).toBe(0);
+    const seedTs = (
+      JSON.parse(seeded.stdout) as { notifications: Array<{ ts: string }> }
+    ).notifications[0]!.ts;
     const child = spawn(
       process.execPath,
-      [CLI_ENTRY, "notifications", "--follow", "--local", "--exec", "cat"],
+      [
+        CLI_ENTRY,
+        "notifications",
+        "--follow",
+        "--local",
+        "--since",
+        seedTs,
+        "--exec",
+        "cat",
+      ],
       {
         cwd: projectDir,
         env: isolatedCliEnv({ home: cliHome, cwd: projectDir, env: EVENTS_ON }),
@@ -149,6 +193,11 @@ describe("vibeflow notifications (e2e)", () => {
       ]);
       expect(edit.code, `stderr: ${edit.stderr}`).toBe(0);
 
+      // The mutation's own id, so a replayed seed line can never satisfy the
+      // wait (the cursor is seeded, so the anchor event itself MAY repeat).
+      const createdId = /id: ([a-f0-9]{30})/.exec(edit.stdout)?.[1];
+      expect(createdId, `no id in: ${edit.stdout}`).toBeTruthy();
+
       const line = await new Promise<string>((resolve, reject) => {
         const deadline = setTimeout(
           () =>
@@ -160,13 +209,20 @@ describe("vibeflow notifications (e2e)", () => {
           20_000,
         );
         const check = (): void => {
-          const first = stdout
+          const match = stdout
             .split("\n")
             .map((l) => l.trim())
-            .find((l) => l.startsWith("{"));
-          if (first !== undefined) {
+            .filter((l) => l.startsWith("{"))
+            .find((l) => {
+              try {
+                return (JSON.parse(l) as { taskId?: string }).taskId === createdId;
+              } catch {
+                return false;
+              }
+            });
+          if (match !== undefined) {
             clearTimeout(deadline);
-            resolve(first);
+            resolve(match);
             return;
           }
           setTimeout(check, 100);
@@ -175,7 +231,7 @@ describe("vibeflow notifications (e2e)", () => {
       });
       const event = JSON.parse(line) as { type: string; taskId: string };
       expect(event.type).toBe("task.create");
-      expect(event.taskId).toBeTruthy();
+      expect(event.taskId).toBe(createdId);
 
       child.kill("SIGINT");
       expect(await exited).toBe(0);
@@ -183,6 +239,7 @@ describe("vibeflow notifications (e2e)", () => {
       expect(stderr).not.toContain("at ");
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await new Promise<void>((resolve) => stubBoard.close(() => resolve()));
     }
   });
 
