@@ -8,7 +8,7 @@
 board opened while the realtime service was unavailable therefore joined
 successfully, adopted its join baseline past the events it had missed, and
 never resynced: the board looked connected, showed stale cards, and only a
-manual refresh reconciled it (bug ed49a72a, condition B).
+manual refresh reconciled it (a reported board bug).
 
 The handler now fires on **every** successful connect, first one included, so
 each connect is a reconciliation point. The extra invalidate is deduplicated

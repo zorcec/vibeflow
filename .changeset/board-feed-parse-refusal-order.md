@@ -1,5 +1,0 @@
----
-"@vibeflow-tools/cli": patch
----
-
-The card's one-line activity now reduces through the activity log's OWN feed parse (`feedEventFrom`), so the card and the panel can never disagree about what an event is: a row the log drops (no non-empty id, no parseable ts) never reaches a card either, and a mixed-type `changed` array reads word-for-word the same in both. The board activity snapshot's dead `now` field is gone (the age clock is read at render, refreshed by each read's re-render), and the public kanban barrel drops the re-exports nothing consumed (`CHAT_MESSAGE_MAX_LENGTH`, `CHAT_COOLDOWN_MS`, `CARD_ACTIVITY_POLL_MS`, `CARD_ACTIVITY_LIMIT`, `WATCHING_IDLE_AFTER_MS`, `TASK_ACTIVITY_LOG_LIMIT`, `TASK_ACTIVITY_LOG_POLL_MS`); `SEND_TO_AGENT_DISABLED_TIP`, `addressedMessage` and `cardActivityReduce` stay. The local message route now checks the live roster BEFORE the task-id shape check, so a dead subscriber plus a traversal id answers 409 on BOTH hosts — the hosted twin already did; the documented 404-before-429 order is unchanged.
