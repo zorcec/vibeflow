@@ -2005,13 +2005,6 @@ export function DetailPanel({
                 )}
               </div>
             )}
-            {!isAdd && task && activity !== undefined && (
-              <TaskActivityLog
-                endpoint={activity.endpoint}
-                headers={activity.headers}
-                taskId={task.id}
-              />
-            )}
             {!isAdd && task && buildDpMetaItems(task).length > 0 && (
               // Ticket 6aa28fd6: meta chip row moved to the very bottom
               // of the details pane. This wrapper keeps ownership of its
@@ -2066,9 +2059,37 @@ export function DetailPanel({
                 container={container}
               />
             </div>
+            {/* Agent activity log (ticket z4w9fmtsjof7mvijpxc96wrn): it belongs
+                in ACTIVITIES, not Details — the deliveries are the same story
+                the feed tells, so the tab shows ONE timeline: the log on top,
+                the discussion below. It is also the reason the feed's own
+                in-session change rows are suppressed below when this log is
+                wired: the same write must never appear twice on one tab. */}
+            {activity !== undefined && task !== null && (
+              <div
+                id="dp-activity-log"
+                style={{
+                  borderBottom: "1px solid var(--t-border)",
+                  paddingBottom: 8,
+                  flexShrink: 0,
+                }}
+              >
+                <TaskActivityLog
+                  endpoint={activity.endpoint}
+                  headers={activity.headers}
+                  taskId={task.id}
+                />
+              </div>
+            )}
             <CommentsList
               comments={comments}
               files={files}
+              // In-session change rows stay even with the log mounted: they
+              // carry the DESTINATION of a change ("status → done"), which the
+              // persisted log cannot know — a local `task.update` event names
+              // changed keys only. Only the LIFECYCLE rows are deduplicated
+              // (below), because those are the log's exact duplicates
+              // (ticket z4w9fmtsjof7mvijpxc96wrn).
               localChanges={mergedLocalChanges}
               // Cold-load gap (0752d55c): the flag may predate the board —
               // derive the attention state row + reason tint from the
@@ -2081,8 +2102,12 @@ export function DetailPanel({
               taskAuthorName={task?.authorName}
               baseUrl={baseUrl}
               taskId={task?.id}
-              taskCreatedAt={task?.createdAt}
-              taskUpdatedAt={task?.updatedAt}
+              // Lifecycle rows ("Task created" / "Task edited") are the same
+              // deliveries the activity log above reports, so the feed drops
+              // them whenever the log is mounted — one story per tab
+              // (ticket z4w9fmtsjof7mvijpxc96wrn). Unwired host ⇒ unchanged.
+              taskCreatedAt={activity === undefined ? task?.createdAt : undefined}
+              taskUpdatedAt={activity === undefined ? task?.updatedAt : undefined}
               onEdit={handleEditComment}
               onDelete={handleDeleteComment}
               onDeleteFile={handleDeleteFile}
