@@ -197,6 +197,12 @@ export interface OpenStreamChatResult {
   ok: boolean;
   chatId?: string;
   since?: number;
+  /**
+   * Does this agent accept typed input? Absent/true = yes (an older board that
+   * does not report it), false = view-only, and the panel must not offer a
+   * composer that cannot deliver.
+   */
+  input?: boolean;
   code?: string;
   message?: string;
 }
@@ -251,6 +257,7 @@ export async function openStreamChat(
     ok: true,
     chatId,
     since: typeof body.since === "number" ? body.since : 0,
+    ...(typeof body.input === "boolean" ? { input: body.input } : {}),
   };
 }
 

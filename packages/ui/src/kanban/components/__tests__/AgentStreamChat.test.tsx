@@ -123,4 +123,21 @@ describe("AgentStreamChat", () => {
     );
     expect(screen.getByText("live")).toBeInTheDocument();
   });
+
+  it("shows a disabled, honestly-labelled composer for a view-only agent", () => {
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat
+        agent="pi-ro"
+        chatId="chat_ro"
+        transport={t.transport}
+        onClose={() => {}}
+        inputAllowed={false}
+      />,
+    );
+    const input = screen.getByLabelText("Message the agent") as HTMLInputElement;
+    expect(input).toBeDisabled();
+    expect(input.placeholder).toBe("This agent is view-only");
+    expect(t.sent).toEqual([]);
+  });
 });

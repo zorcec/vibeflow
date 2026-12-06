@@ -73,6 +73,13 @@ export interface OpenChatResult {
   chatId: string;
   /** Last seq already in the ring, so a viewer subscribes from `since`. */
   since: number;
+  /**
+   * Whether the agent declared it accepts typed input. The panel disables its
+   * composer when this is false (opt-out ticket e8y6imlsgzqd9ni27x5wqh56): a
+   * chat that LOOKS editable but silently drops every line is worse than one
+   * that says "view only".
+   */
+  input: boolean;
 }
 
 export type StreamStoreError =
@@ -188,9 +195,10 @@ export class StreamStore {
     const agent = this.agents.get(agentIdOrName) ?? this.findAgentByName(agentIdOrName);
     if (!agent) return fail({ code: "STREAM_AGENT_UNKNOWN", message: "no such streaming agent" });
     this.expire();
+    const acceptsInput = agent.capabilities.includes("input");
     for (const chat of this.chats.values()) {
       if (chat.agentId === agent.agentId && chat.open) {
-        return ok({ chatId: chat.chatId, since: chat.nextSeq - 1 });
+        return ok({ chatId: chat.chatId, since: chat.nextSeq - 1, input: acceptsInput });
       }
     }
     const chatId = `chat_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
@@ -206,7 +214,7 @@ export class StreamStore {
       pendingInput: [],
       viewers: 0,
     });
-    return ok({ chatId, since: 0 });
+    return ok({ chatId, since: 0, input: acceptsInput });
   }
 
   /** Agent-side: append a batch, assigning `seq` and `at` here. */

@@ -92,6 +92,18 @@ describe("StreamStore", () => {
     expect(store.openChat("pi-1").ok).toBe(false);
   });
 
+  it("reports the input capability on the click, so the panel can be honest", () => {
+    const clock = { t: 0 };
+    const store = new StreamStore(() => clock.t);
+    store.registerAgent({ agent: "pi-ro", harness: "pi", pid: 3, token: "t", capabilities: ["stream"] });
+    store.registerAgent({ agent: "pi-rw", harness: "pi", pid: 4, token: "t" });
+    const viewOnly = store.openChat("pi-ro");
+    const writable = store.openChat("pi-rw");
+    if (!viewOnly.ok || !writable.ok) throw new Error("open refused");
+    expect(viewOnly.value.input).toBe(false);
+    expect(writable.value.input).toBe(true);
+  });
+
   it("refuses input when the agent opted out, and echoes an accepted line", () => {
     const clock = { t: 0 };
     const store = new StreamStore(() => clock.t);

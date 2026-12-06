@@ -43,6 +43,12 @@ export interface AgentStreamChatProps {
   transport: ChatTransport;
   /** Panel close (X / Escape / the row toggled again). */
   onClose: () => void;
+  /**
+   * False when the agent declared it does not accept typed input (opt-out,
+   * ticket e8y6imlsgzqd9ni27x5wqh56). The composer is then shown DISABLED with
+   * the reason — never a box that silently drops what a human types.
+   */
+  inputAllowed?: boolean;
   /** Test seam: disables the auto-scroll effect's smooth behaviour. */
   instantScroll?: boolean;
 }
@@ -120,6 +126,7 @@ export function AgentStreamChat({
   transport,
   onClose,
   instantScroll = false,
+  inputAllowed = true,
 }: AgentStreamChatProps) {
   // Order is the server's: `seq` is monotonic per chat, so the panel keeps a
   // map keyed by seq and appends whatever is new. A replay after reconnect
@@ -173,7 +180,7 @@ export function AgentStreamChat({
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = text.trim();
-    if (trimmed === "" || !open) return;
+    if (trimmed === "" || !open || !inputAllowed) return;
     transport.send(trimmed);
     setText("");
   };
@@ -276,8 +283,14 @@ export function AgentStreamChat({
           id="agent-stream-input"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={open ? "Type to this agent…" : "Chat closed"}
-          disabled={!open}
+          placeholder={
+            !open
+              ? "Chat closed"
+              : inputAllowed
+                ? "Type to this agent…"
+                : "This agent is view-only"
+          }
+          disabled={!open || !inputAllowed}
           aria-label="Message the agent"
           style={{
             flex: 1,
@@ -292,7 +305,7 @@ export function AgentStreamChat({
         />
         <button
           type="submit"
-          disabled={!open || text.trim() === ""}
+          disabled={!open || !inputAllowed || text.trim() === ""}
           style={{
             fontSize: 11,
             fontWeight: 600,

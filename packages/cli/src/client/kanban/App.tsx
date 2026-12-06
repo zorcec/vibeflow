@@ -370,6 +370,8 @@ function BoardApp() {
     agent: string;
     chatId: string;
     since: number;
+    /** Absent = yes (older board); false = the agent opted out of input. */
+    input?: boolean;
   } | null>(null);
   const [chatRefusal, setChatRefusal] = React.useState<string | null>(null);
   const [panelFullscreen, setPanelFullscreen] = React.useState(false);
@@ -1834,7 +1836,12 @@ function BoardApp() {
         );
         return;
       }
-      setStreamChat({ agent: subscriber.agent, chatId: res.chatId, since: res.since ?? 0 });
+      setStreamChat({
+        agent: subscriber.agent,
+        chatId: res.chatId,
+        since: res.since ?? 0,
+        ...(res.input !== undefined ? { input: res.input } : {}),
+      });
     },
     [streamChat],
   );
@@ -2192,6 +2199,7 @@ function BoardApp() {
           chatId={streamChat.chatId}
           transport={chatTransport}
           onClose={closeAgentChat}
+          inputAllowed={streamChat.input !== false}
         />
       )}
 
