@@ -335,3 +335,82 @@ describe("WatchingBadge", () => {
     expect(container.querySelector("#watching-badge")).toBeNull();
   });
 });
+
+/**
+ * Clicking an agent opens its 1-1 stream chat (child 5 of the streaming-chat
+ * feature). The badge never decides where the chat renders — it only reports
+ * WHICH agent was clicked — so these tests pin the row as an accessible button
+ * and the exact subscriber handed to the host. Without the callback the rows
+ * must stay inert (a board that has no stream endpoint passes nothing).
+ */
+describe("WatchingBadge — clicking an agent opens its chat", () => {
+  it("calls onOpenChat with the subscriber and is keyboard reachable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        ok(
+          withSubscribers([
+            {
+              subscriberId: "sub_1",
+              user: "Alice",
+              agent: "pi-1479",
+              registeredAt: Date.now() - 60_000,
+              lastSeenAt: Date.now() - 1_000,
+            },
+            {
+              subscriberId: "sub_2",
+              user: "Bob",
+              agent: "pi-2000",
+              registeredAt: Date.now() - 90_000,
+              lastSeenAt: Date.now() - 2_000,
+            },
+          ]),
+        ),
+      ),
+    );
+    const onOpenChat = vi.fn();
+    render(
+      <WatchingBadge
+        endpoint="/api/notifications/subscribers"
+        onOpenChat={onOpenChat}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Watching 2 agents" }));
+
+    const rows = screen.getAllByTestId("watching-agent");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].getAttribute("id")).toBe("watching-row-sub_1");
+
+    fireEvent.click(rows[1]);
+    expect(onOpenChat).toHaveBeenCalledTimes(1);
+    expect(onOpenChat.mock.calls[0][0].agent).toBe("pi-2000");
+
+    // Enter on the focused row is the same gesture — no mouse required.
+    fireEvent.keyDown(rows[0], { key: "Enter" });
+    expect(onOpenChat).toHaveBeenCalledTimes(2);
+    expect(onOpenChat.mock.calls[1][0].subscriberId).toBe("sub_1");
+  });
+
+  it("leaves the rows inert when the host cannot open a chat", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        ok(
+          withSubscribers([
+            {
+              subscriberId: "sub_1",
+              user: "Alice",
+              agent: "pi-1479",
+              registeredAt: Date.now() - 60_000,
+              lastSeenAt: Date.now() - 1_000,
+            },
+          ]),
+        ),
+      ),
+    );
+    render(<WatchingBadge endpoint="/api/notifications/subscribers" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Watching 1 agent" }));
+    expect(screen.queryAllByTestId("watching-agent")).toHaveLength(0);
+    expect(screen.getByText("pi-1479")).toBeInTheDocument();
+  });
+});

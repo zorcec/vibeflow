@@ -85,6 +85,13 @@ export interface WatchingSnapshot {
 interface Props {
   /** Board-specific subscribers route (see the module comment). */
   endpoint: string;
+  /**
+   * Click an agent row → open its 1-1 stream chat (child 5 of the streaming
+   * chat feature). The HOST decides where the chat renders, so a board with no
+   * stream endpoint simply does not pass this and the rows stay inert — the
+   * badge never invents a destination.
+   */
+  onOpenChat?: (subscriber: WatchingSubscriber) => void;
   /** Extra request headers (the hosted board's `X-Vibeflow-Scope`). */
   headers?: Record<string, string>;
   /** Test seam; production uses {@link WATCHING_POLL_INTERVAL_MS}. */
@@ -230,6 +237,7 @@ export function WatchingBadge({
   endpoint,
   headers,
   pollIntervalMs = WATCHING_POLL_INTERVAL_MS,
+  onOpenChat,
 }: Props) {
   const [snapshot, setSnapshot] = React.useState<WatchingSnapshot | null>(null);
   const [open, setOpen] = React.useState(false);
@@ -356,10 +364,43 @@ export function WatchingBadge({
           {subscribers.length > 0
             ? subscribers.map((subscriber) => {
                 const when = activityWhen(subscriber.activity, now);
+                const rowStyle: React.CSSProperties = {
+                  padding: "4px 0",
+                  fontSize: 12,
+                  ...(onOpenChat
+                    ? {
+                        display: "block",
+                        width: "100%",
+                        textAlign: "left" as const,
+                        background: "transparent",
+                        border: "none",
+                        borderRadius: 6,
+                        color: "inherit",
+                        font: "inherit",
+                        cursor: "pointer",
+                      }
+                    : {}),
+                };
                 return (
                   <div
                     key={subscriber.subscriberId}
-                    style={{ padding: "4px 0", fontSize: 12 }}
+                    id={`watching-row-${subscriber.subscriberId}`}
+                    {...(onOpenChat
+                      ? {
+                          role: "button",
+                          tabIndex: 0,
+                          "data-testid": "watching-agent",
+                          title: `Chat with ${subscriber.agent}`,
+                          onClick: () => onOpenChat(subscriber),
+                          onKeyDown: (event: React.KeyboardEvent) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              onOpenChat(subscriber);
+                            }
+                          },
+                        }
+                      : {})}
+                    style={rowStyle}
                   >
                     <div
                       style={{

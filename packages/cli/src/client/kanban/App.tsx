@@ -43,6 +43,9 @@ import { captureAndStoreBaseline } from "../shared/baseline-capture.js";
 import { WhatsNewModal } from "./WhatsNewModal.js";
 import { ThemeSwitcher, themeSwitcherTab } from "./components/ThemeSwitcher.js";
 import { DeleteConfirmDialog } from "@vibeflow-tools/ui/kanban";
+import { AgentStreamChat, openStreamChat } from "@vibeflow-tools/ui/kanban";
+import type { ChatTransport, WatchingSubscriber } from "@vibeflow-tools/ui/kanban";
+import { createLocalStreamTransport } from "./stream-transport.js";
 import {
   fetchChangelogSections,
   markVersionSeen,
@@ -361,6 +364,14 @@ function BoardApp() {
     url: "",
   });
   const [panelWidth, setPanelWidth] = React.useState(420);
+  // Agent streaming chat (child 5): board-scoped, opened by clicking an agent in
+  // the Watching popover — never from a task panel. `null` = closed.
+  const [streamChat, setStreamChat] = React.useState<{
+    agent: string;
+    chatId: string;
+    since: number;
+  } | null>(null);
+  const [chatRefusal, setChatRefusal] = React.useState<string | null>(null);
   const [panelFullscreen, setPanelFullscreen] = React.useState(false);
   const [isResizingPanel, setIsResizingPanel] = React.useState(false);
   // 46e05c7b: the input echoes instantly (searchInput) while the board,
@@ -1806,6 +1817,42 @@ function BoardApp() {
 
   const showLostConnectionOverlay = hadWsConnection && !wsConnected;
 
+  /**
+   * The click. `POST /api/stream/agents/<agent>/chats` is idempotent, so a
+   * second click on the same agent returns the live chat instead of opening a
+   * second session. A refusal (the agent is not streaming, the board is busy)
+   * is surfaced next to the board — never as an empty panel.
+   */
+  const openAgentChat = React.useCallback(
+    async (subscriber: WatchingSubscriber) => {
+      setChatRefusal(null);
+      if (streamChat?.agent === subscriber.agent) return;
+      const res = await openStreamChat("/api/stream", undefined, subscriber.agent);
+      if (!res.ok || res.chatId === undefined) {
+        setChatRefusal(
+          res.message ?? `${subscriber.agent} is not streaming — start its chat session first`,
+        );
+        return;
+      }
+      setStreamChat({ agent: subscriber.agent, chatId: res.chatId, since: res.since ?? 0 });
+    },
+    [streamChat],
+  );
+
+  // One transport per open chat; closing the panel closes the stream (which is
+  // what ends the agent's session — the window, not a memory).
+  const chatTransport: ChatTransport | null = React.useMemo(
+    () =>
+      streamChat === null
+        ? null
+        : createLocalStreamTransport({ chatId: streamChat.chatId, since: streamChat.since }),
+    [streamChat],
+  );
+  const closeAgentChat = React.useCallback(() => {
+    chatTransport?.close();
+    setStreamChat(null);
+  }, [chatTransport]);
+
   return (
     <>
       {SAAS_MODE && !overlayDismissed && (
@@ -1832,7 +1879,10 @@ function BoardApp() {
         onSettings={() => setSettingsOpen(true)}
         // Watching badge (ticket cgor65lmpv31cib1ef9zce5m): the local board's
         // same-origin registry. No headers — the local server has no auth.
-        watching={{ endpoint: "/api/notifications/subscribers" }}
+        watching={{
+          endpoint: "/api/notifications/subscribers",
+          onOpenChat: (subscriber) => void openAgentChat(subscriber),
+        }}
         extraActions={
           <>
             <HeaderActionButton
@@ -2135,6 +2185,55 @@ function BoardApp() {
           setPanelState((p) => ({ ...p, open: false }));
         }}
       />
+
+      {streamChat !== null && chatTransport !== null && (
+        <AgentStreamChat
+          agent={streamChat.agent}
+          chatId={streamChat.chatId}
+          transport={chatTransport}
+          onClose={closeAgentChat}
+        />
+      )}
+
+      {chatRefusal !== null && (
+        <div
+          role="status"
+          id="agent-stream-refusal"
+          style={{
+            position: "fixed",
+            bottom: 16,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 60,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "8px 12px",
+            borderRadius: 10,
+            border: "1px solid var(--t-border)",
+            background: "var(--t-surface, var(--t-bg))",
+            color: "var(--t-text)",
+            fontSize: 12,
+            boxShadow: "var(--t-shadow-lg)",
+          }}
+        >
+          <span>{chatRefusal}</span>
+          <button
+            type="button"
+            onClick={() => setChatRefusal(null)}
+            aria-label="Dismiss"
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "var(--t-text-muted)",
+              cursor: "pointer",
+              fontSize: 13,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </>
   );
 }

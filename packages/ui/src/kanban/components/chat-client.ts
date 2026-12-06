@@ -187,3 +187,65 @@ export async function postChatMessage(
     roster: code === "NO_LIVE_AGENT" ? parseRosterRefusal(envelope) : null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Agent streaming chat (child 5 of the streaming-chat feature)
+// ---------------------------------------------------------------------------
+
+/** One live chat per agent — this is the click, and the board's answer. */
+export interface OpenStreamChatResult {
+  ok: boolean;
+  chatId?: string;
+  since?: number;
+  code?: string;
+  message?: string;
+}
+
+/**
+ * `POST <endpoint>/agents/<agentId>/chats`. The endpoint is the board's stream
+ * root (`/api/stream` local, `/api/v0/stream` hosted) — the same host-decision
+ * shape `activity`/`chat` already use, never `/api/v1`.
+ *
+ * Idempotent by design: the board answers the chat that is already live for
+ * that agent, so a double click cannot open two sessions.
+ */
+export async function openStreamChat(
+  endpoint: string,
+  headers: Record<string, string> | undefined,
+  agentId: string,
+): Promise<OpenStreamChatResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${endpoint}/agents/${encodeURIComponent(agentId)}/chats`, {
+      method: "POST",
+      headers: { ...(headers ?? {}), "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    return { ok: false, code: "", message: SEND_FAILED };
+  }
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    return {
+      ok: false,
+      code: typeof body.code === "string" ? body.code : "",
+      message:
+        typeof body.message === "string" && body.message !== ""
+          ? body.message
+          : SEND_FAILED,
+    };
+  }
+  const chatId = typeof body.chatId === "string" ? body.chatId : "";
+  if (chatId === "") return { ok: false, code: "", message: SEND_FAILED };
+  return {
+    ok: true,
+    chatId,
+    since: typeof body.since === "number" ? body.since : 0,
+  };
+}
+
+/** ws:// or wss:// for a board endpoint path, on the page's own origin. */
+export function streamSocketUrl(path: string): string {
+  const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${window.location.host}${path}`;
+}

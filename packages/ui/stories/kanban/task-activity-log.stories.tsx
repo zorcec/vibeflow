@@ -17,7 +17,10 @@ import { themeDecorator } from "../../.storybook/ThemeDecorator";
  *   "couldn't refresh — read N s ago";
  * - `Evicted` — the feed says events older than its window are gone, and the
  *   log repeats it instead of implying a complete history;
- * - `Working` / `Idle` — the "working on" claim (ticket qxvptxkta) is rendered
+ * - `NoCurrentStatus` — the "working on" claim row (ticket qxvptxkta) was
+ *   REMOVED by owner request (2026-12-06): it inferred an agent status and
+ *   fell back to `idle, watching`. The story pins the absence — a board that
+ *   still sends `current` changes nothing on screen. (former shape of this note:
  *   only while it is credible. A live claim names its agent and its age; a
  *   claim past its TTL reads `idle, watching` exactly like a board that
  *   reports none, so a dead writer can never leave a frozen line behind.
@@ -201,58 +204,22 @@ export const Evicted: Story = {
   },
 };
 
-export const Working: Story = {
+export const NoCurrentStatus: Story = {
   args: { endpoint: ENDPOINT, taskId: TASK_ID, pollIntervalMs: 60_000 },
   beforeEach: async () => {
-    const now = Date.now();
-    stubFeed({
-      ...feed([
-        {
-          id: "evt_2",
-          ts: new Date(now - 12_000).toISOString(),
-          type: "task.update",
-          actor: "agent",
-          agent: "pi-1187",
-          changed: ["status"],
-          to: { status: "in-progress" },
-        },
-      ]),
-      current: [{ taskId: TASK_ID, agent: "pi-1187", at: now - 12_000 }],
-    });
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await canvas.findByText("updated status · → in-progress");
-    // The claim is rendered as a claim: WHO, and how old the evidence is.
-    expect(
-      canvas.getByText(/^pi-1187 working on this task · \d+ s ago$/),
-    ).toBeInTheDocument();
-    await expectNoA11yViolations(canvasElement);
-    restoreFetch?.();
-  },
-};
-
-export const Idle: Story = {
-  args: { endpoint: ENDPOINT, taskId: TASK_ID, pollIntervalMs: 60_000 },
-  beforeEach: async () => {
-    // A board that did NOT filter the expired claim. The panel applies the
-    // same age rule, so the reader still never sees "working on".
+    // A board that still computes and sends a live claim: the log must ignore
+    // it. There is no current-agent row to render any more, fresh or stale.
     stubFeed({
       ...feed([]),
-      current: [
-        {
-          taskId: TASK_ID,
-          agent: "pi-1187",
-          at: Date.now() - 10 * 60_000,
-        },
-      ],
+      current: [{ taskId: TASK_ID, agent: "pi-1187", at: Date.now() - 2_000 }],
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText("No activity for this task yet.");
-    expect(canvas.getByText("idle, watching")).toBeInTheDocument();
-    expect(canvas.queryByText(/working on this task/)).toBeNull();
+    await canvas.findByText(/no activity yet/i);
+    expect(canvas.queryByText(/idle, watching/i)).toBeNull();
+    expect(canvas.queryByText(/working on this task/i)).toBeNull();
+    expect(canvasElement.querySelector("#dp-log-current")).toBeNull();
     await expectNoA11yViolations(canvasElement);
     restoreFetch?.();
   },

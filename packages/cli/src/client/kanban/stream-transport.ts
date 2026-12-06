@@ -1,0 +1,130 @@
+/**
+ * Local board transport for the agent stream panel (child 5 of the streaming
+ * chat feature). One raw websocket per chat, on the path the board already
+ * serves: `/api/stream/chats/<chatId>?since=<seq>`.
+ *
+ * Why a hand-rolled socket and not the board's existing connection: the local
+ * board's websocket is a one-way board-events socket (it broadcasts task
+ * changes), while a chat is a bidirectional, per-chat stream with its own ring
+ * and its own lifetime. The hosted board reuses Socket.IO instead; this file is
+ * the local half of the same `ChatTransport` interface, so the panel is
+ * identical on both.
+ *
+ * Deliberate: no reconnect loop. A chat is a window — if the socket drops, the
+ * panel says closed and the human re-clicks; silently re-opening a session the
+ * agent has already torn down would be a lie. (`?since=` exists for a viewer
+ * that reconnects deliberately, which needs the chatId to still be open.)
+ */
+import type { ChatTransport, ChatFrame } from "@vibeflow-tools/ui";
+import { streamSocketUrl } from "@vibeflow-tools/ui";
+
+interface ServerFrames {
+  t?: string;
+  frames?: unknown;
+  nextSeq?: unknown;
+  open?: unknown;
+  reason?: unknown;
+}
+
+function isFrame(raw: unknown): raw is ChatFrame {
+  if (typeof raw !== "object" || raw === null) return false;
+  const f = raw as Record<string, unknown>;
+  return (
+    typeof f.seq === "number" &&
+    Number.isInteger(f.seq) &&
+    f.seq > 0 &&
+    typeof f.at === "string" &&
+    typeof f.kind === "string" &&
+    typeof f.role === "string"
+  );
+}
+
+export interface LocalStreamTransportOptions {
+  chatId: string;
+  /** Last seq already seen (0 for a fresh chat; the board answers `since`). */
+  since: number;
+  /** Test seam: injectable WebSocket implementation. */
+  WebSocketImpl?: typeof WebSocket;
+}
+
+export function createLocalStreamTransport({
+  chatId,
+  since,
+  WebSocketImpl,
+}: LocalStreamTransportOptions): ChatTransport {
+  const Impl = WebSocketImpl ?? WebSocket;
+  let socket: WebSocket | null = null;
+  let closed = false;
+  let handlers: Parameters<ChatTransport["subscribe"]>[0] | null = null;
+  const queued: string[] = [];
+
+  const start = () => {
+    socket = new Impl(
+      streamSocketUrl(`/api/stream/chats/${encodeURIComponent(chatId)}?since=${since}`),
+    );
+    socket.addEventListener("open", () => {
+      for (const text of queued.splice(0)) {
+        socket?.send(JSON.stringify({ t: "input", text }));
+      }
+    });
+    socket.addEventListener("message", (event: MessageEvent) => {
+      let body: ServerFrames;
+      try {
+        body = JSON.parse(String(event.data)) as ServerFrames;
+      } catch {
+        return;
+      }
+      if (body.t === "frames") {
+        const frames = Array.isArray(body.frames) ? body.frames.filter(isFrame) : [];
+        const nextSeq = typeof body.nextSeq === "number" ? body.nextSeq : 0;
+        handlers?.onFrames(frames, nextSeq, body.open !== false);
+        return;
+      }
+      if (body.t === "close") {
+        closed = true;
+        handlers?.onClose(typeof body.reason === "string" ? body.reason : "closed");
+      }
+    });
+    socket.addEventListener("close", () => {
+      if (closed) return;
+      closed = true;
+      handlers?.onClose("closed");
+    });
+  };
+
+  return {
+    send(text: string) {
+      if (closed) return;
+      if (socket === null || socket.readyState !== 1) {
+        queued.push(text);
+        return;
+      }
+      socket.send(JSON.stringify({ t: "input", text }));
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      try {
+        socket?.send(JSON.stringify({ t: "close" }));
+        socket?.close();
+      } catch {
+        /* already gone */
+      }
+    },
+    subscribe(next) {
+      handlers = next;
+      start();
+      return () => {
+        handlers = null;
+        if (!closed) {
+          closed = true;
+          try {
+            socket?.close();
+          } catch {
+            /* already gone */
+          }
+        }
+      };
+    },
+  };
+}

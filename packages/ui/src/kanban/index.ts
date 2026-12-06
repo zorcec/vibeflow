@@ -122,6 +122,10 @@ export { TaskActivityLog } from "./components/TaskActivityLog";
 export type { TaskActivityEvent } from "./components/TaskActivityLog";
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
+export { AgentStreamChat } from "./components/AgentStreamChat";
+export type { ChatFrame, ChatTransport, AgentStreamChatProps } from "./components/AgentStreamChat";
+export { openStreamChat, streamSocketUrl } from "./components/chat-client";
+export type { OpenStreamChatResult } from "./components/chat-client";
 export type {
   AgentChatSubscriber,
   AgentChatMessage,

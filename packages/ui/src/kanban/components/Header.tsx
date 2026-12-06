@@ -4,11 +4,14 @@ import { VibeflowIcon } from "../../VibeflowIcon";
 import { Button, Input } from "../../primitives";
 import { HeaderActionButton } from "./shared/HeaderActionButton";
 import { WatchingBadge } from "./WatchingBadge";
+import type { WatchingSubscriber } from "./WatchingBadge";
 import { getTagColors } from "../tag-colors";
 
 interface WatchingConfig {
   /** Board-specific subscribers route (local vs hosted differ). */
   endpoint: string;
+  /** Click an agent row → open its stream chat (the host renders it). */
+  onOpenChat?: (subscriber: WatchingSubscriber) => void;
   /** Hosted board: `X-Vibeflow-Scope`; local board: none. */
   headers?: Record<string, string>;
 }
@@ -416,6 +419,7 @@ export function Header({
           <WatchingBadge
             endpoint={watching.endpoint}
             headers={watching.headers}
+            {...(watching.onOpenChat ? { onOpenChat: watching.onOpenChat } : {})}
           />
         )}
         <div
