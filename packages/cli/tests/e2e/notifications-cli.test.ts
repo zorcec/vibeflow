@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnCliIsolated } from "./spawn-isolated.js";
@@ -324,6 +324,58 @@ describe("vibeflow notifications (e2e)", () => {
     expect(brokenPayload.count).toBe(3);
     expect(broken.stderr).toContain("not valid JSON");
     expect(broken.stderr).toContain("following unfiltered");
+  });
+
+  it("the USER-LEVEL file applies, the project file wins per dimension, --no-filter bypasses both", async () => {
+    // $HOME is the spawn's own temp home, so this is the real user-level path.
+    const userDir = join(cliHome, ".vibeflow");
+    mkdirSync(userDir, { recursive: true });
+    const userFile = join(userDir, "notifications-filter.json");
+    const projectFile = join(projectDir, ".vibeflow", "notifications-filter.json");
+    writeFileSync(userFile, JSON.stringify({ type: ["task.create"] }), "utf8");
+
+    const add = await runCli(["tasks", "--add", "--title", "User filter task"]);
+    expect(add.code, `stderr: ${add.stderr}`).toBe(0);
+    const created = /id: ([a-f0-9]{30})/.exec(add.stdout)?.[1];
+    expect(created).toBeTruthy();
+    const edit = await runCli([
+      "tasks",
+      "--edit",
+      created!,
+      "--comment",
+      "user filter note",
+    ]);
+    expect(edit.code, `stderr: ${edit.stderr}`).toBe(0);
+    // Two events: create + comment.
+
+    // 1. The user file alone narrows the feed.
+    const userOnly = await runCli(["notifications", "--json", "--local"]);
+    expect(userOnly.code, `stderr: ${userOnly.stderr}`).toBe(0);
+    const userPayload = JSON.parse(userOnly.stdout) as {
+      notifications: { type: string }[];
+      count: number;
+    };
+    expect(userPayload.notifications.map((e) => e.type)).toEqual(["task.create"]);
+
+    // 2. The PROJECT file wins on the SAME dimension…
+    writeFileSync(projectFile, JSON.stringify({ type: ["task.comment"] }), "utf8");
+    const projectWins = await runCli(["notifications", "--json", "--local"]);
+    const projectPayload = JSON.parse(projectWins.stdout) as {
+      notifications: { type: string }[];
+    };
+    expect(projectPayload.notifications.map((e) => e.type)).toEqual([
+      "task.comment",
+    ]);
+
+    // 3. …and an explicit [] clears it for this project.
+    writeFileSync(projectFile, JSON.stringify({ type: [] }), "utf8");
+    const cleared = await runCli(["notifications", "--json", "--local"]);
+    expect((JSON.parse(cleared.stdout) as { count: number }).count).toBe(2);
+
+    // 4. --no-filter bypasses BOTH files.
+    writeFileSync(projectFile, JSON.stringify({ type: ["task.comment"] }), "utf8");
+    const bypass = await runCli(["notifications", "--json", "--local", "--no-filter"]);
+    expect((JSON.parse(bypass.stdout) as { count: number }).count).toBe(2);
   });
 
   /**

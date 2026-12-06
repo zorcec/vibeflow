@@ -8600,7 +8600,7 @@ program
   )
   .option(
     "--filter-taskId <value>",
-    "Filter the feed on taskId — repeatable; repeats are OR within the dimension, and flags override .vibeflow/notifications-filter.json per dimension",
+    "Filter the feed on taskId — repeatable (repeats are OR within the dimension); a value starting with `!` EXCLUDES instead. Flags override the filter files per dimension",
     collectFilterValue,
   )
   .option(
@@ -8625,7 +8625,7 @@ program
   )
   .option(
     "--no-filter",
-    "Ignore .vibeflow/notifications-filter.json for this run (the repeatable filter dimension flags still apply)",
+    "Ignore BOTH filter files for this run (the project's .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one); the repeatable filter dimension flags still apply",
   )
   .option(
     "--filter-reset",

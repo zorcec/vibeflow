@@ -25,6 +25,7 @@
  * working as asked, and the preview line says so.
  */
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   isBareExclusionMarker,
@@ -37,6 +38,28 @@ import { PROTO_DIR } from "./types.js";
 
 /** File name under `<project>/.vibeflow/`. */
 export const NOTIFICATIONS_FILTER_FILENAME = "notifications-filter.json";
+
+/**
+ * The USER-LEVEL default (ticket yaznp0z2g1d74t3dwtxdygdv): the same file,
+ * under `~/.vibeflow/`, so an agent working across many repos configures its
+ * standing subscription ONCE. Merged UNDER the project file — the project wins
+ * per dimension — and `--no-filter`/`--filter-reset` bypasses BOTH.
+ *
+ * Resolved lazily on every load (not at import) so a changed `HOME` — a test's
+ * temp home, a container — is honoured, and so the path in a warning is the
+ * one actually read.
+ */
+export function userNotificationsFilterPath(): string {
+  // `$HOME` FIRST, `os.homedir()` as the fallback: the unit suite (and any
+  // harness) pins a temp HOME per test file, and `homedir()` was measured to
+  // return the process-start value in that environment — reading the variable
+  // is both predictable and the thing a container/test actually sets.
+  const home = process.env.HOME?.trim() || homedir();
+  return join(home, ".vibeflow", NOTIFICATIONS_FILTER_FILENAME);
+}
+
+/** Human label for the user-level file in warnings (never the full path). */
+export const NOTIFICATIONS_USER_FILTER_LABEL = `~/.vibeflow/${NOTIFICATIONS_FILTER_FILENAME}`;
 
 /**
  * The strict config/flag schema — the ticket's five dimensions, in the order
@@ -107,11 +130,10 @@ function invalidReason(element: unknown): string {
  * unparseable, not an object — warns once and returns `{}`: follow
  * unfiltered, never a crash, never a silently empty feed.
  */
-function readConfigFile(projectDir: string): {
+function readConfigFile(path: string, label: string): {
   dims: NotificationsFilterMap;
   warnings: string[];
 } {
-  const path = join(projectDir, PROTO_DIR, NOTIFICATIONS_FILTER_FILENAME);
   const warnings: string[] = [];
   let raw: string;
   try {
@@ -120,7 +142,7 @@ function readConfigFile(projectDir: string): {
     const code = (err as NodeJS.ErrnoException).code;
     if (code !== "ENOENT") {
       warnings.push(
-        `${NOTIFICATIONS_FILTER_FILENAME} is unreadable (${code ?? "I/O error"}) — following unfiltered.`,
+        `${label} is unreadable (${code ?? "I/O error"}) — following unfiltered.`,
       );
     }
     return { dims: {}, warnings };
@@ -130,13 +152,13 @@ function readConfigFile(projectDir: string): {
     parsed = JSON.parse(raw);
   } catch {
     warnings.push(
-      `${NOTIFICATIONS_FILTER_FILENAME} is not valid JSON — following unfiltered.`,
+      `${label} is not valid JSON — following unfiltered.`,
     );
     return { dims: {}, warnings };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     warnings.push(
-      `${NOTIFICATIONS_FILTER_FILENAME} must be a JSON object of dimension → values — following unfiltered.`,
+      `${label} must be a JSON object of dimension → values — following unfiltered.`,
     );
     return { dims: {}, warnings };
   }
@@ -146,13 +168,13 @@ function readConfigFile(projectDir: string): {
   )) {
     if (!isConfigDimension(key)) {
       warnings.push(
-        `${NOTIFICATIONS_FILTER_FILENAME}: unknown dimension \`${key}\` ignored (known: ${NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.join(", ")}) — the rest of the file still applies.`,
+        `${label}: unknown dimension \`${key}\` ignored (known: ${NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.join(", ")}) — the rest of the file still applies.`,
       );
       continue;
     }
     if (!Array.isArray(value)) {
       warnings.push(
-        `${NOTIFICATIONS_FILTER_FILENAME}: \`${key}\` must be an array of values — dropping that dimension (the rest still applies).`,
+        `${label}: \`${key}\` must be an array of values — dropping that dimension (the rest still applies).`,
       );
       continue;
     }
@@ -167,13 +189,16 @@ function readConfigFile(projectDir: string): {
     }
     if (bad !== null) {
       warnings.push(
-        `${NOTIFICATIONS_FILTER_FILENAME}: \`${key}\` has an invalid value (${bad}) — dropping that dimension (the rest still applies).`,
+        `${label}: \`${key}\` has an invalid value (${bad}) — dropping that dimension (the rest still applies).`,
       );
       continue;
     }
-    // An empty array is valid and imposes nothing — the same as the key
-    // being absent, so it simply never reaches the filter.
-    if (values.length > 0) dims[key] = values;
+    // An empty array is valid and imposes nothing on its own — but PRESENCE is
+    // what lets the project file clear a user-level constraint (ticket
+    // yaznp0z2g1d74t3dwtxdygdv), so an explicit `[]` is recorded as an empty
+    // list rather than dropped. The predicate treats an all-blank list as "no
+    // constraint", so behaviour is unchanged for a single file.
+    dims[key] = values;
   }
   return { dims, warnings };
 }
@@ -189,10 +214,33 @@ export function loadNotificationsFilter(
   opts: { bypassFile?: boolean; flags?: NotificationsFilterMap } = {},
 ): LoadedNotificationsFilter {
   const warnings: string[] = [];
-  const fileDims = opts.bypassFile === true
-    ? { dims: {}, warnings }
-    : readConfigFile(projectDir);
-  warnings.push(...fileDims.warnings);
+  const fileDims: { dims: NotificationsFilterMap; warnings: string[] } = {
+    dims: {},
+    warnings,
+  };
+  if (opts.bypassFile !== true) {
+    // USER FILE first, PROJECT FILE over it (ticket yaznp0z2g1d74t3dwtxdygdv):
+    // a dimension present in the project file wins — including an explicit `[]`,
+    // which CLEARS the user's constraint for this project (that is the point of
+    // the layer). A broken user file warns once and is ignored; the project
+    // file still applies.
+    const userRead = readConfigFile(
+      userNotificationsFilterPath(),
+      NOTIFICATIONS_USER_FILTER_LABEL,
+    );
+    warnings.push(...userRead.warnings);
+    const projectRead = readConfigFile(
+      join(projectDir, PROTO_DIR, NOTIFICATIONS_FILTER_FILENAME),
+      NOTIFICATIONS_FILTER_FILENAME,
+    );
+    warnings.push(...projectRead.warnings);
+    for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
+      const fromProject = projectRead.dims[dimension];
+      const fromUser = userRead.dims[dimension];
+      if (fromProject !== undefined) fileDims.dims[dimension] = fromProject;
+      else if (fromUser !== undefined) fileDims.dims[dimension] = fromUser;
+    }
+  }
   const filter: NotificationsFilterMap = {};
   for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
     const flagValues = opts.flags?.[dimension];
@@ -220,7 +268,9 @@ export function loadNotificationsFilter(
       if (values.length > 0) filter[dimension] = values;
       continue;
     }
-    filter[dimension] = chosen;
+    // An all-empty list imposes nothing; it only decided PRESENCE during the
+    // merge (a project `[]` clears the user layer). Never emit it.
+    if (chosen.length > 0) filter[dimension] = chosen;
   }
   return { filter, warnings };
 }

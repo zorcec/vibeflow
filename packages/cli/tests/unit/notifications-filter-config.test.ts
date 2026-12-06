@@ -258,3 +258,81 @@ describe("renderNotificationsFilterPreview — the honest numbers", () => {
     );
   });
 });
+
+describe("loadNotificationsFilter — the user-level default (ticket yaznp0z2g1d74t3dwtxdygdv)", () => {
+  const realHome = process.env.HOME;
+  let userHome: string;
+
+  beforeEach(() => {
+    userHome = mkdtempSync(join(tmpdir(), "vf-user-filter-"));
+    process.env.HOME = userHome;
+  });
+
+  afterEach(() => {
+    process.env.HOME = realHome;
+    rmSync(userHome, { recursive: true, force: true });
+  });
+
+  function writeUserFilter(body: unknown): void {
+    mkdirSync(join(userHome, ".vibeflow"), { recursive: true });
+    writeFileSync(
+      join(userHome, ".vibeflow", "notifications-filter.json"),
+      typeof body === "string" ? body : JSON.stringify(body),
+      "utf8",
+    );
+  }
+
+  it("applies the user file when the project has none", () => {
+    writeUserFilter({ type: ["task.comment"] });
+    const loaded = loadNotificationsFilter(projectDir);
+    expect(loaded.warnings).toEqual([]);
+    expect(loaded.filter).toEqual({ type: ["task.comment"] });
+  });
+
+  it("merges per dimension: the project wins on a shared dimension, the union elsewhere", () => {
+    writeUserFilter({ type: ["task.comment"], actor: ["pi-user"] });
+    writeConfig(JSON.stringify({ type: ["task.create"] }));
+    const loaded = loadNotificationsFilter(projectDir);
+    expect(loaded.filter).toEqual({
+      type: ["task.create"],
+      actor: ["pi-user"],
+    });
+  });
+
+  it("an explicit [] in the project CLEARS the user's constraint for that dimension", () => {
+    writeUserFilter({ type: ["task.comment"] });
+    writeConfig(JSON.stringify({ type: [] }));
+    const loaded = loadNotificationsFilter(projectDir);
+    expect(loaded.filter).toEqual({});
+  });
+
+  it("a broken user file warns once, names the file, and the project file still applies", () => {
+    writeUserFilter("{ not json");
+    writeConfig(JSON.stringify({ type: ["task.comment"] }));
+    const loaded = loadNotificationsFilter(projectDir);
+    expect(loaded.filter).toEqual({ type: ["task.comment"] });
+    expect(loaded.warnings.join(" ")).toContain("~/.vibeflow/notifications-filter.json");
+    expect(loaded.warnings.join(" ")).toContain("not valid JSON");
+  });
+
+  it("--no-filter bypasses BOTH files; flags still apply", () => {
+    writeUserFilter({ type: ["task.comment"] });
+    writeConfig(JSON.stringify({ actor: ["pi-project"] }));
+    expect(loadNotificationsFilter(projectDir, { bypassFile: true }).filter).toEqual({});
+    expect(
+      loadNotificationsFilter(projectDir, {
+        bypassFile: true,
+        flags: { status: ["review"] },
+      }).filter,
+    ).toEqual({ status: ["review"] });
+  });
+
+  it("flags still win over BOTH files", () => {
+    writeUserFilter({ type: ["task.comment"] });
+    writeConfig(JSON.stringify({ type: ["task.create"] }));
+    const loaded = loadNotificationsFilter(projectDir, {
+      flags: { type: ["task.delete"] },
+    });
+    expect(loaded.filter.type).toEqual(["task.delete"]);
+  });
+});
