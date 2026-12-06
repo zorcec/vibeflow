@@ -153,6 +153,30 @@ describe("loadNotificationsFilter — the config file", () => {
   });
 });
 
+describe("loadNotificationsFilter — exclusions (ticket hxa8128jx18ez81v7qy55go9)", () => {
+  it("accepts a marked value and keeps the marker on the wire", () => {
+    writeConfig(JSON.stringify({ type: ["!task.update"] }));
+    const loaded = loadNotificationsFilter(projectDir);
+    expect(loaded.warnings).toEqual([]);
+    expect(loaded.filter.type).toEqual(["!task.update"]);
+  });
+
+  it("drops a dimension whose value is only the marker, with a warning", () => {
+    writeConfig(JSON.stringify({ type: ["task.comment", "!"] }));
+    const loaded = loadNotificationsFilter(projectDir);
+    expect(loaded.filter.type).toBeUndefined();
+    expect(loaded.warnings.join(" ")).toContain("needs a value");
+  });
+
+  it("drops a flagged dimension whose value is only the marker", () => {
+    const loaded = loadNotificationsFilter(projectDir, {
+      flags: { actor: ["!"] },
+    });
+    expect(loaded.filter.actor).toBeUndefined();
+    expect(loaded.warnings.join(" ")).toContain("--filter-actor");
+  });
+});
+
 describe("loadNotificationsFilter — flags over file", () => {
   it("flags win PER DIMENSION; untouched dimensions keep the file's values", () => {
     writeConfig(

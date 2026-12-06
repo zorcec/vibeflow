@@ -547,6 +547,19 @@ const FILTER_PREDICATES: {
  * Multi-value (ticket kjiodwjxmk4j90cek02amgrj): a list on ONE dimension is
  * OR — `["a", "b"]` matches an event naming `a` OR `b`. There is no OR across
  * dimensions: every present dimension must still match (AND).
+ *
+ * EXCLUSIONS (ticket hxa8128jx18ez81v7qy55go9): a value whose first character
+ * is `!` is an exclusion. The marker is stripped before matching, so
+ * `!task.update` drops updates and `!in-progress` drops claims into that
+ * status. A dimension's values therefore split into INCLUDES (no marker) and
+ * EXCLUDES:
+ *   - includes only  ⇒ pass if it matches ONE (the shipped OR rule);
+ *   - excludes only  ⇒ pass unless it matches one ("everything except…");
+ *   - both           ⇒ pass if (no includes OR matches one) AND matches no exclude.
+ * A literal value that STARTS with `!` cannot be expressed — no vocabulary in
+ * either backend emits one (`actor` is caller-chosen, documented edge), and a
+ * bare `!` (empty token after the marker) is INVALID, not a wildcard: the
+ * routes refuse it and the config loader drops that dimension.
  */
 export function matchesNotificationFilter(
   event: NotificationEvent,
@@ -561,19 +574,53 @@ export function matchesNotificationFilter(
     if (predicate === undefined) continue;
     const values = typeof raw === "string" ? [raw] : raw;
     let considered = false;
-    let satisfied = false;
+    let includes = 0;
+    let includeHit = false;
+    let excludeHit = false;
     for (const value of values) {
       if (typeof value !== "string" || value.trim() === "") continue;
+      const { exclude, token } = splitExclusionMarker(value);
+      // A bare `!` is a malformed value, never a wildcard: the routes refuse
+      // it before this predicate runs, and a caller that constructs the filter
+      // in memory gets the safe reading — it imposes nothing.
+      if (token === "") continue;
       considered = true;
-      if (predicate(event, value, taskTypeOf)) satisfied = true;
+      const matched = predicate(event, token, taskTypeOf);
+      if (exclude) {
+        if (matched) excludeHit = true;
+      } else {
+        includes += 1;
+        if (matched) includeHit = true;
+      }
     }
     // An all-blank list imposes nothing — the same widening rule a single
     // blank value has always had (a repeated param must never NARROW by
     // accident).
     if (!considered) continue;
-    if (!satisfied) return false;
+    if (excludeHit) return false;
+    if (includes > 0 && !includeHit) return false;
   }
   return true;
+}
+
+/**
+ * Split an exclusion marker off ONE dimension value (ticket
+ * hxa8128jx18ez81v7qy55go9). Exported so the routes, the client config loader
+ * and the predicate apply the SAME rule — a route that validated the raw
+ * value and a predicate that stripped it would disagree about what `!` means.
+ */
+export function splitExclusionMarker(value: string): {
+  exclude: boolean;
+  token: string;
+} {
+  return value.startsWith("!")
+    ? { exclude: true, token: value.slice(1) }
+    : { exclude: false, token: value };
+}
+
+/** True when a value is ONLY the marker (invalid, not a wildcard). */
+export function isBareExclusionMarker(value: string): boolean {
+  return value.trim() === "!";
 }
 
 export interface NotificationReadResult {

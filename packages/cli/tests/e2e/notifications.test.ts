@@ -477,6 +477,52 @@ describe("GET /api/notifications (e2e)", () => {
     expect(controlBody.error).toContain("type");
   });
 
+  it("excludes with a `!` value and refuses the bare marker (ticket hxa8128jx18ez81v7yq55go9)", async () => {
+    instance = await serveWithPort(undefined, {
+      open: false,
+      projectDir,
+      _testToken: null,
+      _testWorkspace: null,
+    });
+
+    // Two events on ONE task through the real CLI: create + comment.
+    await runCli(["tasks", "--add", "--title", "exclusion fixture", "--json"]);
+    const all = await fetchNotifications();
+    const created = all.notifications[0]!;
+    await runCli([
+      "tasks",
+      "--edit",
+      created.taskId,
+      "--comment",
+      "exclusion e2e",
+      "--json",
+    ]);
+    const window = await fetchNotifications();
+    expect(window.count).toBe(2);
+
+    // "Everything except comments" — the exact intent the marker exists for.
+    const noComments = await fetchNotifications({
+      type: ["!task.comment"],
+    });
+    expect(noComments.notifications.map((e) => e.type)).toEqual(["task.create"]);
+    expect(noComments.count).toBe(1);
+    expect(noComments.filteredCount).toBe(1);
+    expect(noComments.count + noComments.filteredCount).toBe(window.count);
+
+    // An exclude that matches nothing filters nothing.
+    const noop = await fetchNotifications({ type: ["!task.delete"] });
+    expect(noop.count).toBe(2);
+    expect(noop.filteredCount).toBe(0);
+
+    // A bare marker is a MALFORMED value, not "hide everything": the route
+    // refuses it and names the dimension.
+    const bare = await fetch(`${instance.url}/api/notifications?type=${encodeURIComponent("!")}`);
+    expect(bare.status).toBe(400);
+    const bareBody = (await bare.json()) as { code: string; error: string };
+    expect(bareBody.code).toBe("INVALID_FILTER");
+    expect(bareBody.error).toContain("type");
+  });
+
   it("narrows with ?actor — this run's own writes match their actor, `board` matches none", async () => {
     instance = await serveWithPort(undefined, {
       open: false,

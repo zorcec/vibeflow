@@ -597,12 +597,21 @@ function registerTaskApi(
         // Empty / blank element ⇒ "no constraint" (widens), like an omitted
         // one — a fat-fingered blank must never NARROW the feed.
         if (typeof element === "string" && element.trim() === "") continue;
+        // Exclusion marker (ticket hxa8128jx18ez81v7qy55go9): validate the
+        // TOKEN behind a leading `!`, keep the marker on the stored value so
+        // the predicate reads it. A bare `!` has an empty token ⇒ invalid, and
+        // a non-string element (`?type[a]=b`) is an invalid element too: it
+        // must never silently widen (or narrow) the dimension.
+        const token: unknown =
+          typeof element === "string" && element.startsWith("!")
+            ? element.slice(1)
+            : element;
         if (
           typeof element !== "string" ||
-          !isValidNotificationFilterValue(element)
+          typeof token !== "string" ||
+          !isValidNotificationFilterValue(token) ||
+          token.trim() === ""
         ) {
-          // Non-string query garbage (`?type[a]=b`) is an invalid element too:
-          // it must never silently widen (or narrow) the dimension.
           const detail =
             typeof element === "string"
               ? `${element.length} characters`

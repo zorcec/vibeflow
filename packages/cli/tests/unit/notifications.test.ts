@@ -1065,6 +1065,69 @@ describe("readNotifications — subscription filters", () => {
     expect(review.notifications.map((e) => e.type)).toEqual(["task.create"]);
   });
 
+  /**
+   * Exclusions (ticket hxa8128jx18ez81v7qy55go9): a leading `!` drops instead
+   * of selects. The three shapes must all behave, and none of them may widen.
+   */
+  it("honours `!` exclusions: excludes-only, mixed, and the bare marker", () => {
+    appendNotification(
+      projectDir,
+      event({ ts: "2026-01-01T00:00:00.000Z", type: "task.create" }),
+    );
+    appendNotification(
+      projectDir,
+      event({ ts: "2026-01-01T00:00:10.000Z", type: "task.update", changed: ["status"] }),
+    );
+    appendNotification(
+      projectDir,
+      event({ ts: "2026-01-01T00:00:20.000Z", type: "task.comment" }),
+    );
+
+    // excludes only: "everything except updates" keeps the other two.
+    const noUpdates = readNotifications(projectDir, {
+      filter: { type: "!task.update" },
+    });
+    expect(noUpdates.notifications.map((e) => e.type)).toEqual([
+      "task.create",
+      "task.comment",
+    ]);
+    expect(noUpdates.filteredCount).toBe(1);
+
+    // mixed: only comments and creates, minus the create.
+    const mixed = readNotifications(projectDir, {
+      filter: { type: ["task.create", "task.comment", "!task.create"] },
+    });
+    expect(mixed.notifications.map((e) => e.type)).toEqual(["task.comment"]);
+
+    // an exclude that matches nothing filters nothing.
+    const noop = readNotifications(projectDir, { filter: { type: "!task.delete" } });
+    expect(noop.count).toBe(3);
+    expect(noop.filteredCount).toBe(0);
+
+    // a bare `!` is malformed, never a wildcard: it imposes nothing here (the
+    // route refuses it before this point — see the filter-config test).
+    const bare = readNotifications(projectDir, { filter: { type: "!" } });
+    expect(bare.count).toBe(3);
+  });
+
+  it("applies the status normalisation to exclusions too", () => {
+    appendNotification(
+      projectDir,
+      event({
+        ts: "2026-01-01T00:00:00.000Z",
+        type: "task.update",
+        to: { status: "in_progress" },
+      }),
+    );
+    appendNotification(
+      projectDir,
+      event({ ts: "2026-01-01T00:00:10.000Z", type: "task.create", to: { status: "todo" } }),
+    );
+    const kept = readNotifications(projectDir, { filter: { status: "!in-progress" } });
+    expect(kept.notifications.map((e) => e.type)).toEqual(["task.create"]);
+    expect(kept.filteredCount).toBe(1);
+  });
+
   it("matches `agent` only on an event that NAMES that agent", () => {
     seedBoard();
     const read = readNotifications(projectDir, { filter: { agent: "pi-a" } });

@@ -27,8 +27,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  isBareExclusionMarker,
   isValidNotificationFilterValue,
   NOTIFICATION_FILTER_DIMENSIONS,
+  splitExclusionMarker,
   type NotificationFilter,
 } from "./notifications.js";
 import { PROTO_DIR } from "./types.js";
@@ -65,6 +67,20 @@ export interface LoadedNotificationsFilter {
   warnings: string[];
 }
 
+/**
+ * Is ONE config/flag element a value this follower may send? The marker-aware
+ * rule (ticket hxa8128jx18ez81v7qy55go9): the stored string is validated as
+ * before, but a value that is ONLY `!` is refused (a bare marker is a
+ * malformed value, never a wildcard) and the token behind a marker must not be
+ * blank either. The wire keeps the marker — the route strips it before
+ * matching.
+ */
+function isValidFilterElement(value: string): boolean {
+  if (!isValidNotificationFilterValue(value)) return false;
+  if (isBareExclusionMarker(value)) return false;
+  return splitExclusionMarker(value).token.trim() !== "";
+}
+
 function isConfigDimension(key: string): key is NotificationFilterConfigDimension {
   return (
     NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS as readonly string[]
@@ -76,6 +92,12 @@ function invalidReason(element: unknown): string {
   if (typeof element !== "string") return "a non-string value";
   if (element.length === 0) return "an empty value";
   if (element.length > 128) return `${element.length} characters (max 128)`;
+  if (isBareExclusionMarker(element)) return "a bare `!` (an exclusion needs a value)";
+  if (
+    isValidNotificationFilterValue(element) &&
+    splitExclusionMarker(element).token.trim() === ""
+  )
+    return "`!` with no value (an exclusion needs a value)";
   return "control characters";
 }
 
@@ -137,10 +159,7 @@ function readConfigFile(projectDir: string): {
     const values: string[] = [];
     let bad: string | null = null;
     for (const element of value) {
-      if (
-        typeof element !== "string" ||
-        !isValidNotificationFilterValue(element)
-      ) {
+      if (typeof element !== "string" || !isValidFilterElement(element)) {
         bad = invalidReason(element);
         break;
       }
@@ -186,10 +205,7 @@ export function loadNotificationsFilter(
       const values: string[] = [];
       let bad: string | null = null;
       for (const element of flagValues) {
-        if (
-          typeof element !== "string" ||
-          !isValidNotificationFilterValue(element)
-        ) {
+        if (typeof element !== "string" || !isValidFilterElement(element)) {
           bad = invalidReason(element);
           break;
         }
