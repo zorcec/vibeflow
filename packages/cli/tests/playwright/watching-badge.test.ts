@@ -143,10 +143,12 @@ describe("watching badge polls only while it is being looked at", () => {
     // The activity line: what it last DELIVERED, and the honest "idle" for a
     // follower that has delivered nothing yet.
     expect(text).toContain("task.comment");
-    // A follower that has delivered nothing yet says "listening"; one whose
-    // last delivery has aged past the idle window says "idle, watching".
-    // Both are honest, so pin the pair rather than one string.
+    // A follower that has delivered nothing yet says "listening". A delivery
+    // that has aged past the window prints NOTHING (owner, 2026-12-06: the
+    // inferred "idle, watching" label is gone — absence of evidence is not a
+    // status), so the popover must never contain that phrase.
     expect(text.toLowerCase()).toContain("listening");
+    expect(text.toLowerCase()).not.toContain("idle");
     // A follower's agent name is the label, its account the tooltip.
     const title = await page.$eval(
       "#watching-popover span[title]",
@@ -155,10 +157,12 @@ describe("watching badge polls only while it is being looked at", () => {
     expect(title).toContain("pi-alpha");
   }, 40_000);
 
-  it("a follower that has delivered nothing for a long time reads 'idle, watching'", async () => {
+  it("a follower that has delivered nothing for a long time reads as nothing — never an invented idle status", async () => {
     // The honesty claim of the whole feature: the row says what the follower
-    // last DELIVERED, and once that is old it must stop pretending to be
-    // recent. A stale "47 min ago" is noise; "idle, watching" is the truth.
+    // last DELIVERED. Once that is old the row stops printing an age (a stale
+    // "47 min ago" is noise) — and, by owner decision, it does NOT invent
+    // "idle, watching" either: a heartbeat with no delivery is absence of
+    // evidence, not proof of idleness.
     await registerFollower("sub_pw_stale", "pi-stale", {
       taskId: "task-stale",
       type: "task.comment",
@@ -176,10 +180,12 @@ describe("watching badge polls only while it is being looked at", () => {
     await page.waitForSelector("#watching-popover", { state: "visible", timeout: 8_000 });
     const row = await page.$eval("#watching-popover", (el) => (el.textContent ?? "").trim());
     expect(row).toContain("pi-stale");
-    expect(row.toLowerCase()).toContain("idle, watching");
-    // The stale minute count must not appear for that follower.
+    // Neither the invented status nor a stale age is printed for that row.
+    expect(row.toLowerCase()).not.toContain("idle");
     expect(row).not.toContain("47 min");
     expect(row).not.toContain("47m");
+    // The row still carries what it last delivered: that part is a fact.
+    expect(row.toLowerCase()).toContain("task.comment");
   }, 40_000);
 
   it("closing the popover stops the polling again", async () => {
