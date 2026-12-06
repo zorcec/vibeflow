@@ -228,8 +228,10 @@ describe("WatchingBadge", () => {
     const popover = screen.getByRole("dialog", {
       name: "Agents following this board",
     });
-    expect(popover).toHaveTextContent("idle, watching");
-    // A follower that delivered nothing says so — it does not read as idle.
+    // Owner, 2026-12-06: no inferred idle status. A stale delivery prints
+    // nothing in the right-hand slot; the row keeps its other facts.
+    expect(popover).not.toHaveTextContent("idle, watching");
+    expect(popover).not.toHaveTextContent("idle");
     expect(popover).toHaveTextContent("no events yet");
     expect(popover).toHaveTextContent("listening");
   });

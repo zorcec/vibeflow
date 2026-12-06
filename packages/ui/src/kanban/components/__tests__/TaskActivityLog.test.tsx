@@ -13,7 +13,6 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import {
-  TASK_ACTIVITY_CLAIM_TTL_MS,
   TaskActivityLog,
   agoLabel,
   eventDetail,
@@ -274,42 +273,38 @@ describe("TaskActivityLog", () => {
  * The acceptance the ticket states: the UI shows idle rather than a frozen
  * line, because a claim must never outlive the process that made it.
  */
-describe("TaskActivityLog — the 'working on' claim", () => {
-  function withClaim(claim: unknown) {
-    return { ...feed([]), current: claim };
+describe("TaskActivityLog — no current-agent status", () => {
+  // Owner, 2026-12-06: the log used to render a live "working on" claim row
+  // (`#dp-log-current`), falling back to `idle, watching`. That is an INVENTED
+  // status — a heartbeat with no delivery is absence of evidence, not proof of
+  // idleness — and it is gone, not hidden. These tests pin the absence so the
+  // row cannot creep back in.
+  function withCurrent(current: unknown) {
+    return { ...feed([]), current };
   }
 
-  it("names the claiming agent while the claim is fresh", async () => {
+  it("renders no current-status row at all", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        ok(withClaim([{ taskId: "task-a", agent: "pi-77", at: Date.now() - 12_000 }])),
-      ),
+      vi.fn(() => ok(withCurrent([{ taskId: "task-a", agent: "pi-77", at: Date.now() }]))),
     );
     const { container } = render(
       <TaskActivityLog endpoint="/api/notifications" taskId="task-a" pollIntervalMs={60_000} />,
     );
-    await waitFor(() =>
-      expect(container.querySelector("#dp-log-current")).toHaveAttribute("data-state", "working"),
-    );
-    expect(container.querySelector("#dp-log-current")?.textContent).toBe(
-      "pi-77 working on this task · 12 s ago",
-    );
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(container.querySelector("#dp-log-current")).toBeNull();
+    expect(container.textContent ?? "").not.toContain("idle, watching");
+    expect(container.textContent ?? "").not.toContain("working on this task");
   });
 
-  it("shows `idle, watching` — never a stale claim — once the claim outlives its TTL", async () => {
+  it("ignores a stale claim and a claim naming another task the same way — not rendered", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() =>
         ok(
-          withClaim([
-            {
-              taskId: "task-a",
-              agent: "pi-77",
-              // A dead agent's claim: the board should have dropped it, and a
-              // board that did not must still not paint "working on".
-              at: Date.now() - TASK_ACTIVITY_CLAIM_TTL_MS - 60_000,
-            },
+          withCurrent([
+            { taskId: "task-a", agent: "pi-77", at: Date.now() - 10 * 60_000 },
+            { taskId: "task-b", agent: "pi-88", at: Date.now() },
           ]),
         ),
       ),
@@ -317,34 +312,35 @@ describe("TaskActivityLog — the 'working on' claim", () => {
     const { container } = render(
       <TaskActivityLog endpoint="/api/notifications" taskId="task-a" pollIntervalMs={60_000} />,
     );
-    await waitFor(() => expect(container.querySelector("#dp-log-empty")).not.toBeNull());
-    const line = container.querySelector("#dp-log-current");
-    expect(line).toHaveAttribute("data-state", "idle");
-    expect(line?.textContent).toBe("idle, watching");
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(container.querySelector("#dp-log-current")).toBeNull();
+    const text = container.textContent ?? "";
+    expect(text).not.toContain("pi-77");
+    expect(text).not.toContain("pi-88");
+    expect(text).not.toContain("idle, watching");
   });
 
-  it("shows `idle, watching` when the board reports no claim at all", async () => {
-    // An older board omits `current` entirely; absence must read as idle, not
-    // as a failure and not as a blank line.
-    vi.stubGlobal("fetch", vi.fn(() => ok(feed([]))));
-    const { container } = render(
-      <TaskActivityLog endpoint="/api/notifications" taskId="task-a" pollIntervalMs={60_000} />,
-    );
-    await waitFor(() => expect(container.querySelector("#dp-log-empty")).not.toBeNull());
-    expect(container.querySelector("#dp-log-current")?.textContent).toBe("idle, watching");
-  });
-
-  it("ignores a claim naming another task", async () => {
+  it("still renders the logged events — removing the claim row removes only that row", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() =>
-        ok(withClaim([{ taskId: "task-b", agent: "pi-88", at: Date.now() - 5_000 }])),
+        ok(
+          feed(
+            [event("n1", { taskId: "task-a", actor: "pi-77", changed: ["status"], to: { status: "review" } })],
+            false,
+          ),
+        ),
       ),
     );
     const { container } = render(
       <TaskActivityLog endpoint="/api/notifications" taskId="task-a" pollIntervalMs={60_000} />,
     );
-    await waitFor(() => expect(container.querySelector("#dp-log-empty")).not.toBeNull());
-    expect(container.querySelector("#dp-log-current")?.textContent).toBe("idle, watching");
+    const rows = await waitFor(() => {
+      const el = container.querySelector("#dp-log-rows");
+      if (!el || el.textContent === "") throw new Error("rows not rendered");
+      return el;
+    });
+    expect(rows.textContent).toContain("status");
+    expect(container.querySelector("#dp-log-current")).toBeNull();
   });
 });

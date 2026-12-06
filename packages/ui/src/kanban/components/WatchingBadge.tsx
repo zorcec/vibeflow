@@ -24,7 +24,8 @@ import { parseSubscriberRows } from "./chat-client";
  *
  * Activity wording is derived HERE, never stored: the registry reports the
  * facts (last delivery `at`, heartbeat `lastSeenAt`), and only the reader can
- * decide that a heartbeat with no delivery for a while means "idle, watching".
+ * decide that a heartbeat with no delivery for a while means the agent is idle
+ * (owner, 2026-12-06: that inference is invented status — it is not shown).
  * A snapshot from an older board without `subscribers` still renders its
  * per-user counts, so the badge degrades instead of disappearing.
  *
@@ -38,7 +39,11 @@ import { parseSubscriberRows } from "./chat-client";
  *  stage idle gate asserts zero requests over 30 s). */
 export const WATCHING_POLL_INTERVAL_MS = 10_000;
 
-/** A live heartbeat with no delivery for this long reads as "idle, watching". */
+/**
+ * Past this age a delivery is too old to print, so the row's right-hand slot
+ * shows nothing at all. (It used to read `idle, watching` — removed: absence of
+ * delivery is absence of evidence, not a status.)
+ */
 export const WATCHING_IDLE_AFTER_MS = 5 * 60_000;
 
 /** The last feed event one follower delivered, as the registry reports it. */
@@ -145,15 +150,16 @@ function activityWhat(subscriber: WatchingSubscriber): string {
 }
 
 /**
- * The right-hand slot: delivery age while it is recent, "idle, watching" once
- * a live heartbeat has delivered nothing for {@link WATCHING_IDLE_AFTER_MS}.
+ * The right-hand slot: delivery age while the delivery is recent, and NOTHING
+ * after that. The slot used to print `idle, watching` past
+ * {@link WATCHING_IDLE_AFTER_MS}; the owner rejected that as an invented agent
+ * status (a heartbeat with no delivery is not evidence of idleness, it is
+ * absence of evidence). Show the fact or show nothing.
  */
 function activityWhen(activity: WatchingActivity | undefined, now: number): string {
   if (activity === undefined) return "listening";
   const elapsed = now - activity.at;
-  return elapsed > WATCHING_IDLE_AFTER_MS
-    ? "idle, watching"
-    : agoLabel(elapsed);
+  return elapsed > WATCHING_IDLE_AFTER_MS ? "" : agoLabel(elapsed);
 }
 
 /**
@@ -374,18 +380,17 @@ export function WatchingBadge({
                       >
                         {subscriber.agent}
                       </span>
-                      <span
-                        style={{
-                          color:
-                            when === "idle, watching"
-                              ? "var(--t-text-faint)"
-                              : "var(--t-text-muted)",
-                          whiteSpace: "nowrap",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {when}
-                      </span>
+                      {when !== "" && (
+                        <span
+                          style={{
+                            color: "var(--t-text-muted)",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {when}
+                        </span>
+                      )}
                     </div>
                     <div
                       style={{
