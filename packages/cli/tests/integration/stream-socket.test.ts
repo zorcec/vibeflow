@@ -231,10 +231,11 @@ describe("/api/stream — local board websockets", () => {
     const firstSink = await connect(
       `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
     );
-    const first = firstSink.socket;
     await firstSink.next((m) => (m.t === "frames" ? m : null));
 
-    for (let i = 1; i <= 5; i += 1) {
+    // Deterministic ordering: the frames we will "miss" are SENT AFTER the
+    // reader is gone, so the close can never race the store write.
+    for (let i = 1; i <= 3; i += 1) {
       agent.send(
         JSON.stringify({
           t: "frames",
@@ -243,38 +244,38 @@ describe("/api/stream — local board websockets", () => {
         }),
       );
     }
-    // Read the first three, then drop the reader mid-stream.
-    const seen: number[] = [];
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("missed the first window")), 4000);
-      first.on("message", (raw) => {
-        const body = JSON.parse(String(raw)) as { t?: string; frames?: Array<Record<string, unknown>> };
-        if (body.t !== "frames" || !body.frames) return;
-        for (const f of body.frames) seen.push(Number(f.seq));
-        if (seen.length >= 3) {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
+    await firstSink.next((m) => {
+      if (m.t !== "frames" || !Array.isArray(m.frames)) return null;
+      return (m.frames as Array<Record<string, unknown>>).some((f) => Number(f.seq) === 3) ? m : null;
     });
     // A transport drop (not an explicit close): the chat stays open for the
     // grace window, which is exactly when `?since=` is meaningful.
-    first.close();
+    firstSink.socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    for (let i = 4; i <= 5; i += 1) {
+      agent.send(
+        JSON.stringify({
+          t: "frames",
+          chatId: opened.chatId,
+          frames: [{ kind: "message", role: "agent", text: `e${i}` }],
+        }),
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
 
     // Reconnect from the last seq seen: the replay must start at +1 and be
     // contiguous, which is the whole reason the ring is keyed by seq.
-    const lastSeen = seen[seen.length - 1];
     const secondSink = await connect(
-      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=${lastSeen}`,
+      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=3`,
     );
-    const second = secondSink.socket;
     const replayed = await secondSink.next((m) =>
       m.t === "frames" && Array.isArray(m.frames) && m.frames.length > 0 ? m : null,
     );
     const seqs = (replayed.frames as Array<Record<string, unknown>>).map((f) => Number(f.seq));
-    expect(seqs[0]).toBe(lastSeen + 1);
+    expect(seqs[0]).toBe(4);
     for (let i = 1; i < seqs.length; i += 1) expect(seqs[i]).toBe(seqs[i - 1] + 1);
-    second.close();
+    secondSink.socket.close();
   });
 
   it("ends the chat when the viewer leaves, and the agent is told", async () => {

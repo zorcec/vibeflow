@@ -39,7 +39,7 @@ const AGENT_PATH = "/api/stream/agent";
  * per-chat ring is for. Three seconds: longer than any real reload's handshake,
  * short enough that an abandoned chat does not hold an agent session open.
  */
-const STREAM_VIEWER_GRACE_MS = 3000;
+const STREAM_VIEWER_GRACE_MS = 10_000;
 const CHAT_PREFIX = "/api/stream/chats/";
 
 /** The server's own refusal helper, typed exactly as `server.ts` declares it. */
