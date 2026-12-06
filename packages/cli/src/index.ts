@@ -42,8 +42,19 @@ import {
 import {
   loadNotificationsFilter,
   renderNotificationsFilterPreview,
+  NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS,
+  type NotificationFilterConfigDimension,
   type NotificationsFilterMap,
 } from "./core/notifications-filter-config.js";
+import {
+  applyFilterWrites,
+  formatFilterShow,
+  isFilterDimension,
+  readFilterFileDocument,
+  resolveFilterFileTarget,
+  writeFilterFile,
+  type FilterWrites,
+} from "./core/notifications-filter-write.js";
 import type { SubscriberStatus } from "./core/subscribers.js";
 import {
   SUBSCRIBER_HEARTBEAT_MS,
@@ -8568,7 +8579,7 @@ function refuseNotificationsUsage(
   process.exitCode = ExitCode.USAGE;
 }
 
-program
+const notificationsCommand = program
   .command("notifications")
   .description(
     "List task notifications (create/update/claim/comment/verify) newer than a timestamp — the agent-facing feed of what changed",
@@ -8833,6 +8844,211 @@ program
           );
         }
         return { projectDir, mode: modeOf(result.target), json: opts.json };
+      },
+    ),
+  );
+
+// `notifications filter` (ticket tivwxtc4o741ui8vz0q1igw5): the WRITE side of
+// the follower filter. Commander 12 runs a subcommand on a command that also
+// has an action, so bare `notifications` still reads the feed.
+notificationsCommand
+  .command("filter")
+  .description(
+    "Show, set or clear this follower's filter — the same precedence the follower runs: flags > project file > user file",
+  )
+  .option("--show", "Print the effective filter and where each dimension came from (the default)")
+  .option(
+    "--set <dim=values>",
+    "Replace one dimension (comma-separated values; `dim=` clears it) — repeatable",
+    collectFilterValue,
+  )
+  .option(
+    "--add <dim=value>",
+    "Append one value to a dimension, deduped — repeatable",
+    collectFilterValue,
+  )
+  .option("--unset <dim>", "Remove one dimension — repeatable", collectFilterValue)
+  .option("--clear", "Remove every dimension (unknown keys in the file survive)")
+  .option("--check", "Validate the filter files and exit 2 on a problem; writes nothing")
+  .option("--global", "Act on the user-level file (~/.vibeflow) instead of the project's")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "notifications.filter",
+      async (
+        _handle,
+        opts: {
+          show?: boolean;
+          set?: string[];
+          add?: string[];
+          unset?: string[];
+          clear?: boolean;
+          check?: boolean;
+          global?: boolean;
+          json?: boolean;
+        },
+      ) => {
+        capture("command_run", { surface: "cli", command: "notifications filter" });
+        await flushTelemetry();
+        const projectDir = resolve(".");
+        const scope = opts.global === true ? ("user" as const) : ("project" as const);
+        const target = resolveFilterFileTarget(projectDir, scope);
+        const refuse = (message: string, suggestion: string): void => {
+          outputEnvelope({ ok: false, code: "E_USAGE", message, suggestion, json: opts.json });
+          process.exitCode = ExitCode.USAGE;
+        };
+
+        // Parse `dim=value(s)` / `dim` operands, naming an unknown dimension with
+        // the loader's own vocabulary so the two can never drift.
+        const parseAssignment = (
+          raw: string,
+          flag: string,
+        ): { dimension: NotificationFilterConfigDimension; values: string[] } | null => {
+          const eq = raw.indexOf("=");
+          const dimension = (eq === -1 ? raw : raw.slice(0, eq)).trim();
+          if (!isFilterDimension(dimension)) {
+            refuse(
+              `Unknown filter dimension: "${dimension}"`,
+              `${flag} takes one of: ${NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.join(", ")}`,
+              );
+            return null;
+          }
+          const rest = eq === -1 ? "" : raw.slice(eq + 1);
+          // `dim=` (no value) clears; commas separate OR values.
+          const values = rest === "" ? [] : rest.split(",").map((v) => v.trim()).filter((v) => v !== "");
+          return { dimension, values };
+        };
+
+        const writes: FilterWrites = { set: {}, add: {}, unset: [], clear: opts.clear === true };
+        for (const raw of opts.set ?? []) {
+          const parsed = parseAssignment(raw, "--set");
+          if (parsed === null) return;
+          writes.set[parsed.dimension] = parsed.values;
+        }
+        for (const raw of opts.add ?? []) {
+          const parsed = parseAssignment(raw, "--add");
+          if (parsed === null) return;
+          writes.add[parsed.dimension] = [
+            ...(writes.add[parsed.dimension] ?? []),
+            ...parsed.values,
+          ];
+        }
+        for (const raw of opts.unset ?? []) {
+          const dimension = raw.trim();
+          if (!isFilterDimension(dimension)) {
+            refuse(
+              `Unknown filter dimension: "${dimension}"`,
+              `--unset takes one of: ${NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.join(", ")}`,
+            );
+            return;
+          }
+          writes.unset.push(dimension);
+        }
+
+        const mutating =
+          opts.clear === true ||
+          Object.keys(writes.set).length > 0 ||
+          Object.keys(writes.add).length > 0 ||
+          writes.unset.length > 0;
+
+        // `--check` (and the default `--show`) read the files through the SAME
+        // loader the follower uses, so the report can never disagree with it.
+        const loaded = loadNotificationsFilter(projectDir, {
+          bypassFile: opts.check === true && target.scope === "project" ? false : false,
+        });
+        if (opts.check === true) {
+          const doc = readFilterFileDocument(target.path, target.label);
+          const problems = [...loaded.warnings, ...doc.problems];
+          if (opts.json === true) {
+            // `ok:false` needs a code/message pair, `ok:true` a payload — the
+            // envelope is a union, so branch instead of half-filling it.
+            outputEnvelope(
+              problems.length === 0
+                ? {
+                    ok: true,
+                    json: true,
+                    payload: { path: target.path, problems, filter: loaded.filter },
+                  }
+                : {
+                    ok: false,
+                    json: true,
+                    code: "INVALID_FILTER_FILE",
+                    message: problems.join("; "),
+                  },
+            );
+          } else if (problems.length === 0) {
+            console.log(`✓ ${target.label} is valid`);
+            console.log(formatFilterShow(loaded.filter, loaded.sources));
+          } else {
+            for (const problem of problems) console.error(chalk.red(`✗ ${problem}`));
+          }
+          if (problems.length > 0 && opts.json !== true) {
+            // Human mode already printed every problem; the json envelope was
+            // emitted above. One refusal, one exit code.
+            outputEnvelope({
+              ok: false,
+              json: false,
+              code: "INVALID_FILTER_FILE",
+              message: problems.join("; "),
+            });
+            process.exitCode = ExitCode.USAGE;
+          }
+          return { projectDir, mode: "local", json: opts.json };
+        }
+
+        if (!mutating) {
+          // --show is the default: the effective filter + the source layer.
+          if (opts.json === true) {
+            outputEnvelope({
+              ok: true,
+              json: true,
+              payload: { path: target.path, filter: loaded.filter, sources: loaded.sources },
+            });
+          } else {
+            console.log(formatFilterShow(loaded.filter, loaded.sources));
+          }
+          for (const warning of loaded.warnings) console.error(chalk.yellow(`! filter: ${warning}`));
+          return { projectDir, mode: "local", json: opts.json };
+        }
+
+        const doc = readFilterFileDocument(target.path, target.label);
+        if (doc.problems.length > 0) {
+          for (const problem of doc.problems) console.error(chalk.red(`✗ ${problem}`));
+          console.error(chalk.dim("Nothing was written — fix the file, or delete it to start clean."));
+          // The recurrence guard requires every non-zero exit to consult the
+          // json surface: a --json caller gets the refusal, not just stderr.
+          outputEnvelope({
+            ok: false,
+            json: opts.json === true,
+            code: "INVALID_FILTER_FILE",
+            message: doc.problems.join("; "),
+            suggestion: "Fix the file, or delete it to start clean.",
+          });
+          process.exitCode = ExitCode.GENERAL;
+          return { projectDir, mode: "local", json: opts.json };
+        }
+        const applied = applyFilterWrites(doc, writes);
+        if (applied.refusal !== null) {
+          refuse(applied.refusal, "Values are 1–128 chars, no control chars; a leading `!` excludes and needs a value.");
+          return;
+        }
+        writeFilterFile(target, applied.doc);
+        if (opts.json === true) {
+          outputEnvelope({
+            ok: true,
+            json: true,
+            payload: { path: target.path, changes: applied.changes, filter: applied.doc.known },
+          });
+        } else {
+          for (const change of applied.changes) console.log(`✓ ${change}`);
+          console.log(chalk.dim(`wrote ${target.label}`));
+          const justWritten: Record<string, string> = {};
+          for (const dimension of Object.keys(applied.doc.known)) {
+            justWritten[dimension] = target.scope;
+          }
+          console.log(formatFilterShow(applied.doc.known, justWritten));
+        }
+        return { projectDir, mode: "local", json: opts.json };
       },
     ),
   );

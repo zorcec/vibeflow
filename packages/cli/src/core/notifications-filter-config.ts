@@ -83,9 +83,17 @@ export type NotificationsFilterMap = Partial<
   Record<NotificationFilterConfigDimension, string[]>
 >;
 
+export type NotificationFilterSource = "flag" | "project" | "user";
+
 export interface LoadedNotificationsFilter {
   /** Ready to serialise; empty object = follow unfiltered. */
   filter: NotificationsFilterMap;
+  /**
+   * Where each dimension's constraint came from (ticket tivwxtc4o741ui8vz0q1igw5):
+   * `notifications filter --show` prints it, so the command can never disagree
+   * with what the follower actually runs.
+   */
+  sources: Partial<Record<NotificationFilterConfigDimension, NotificationFilterSource>>;
   /** One line per problem — the caller prints each exactly once, to stderr. */
   warnings: string[];
 }
@@ -218,6 +226,8 @@ export function loadNotificationsFilter(
     dims: {},
     warnings,
   };
+  /** Dimensions the PROJECT file supplied (for `--show`'s source column). */
+  const projectSupplied = new Set<NotificationFilterConfigDimension>();
   if (opts.bypassFile !== true) {
     // USER FILE first, PROJECT FILE over it (ticket yaznp0z2g1d74t3dwtxdygdv):
     // a dimension present in the project file wins — including an explicit `[]`,
@@ -237,11 +247,15 @@ export function loadNotificationsFilter(
     for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
       const fromProject = projectRead.dims[dimension];
       const fromUser = userRead.dims[dimension];
-      if (fromProject !== undefined) fileDims.dims[dimension] = fromProject;
+      if (fromProject !== undefined) {
+        fileDims.dims[dimension] = fromProject;
+        projectSupplied.add(dimension);
+      }
       else if (fromUser !== undefined) fileDims.dims[dimension] = fromUser;
     }
   }
   const filter: NotificationsFilterMap = {};
+  const sources: LoadedNotificationsFilter["sources"] = {};
   for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
     const flagValues = opts.flags?.[dimension];
     const chosen = flagValues === undefined ? fileDims.dims[dimension] : flagValues;
@@ -265,14 +279,25 @@ export function loadNotificationsFilter(
         );
         continue;
       }
-      if (values.length > 0) filter[dimension] = values;
+      if (values.length > 0) {
+        filter[dimension] = values;
+        sources[dimension] = "flag";
+      }
       continue;
     }
     // An all-empty list imposes nothing; it only decided PRESENCE during the
     // merge (a project `[]` clears the user layer). Never emit it.
-    if (chosen.length > 0) filter[dimension] = chosen;
+    if (chosen.length > 0) {
+      filter[dimension] = chosen;
+      sources[dimension] =
+        opts.flags?.[dimension] !== undefined
+          ? "flag"
+          : projectSupplied.has(dimension)
+            ? "project"
+            : "user";
+    }
   }
-  return { filter, warnings };
+  return { filter, sources, warnings };
 }
 
 /**

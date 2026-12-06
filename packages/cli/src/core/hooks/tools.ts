@@ -75,6 +75,10 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   // Notification feed read (ticket ae96cee7): reads/monitors never gate a
   // write, so `.before` is refused; `.after` narrates the read.
   { tool: "notifications", surface: "cli", before: notGateable, after: readAfter() },
+  // The follower filter command (ticket tivwxtc4o741ui8vz0q1igw5) edits only the
+  // caller's own filter files (~/.vibeflow or <project>/.vibeflow) — no task store
+  // write to gate, and a readable record of the configuration is worth narrating.
+  { tool: "notifications.filter", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "serve", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "kanban", surface: "cli", before: notGateable, after: readAfter() },
   // Human first-run demo (ec65a901): seeds a disposable store at
