@@ -306,6 +306,36 @@ describe("/api/stream — local board websockets", () => {
     expect(reopened.since).toBe(0);
   });
 
+  it("answers a viewer of a chat that a board restart forgot, instead of leaving it frozen", async () => {
+    const agentId = await register();
+    const opened = (await (
+      await fetch(`${base}/api/stream/agents/${agentId}/chats`, { method: "POST" })
+    ).json()) as { chatId: string; since: number };
+
+    const viewer = await connect(
+      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
+    );
+    await viewer.next((m) => (m.t === "frames" ? m : null));
+
+    // Restart the board on the same port: the store is in-memory, so the chat
+    // is gone. A reader that re-attaches must be TOLD, not left waiting.
+    agent.close();
+    await instance.close();
+    instance = await serve(undefined, { port, open: false, projectDir: tempDir });
+    base = `http://127.0.0.1:${port}`;
+
+    const after = await connect(
+      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
+    );
+    const first = await after.next((m) => (m.t === "frames" ? m : null));
+    expect(first.open).toBe(false);
+    expect(first.frames).toEqual([]);
+    const closed = await after.next((m) => (m.t === "close" ? m : null));
+    expect(["closed", "agent-gone"]).toContain(String(closed.reason));
+    after.socket.close();
+    viewer.socket.close();
+  });
+
   it("keeps the notification feed untouched and refuses another agent's chat", async () => {
     const agentId = await register();
     const opened = (await (

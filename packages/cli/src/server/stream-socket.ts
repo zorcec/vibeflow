@@ -266,11 +266,11 @@ export function createStreamSockets(
   const attachViewer = (ws: WebSocket, chatId: string, since: number): void => {
     const attached = store.attachViewer(chatId, since);
     if (!attached.ok) {
-      send(ws, {
-        t: "close",
-        chatId,
-        reason: attached.error.code === "STREAM_CHAT_CLOSED" ? "closed" : "closed",
-      });
+      // A chat this board does not know (it restarted, or the link is stale)
+      // must be ANSWERED, not left hanging: an empty window with `open:false`
+      // then a close frame is exactly what the panel renders as "ended".
+      send(ws, { t: "frames", chatId, frames: [], nextSeq: 0, open: false });
+      send(ws, { t: "close", chatId, reason: "closed" });
       try {
         ws.close();
       } catch {
