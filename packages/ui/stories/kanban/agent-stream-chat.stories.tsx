@@ -44,6 +44,17 @@ function frame(
   };
 }
 
+/** A transport that stays silent — the state before any frame exists. */
+function silentTransport(): ChatTransport {
+  return {
+    send() {},
+    close() {},
+    subscribe() {
+      return () => {};
+    },
+  };
+}
+
 /** A transport that replays a script immediately after subscribing. */
 function scriptedTransport(frames: ChatFrame[], reason?: string): ChatTransport {
   return {
@@ -65,7 +76,7 @@ export const Live: Story = {
   args: {
     agent: "pi-1479",
     chatId: "chat_story_live",
-    transport: scriptedTransport([]),
+    transport: silentTransport(),
     onClose: () => {},
   },
   play: async ({ canvasElement }) => {
@@ -91,7 +102,9 @@ export const ToolRun: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("bash")).toBeInTheDocument();
+    // Two tool frames (running, then ok): the glyph is part of the same span,
+    // so match by shape and count rather than exact text.
+    await expect(canvas.getAllByText(/bash/)).toHaveLength(2);
     await expect(canvas.getByText(/both pinned the removed behaviour/i)).toBeInTheDocument();
     const rows = canvasElement.querySelectorAll("[data-frame-kind='tool']");
     await expect(rows).toHaveLength(2);
