@@ -1,0 +1,426 @@
+/**
+ * `/api/stream/**` — the local board's half of the agent streaming chat
+ * (child 2; paths are the local spelling of the hosted `/api/v0/stream/**`).
+ *
+ * TWO SOCKETS, ONE STORE:
+ * - the AGENT socket (`/api/stream/agent`) is the harness: it registers with a
+ *   token in its first frame, heartbeats, and is told `open` when a human
+ *   clicks. It sends nothing until then — laziness is enforced here, not by the
+ *   adapter alone: an agent that posts frames before an `open` gets
+ *   `STREAM_CHAT_UNKNOWN`, because no chat exists yet.
+ * - the VIEWER socket (`/api/stream/chats/:chatId?since=`) is the board: replay
+ *   from the ring, then live. Closing it is what ends the session.
+ *
+ * `POST /api/stream/agents/:agentId/chats` is the click itself and the only
+ * HTTP route: authz + idempotency (one live chat per agent) belong on it.
+ *
+ * Explicitly absent: any interaction with the notification feed, any persisted
+ * transcript, any polling path, and any `/api/v1` spelling.
+ */
+import type { Express, Response } from "express";
+import type { IncomingMessage } from "node:http";
+import type { WebSocket, WebSocketServer } from "ws";
+import {
+  STREAM_AGENT_TTL_MS,
+  STREAM_HEARTBEAT_MS,
+  parseStreamAgentHello,
+  parseStreamFramesBatch,
+  parseStreamViewerInput,
+  type StreamCloseReason,
+} from "@vibeflow-tools/shared";
+import { StreamStore } from "../core/stream-store.js";
+
+const AGENT_PATH = "/api/stream/agent";
+
+/**
+ * A dropped viewer socket gets this long to come back with `?since=`. An
+ * EXPLICIT `{t:"close"}` (the human closed the panel) ends the chat at once —
+ * the grace window exists only for a transport flap, which is exactly what the
+ * per-chat ring is for. Three seconds: longer than any real reload's handshake,
+ * short enough that an abandoned chat does not hold an agent session open.
+ */
+const STREAM_VIEWER_GRACE_MS = 3000;
+const CHAT_PREFIX = "/api/stream/chats/";
+
+/** The server's own refusal helper, typed exactly as `server.ts` declares it. */
+type Refuser = (res: Response, status: number, code: string, message: string) => void;
+
+export interface StreamSocketOptions {
+  /** The board's refusal helper, so the envelope matches every other route. */
+  refuse: Refuser;
+}
+
+export interface StreamSockets {
+  store: StreamStore;
+  /** Returns true when this connection belongs to a stream path. */
+  handleConnection(ws: WebSocket, req: IncomingMessage): boolean;
+  /** Stop the TTL sweep (tests / server shutdown). */
+  dispose(): void;
+}
+
+function pathOf(req: IncomingMessage): { path: string; query: URLSearchParams } {
+  const url = req.url ?? "/";
+  const q = url.indexOf("?");
+  const path = q === -1 ? url : url.slice(0, q);
+  return { path, query: new URLSearchParams(q === -1 ? "" : url.slice(q + 1)) };
+}
+
+function send(ws: WebSocket, body: unknown): void {
+  if (ws.readyState !== 1) return;
+  try {
+    ws.send(JSON.stringify(body));
+  } catch {
+    /* the socket died between the check and the send — drop this frame */
+  }
+}
+
+export function createStreamSockets(
+  app: Express,
+  // The sockets are mounted by the CALLER, which owns `wss`'s connection event;
+  // it passes the server in deliberately (a single authority for upgrades) and
+  // this factory only wires routes + per-connection handling.
+  _wss: WebSocketServer,
+  options: StreamSocketOptions,
+): StreamSockets {
+  const store = new StreamStore();
+  /** Live agent sockets. One registration may reconnect; the newest wins. */
+  const agentSockets = new Map<string, WebSocket>();
+  /** Viewer sockets per chat, so a close can reach every reader. */
+  const viewerSockets = new Map<string, Set<WebSocket>>();
+  /** Pending "the viewer did not come back" timers, cancelled on re-attach. */
+  const graceTimers = new Map<string, NodeJS.Timeout>();
+
+  const closeReasonText: Record<StreamCloseReason, string> = {
+    closed: "closed",
+    "agent-gone": "agent-gone",
+    "viewer-gone": "viewer-gone",
+    forbidden: "forbidden",
+  };
+
+  /** Tell every viewer of a chat that it is over (last frame they ever get). */
+  const broadcastClose = (chatId: string, reason: StreamCloseReason): void => {
+    const viewers = viewerSockets.get(chatId);
+    if (!viewers) return;
+    for (const viewer of viewers) {
+      send(viewer, { t: "close", chatId, reason: closeReasonText[reason] });
+      try {
+        viewer.close();
+      } catch {
+        /* already gone */
+      }
+    }
+    viewerSockets.delete(chatId);
+  };
+
+  /** Push newly stored frames to the viewers that are currently attached. */
+  const fanOutFrames = (
+    chatId: string,
+    frames: unknown[],
+    nextSeq: number,
+    open: boolean,
+  ): void => {
+    const viewers = viewerSockets.get(chatId);
+    if (!viewers) return;
+    for (const viewer of viewers) {
+      send(viewer, { t: "frames", chatId, frames, nextSeq, open });
+    }
+  };
+
+  // ---- the click -----------------------------------------------------------
+  app.post("/api/stream/agents/:agentId/chats", (req, res) => {
+    const agentIdOrName = String((req.params as Record<string, string>).agentId ?? "");
+    const wanted = decodeURIComponent(agentIdOrName);
+    const byId = store.agentById(wanted);
+    const byName = store
+      .listAgents()
+      .filter((record) => record.agent === wanted)
+      // Prefer the one that can actually answer: a registration whose socket is
+      // gone must never shadow the live one.
+      .sort((a, b) => Number(agentSockets.has(b.agentId)) - Number(agentSockets.has(a.agentId)));
+    const agent = byId ?? byName[0];
+    if (!agent) {
+      options.refuse(res, 404, "STREAM_AGENT_UNKNOWN", "no such streaming agent");
+      return;
+    }
+    const agentSocket = agentSockets.get(agent.agentId);
+    if (!agentSocket) {
+      // Registered but not connected: the click cannot start a session, and
+      // pretending otherwise would open a chat nobody can answer.
+      options.refuse(res, 409, "STREAM_AGENT_OFFLINE", "that agent is not connected");
+      return;
+    }
+    const result = store.openChat(agent.agentId);
+    if (!result.ok) {
+      const status = result.error.code === "STREAM_AGENT_UNKNOWN" ? 404 : 403;
+      options.refuse(res, status, result.error.code, result.error.message);
+      return;
+    }
+    // THE POINT OF THE WHOLE FEATURE: an idle agent learns, right here, that a
+    // human opened its chat — that frame is what starts a fresh session.
+    // Idempotent re-clicks re-send it, which the adapter treats as "already
+    // open" rather than as a second session.
+    send(agentSocket, { t: "open", chatId: result.value.chatId });
+    res.json(result.value);
+  });
+
+  // ---- sockets -------------------------------------------------------------
+  const attachAgent = (ws: WebSocket): void => {
+    let agentId: string | null = null;
+
+    const onRegistered = (raw: unknown): void => {
+      const parsed = parseStreamAgentHello(raw);
+      if (!parsed.ok) {
+        send(ws, { t: "error", code: "STREAM_BAD_HELLO", message: parsed.reason });
+        try {
+          ws.close();
+        } catch {
+          /* already gone */
+        }
+        return;
+      }
+      const hello = parsed.value;
+      const registration = store.registerAgent({
+        agent: hello.agent,
+        harness: hello.harness,
+        ...(hello.pid !== undefined ? { pid: hello.pid } : {}),
+        ...(hello.taskId !== undefined ? { taskId: hello.taskId } : {}),
+        token: hello.token,
+        ...(hello.capabilities !== undefined ? { capabilities: hello.capabilities } : {}),
+      });
+      agentId = registration.agentId;
+      agentSockets.set(registration.agentId, ws);
+      send(ws, {
+        t: "registered",
+        agentId: registration.agentId,
+        ttlMs: registration.ttlMs,
+      });
+      // Whatever a previous socket left queued for this agent is NOT replayed:
+      // an `open` is a fresh session, so nothing from before it may leak in.
+      for (const chat of [...store.getChatsForAgent(registration.agentId)]) {
+        store.drainInput(chat.chatId, registration.agentId);
+      }
+    };
+
+    ws.on("message", (raw) => {
+      let body: unknown;
+      try {
+        body = JSON.parse(String(raw));
+      } catch {
+        send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: "frames must be JSON" });
+        return;
+      }
+      const type = (body as { t?: unknown }).t;
+      if (type === "hello") {
+        onRegistered(body);
+        return;
+      }
+      if (agentId === null) {
+        send(ws, { t: "error", code: "STREAM_BAD_HELLO", message: "hello first" });
+        return;
+      }
+      if (type === "heartbeat") {
+        store.heartbeat(agentId);
+        return;
+      }
+      if (type === "frames") {
+        const parsed = parseStreamFramesBatch(body);
+        if (!parsed.ok) {
+          send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: parsed.reason });
+          return;
+        }
+        const appended = store.appendFrames(parsed.value.chatId, agentId, parsed.value.frames);
+        if (!appended.ok) {
+          send(ws, { t: "error", code: appended.error.code, message: appended.error.message });
+          return;
+        }
+        const chat = store.getChat(parsed.value.chatId);
+        fanOutFrames(parsed.value.chatId, appended.value, chat?.nextSeq ?? 0, chat?.open ?? false);
+        return;
+      }
+      if (type === "end") {
+        const chatId = (body as { chatId?: unknown }).chatId;
+        if (typeof chatId !== "string") return;
+        const reasonRaw = (body as { reason?: unknown }).reason;
+        const reason: StreamCloseReason =
+          reasonRaw === "agent-gone" || reasonRaw === "viewer-gone" || reasonRaw === "forbidden"
+            ? reasonRaw
+            : "closed";
+        const chat = store.closeChat(chatId, reason);
+        if (chat) broadcastClose(chatId, reason);
+        return;
+      }
+      send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: "unknown frame type" });
+    });
+
+    ws.on("close", () => {
+      if (agentId === null) return;
+      if (agentSockets.get(agentId) === ws) agentSockets.delete(agentId);
+      // The session is over when its socket is: close the chats this agent
+      // owned so no viewer keeps waiting on a stream that cannot continue.
+      for (const chat of store.closeChatsForAgent(agentId, "agent-gone")) {
+        broadcastClose(chat, "agent-gone");
+      }
+    });
+  };
+
+  const attachViewer = (ws: WebSocket, chatId: string, since: number): void => {
+    const attached = store.attachViewer(chatId, since);
+    if (!attached.ok) {
+      send(ws, {
+        t: "close",
+        chatId,
+        reason: attached.error.code === "STREAM_CHAT_CLOSED" ? "closed" : "closed",
+      });
+      try {
+        ws.close();
+      } catch {
+        /* already gone */
+      }
+      return;
+    }
+    const { chat, replay } = attached.value;
+    // A viewer that comes back inside the grace window keeps the same session:
+    // cancel the pending "nobody came back" close before it fires.
+    const pending = graceTimers.get(chatId);
+    if (pending) {
+      clearTimeout(pending);
+      graceTimers.delete(chatId);
+    }
+    const set = viewerSockets.get(chatId) ?? new Set<WebSocket>();
+    set.add(ws);
+    viewerSockets.set(chatId, set);
+    // Replay first, then live: a reader that reconnects with `?since=` sees a
+    // gap-free window, and `open:false` tells it the session already ended.
+    send(ws, { t: "frames", chatId, frames: replay, nextSeq: chat.nextSeq - 1, open: chat.open });
+    if (!chat.open) {
+      send(ws, { t: "close", chatId, reason: chat.closedReason ?? "closed" });
+    }
+
+    ws.on("message", (raw) => {
+      let body: unknown;
+      try {
+        body = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      const type = (body as { t?: unknown }).t;
+      if (type === "input") {
+        const parsed = parseStreamViewerInput(body);
+        if (!parsed.ok) {
+          send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: parsed.reason });
+          return;
+        }
+        const pushed = store.pushInput(chatId, parsed.value.text);
+        if (!pushed.ok) {
+          send(ws, { t: "error", code: pushed.error.code, message: pushed.error.message });
+          return;
+        }
+        // The echo comes from the STORE (seq + at assigned there), so the
+        // viewer and the agent agree on the order of one conversation.
+        const after = store.getChat(chatId);
+        const echoed = after?.frames.filter((f) => f.seq === pushed.value.seq) ?? [];
+        fanOutFrames(chatId, echoed, after?.nextSeq ?? 0, after?.open ?? false);
+        const agentSocket = agentSockets.get(pushed.value.agentId);
+        if (agentSocket) {
+          send(agentSocket, {
+            t: "input",
+            chatId,
+            seq: pushed.value.seq,
+            text: parsed.value.text,
+          });
+        }
+        return;
+      }
+      if (type === "close") {
+        // Explicit: the human closed the panel. No grace — end it now.
+        const timer = graceTimers.get(chatId);
+        if (timer) {
+          clearTimeout(timer);
+          graceTimers.delete(chatId);
+        }
+        endChat(chatId, "viewer-gone");
+      }
+    });
+
+    ws.on("close", () => {
+      const set2 = viewerSockets.get(chatId);
+      set2?.delete(ws);
+      const detached = store.detachViewer(chatId);
+      if (!detached) return;
+      if (!detached.lastViewer) return;
+      // The transport dropped (no `close` frame). Give the reader a moment to
+      // reconnect with `?since=`; if it does not, the session ends.
+      const existing = graceTimers.get(chatId);
+      if (existing) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        graceTimers.delete(chatId);
+        endChat(chatId, "viewer-gone");
+      }, STREAM_VIEWER_GRACE_MS);
+      timer.unref?.();
+      graceTimers.set(chatId, timer);
+    });
+  };
+
+  /** One exit for both sides: close in the store, tell viewers and the agent. */
+  const endChat = (chatId: string, reason: StreamCloseReason): void => {
+    const timer = graceTimers.get(chatId);
+    if (timer) {
+      clearTimeout(timer);
+      graceTimers.delete(chatId);
+    }
+    const chat = store.closeChat(chatId, reason);
+    if (!chat) return;
+    const agentSocket = agentSockets.get(chat.agentId);
+    if (agentSocket) send(agentSocket, { t: "close", chatId, reason: closeReasonText[reason] });
+    broadcastClose(chatId, reason);
+  };
+
+  const sweep = setInterval(() => {
+    const expired = store.expire();
+    for (const chatId of expired.chats) broadcastClose(chatId, "agent-gone");
+  }, Math.min(STREAM_HEARTBEAT_MS, STREAM_AGENT_TTL_MS));
+  // Never keep the process alive for the sweep (tests, CLI exit).
+  sweep.unref?.();
+
+  const handleConnection = (ws: WebSocket, req: IncomingMessage): boolean => {
+    const { path, query } = pathOf(req);
+    if (path === AGENT_PATH) {
+      attachAgent(ws);
+      return true;
+    }
+    if (path.startsWith(CHAT_PREFIX)) {
+      const chatId = decodeURIComponent(path.slice(CHAT_PREFIX.length));
+      const sinceRaw = query.get("since");
+      const since = sinceRaw !== null && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : 0;
+      attachViewer(ws, chatId, since);
+      return true;
+    }
+    return false;
+  };
+
+  return {
+    store,
+    handleConnection,
+    dispose() {
+      clearInterval(sweep);
+      for (const timer of graceTimers.values()) clearTimeout(timer);
+      graceTimers.clear();
+      for (const set of viewerSockets.values()) {
+        for (const viewer of set) {
+          try {
+            viewer.close();
+          } catch {
+            /* already gone */
+          }
+        }
+      }
+      viewerSockets.clear();
+      agentSockets.clear();
+    },
+  };
+}
+
+/** Exposed for the server's `wss` wiring and for tests. */
+export const STREAM_AGENT_SOCKET_PATH = AGENT_PATH;
+export const STREAM_CHAT_SOCKET_PREFIX = CHAT_PREFIX;
+export type { WebSocketServer };

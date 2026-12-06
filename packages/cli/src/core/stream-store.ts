@@ -1,0 +1,407 @@
+/**
+ * In-memory store for agent streaming chats (child 2 of the streaming-chat
+ * feature; contract in `packages/shared/src/stream-protocol.ts`).
+ *
+ * NOTHING HERE TOUCHES DISK. No task mutation, no `.vibeflow/notifications.jsonl`,
+ * no notification ring, no event bus: a chat is a window between one human and
+ * one agent, and when it closes the only trace is gone. That is the point of the
+ * feature, not an omission.
+ *
+ * LIFETIME: an agent lives while it heartbeats (TTL, same constant as the
+ * notification subscribers). A chat lives while its viewer is attached and its
+ * agent is alive; `seq` starts at 1 for every chat, so a re-opened chat is a new
+ * chatId with a fresh ring. The ring exists for a VIEWER RECONNECT only — it is
+ * not a transcript and it is not served after the chat ends.
+ *
+ * ORDER: `seq` is assigned here, monotonically, and never by a client. That is
+ * what makes `?since=` meaningful: replay is a filter over a sequence the
+ * server owns.
+ */
+
+import { randomUUID } from "node:crypto";
+import {
+  STREAM_AGENT_TTL_MS,
+  STREAM_BATCH_MAX_FRAMES,
+  STREAM_RING_MAX_BYTES,
+  STREAM_RING_MAX_FRAMES,
+  STREAM_TEXT_MAX,
+  type StreamCloseReason,
+  type StreamFrame,
+  type StreamFrameKind,
+  type StreamRole,
+} from "@vibeflow-tools/shared";
+
+/** A frame body as an agent submits it: no `seq`, no `at`. */
+export interface StreamFrameInput {
+  kind: StreamFrameKind;
+  role: StreamRole;
+  text?: string;
+  tool?: { name: string; status: "running" | "ok" | "error"; detail?: string };
+  meta?: Record<string, unknown>;
+}
+
+export interface StreamAgentRecord {
+  agentId: string;
+  /** The agent's own name (`pi-1479`) — what a human clicks. */
+  agent: string;
+  harness: string;
+  pid?: number;
+  taskId?: string;
+  /** The credential the agent presented; a chat write must present the same. */
+  token: string;
+  lastSeen: number;
+  /** Declared by the adapter: `stream` always, `input` unless opted out. */
+  capabilities: Array<"stream" | "input">;
+}
+
+export interface StreamChatRecord {
+  chatId: string;
+  agentId: string;
+  agent: string;
+  open: boolean;
+  createdAt: number;
+  nextSeq: number;
+  frames: StreamFrame[];
+  bytes: number;
+  /** Frames the agent has not collected yet (the ring is for the viewer). */
+  pendingInput: Array<{ seq: number; text: string }>;
+  viewers: number;
+  closedReason?: StreamCloseReason;
+}
+
+export interface OpenChatResult {
+  chatId: string;
+  /** Last seq already in the ring, so a viewer subscribes from `since`. */
+  since: number;
+}
+
+export type StreamStoreError =
+  | { code: "STREAM_AGENT_UNKNOWN"; message: string }
+  | { code: "STREAM_CHAT_UNKNOWN"; message: string }
+  | { code: "STREAM_CHAT_CLOSED"; message: string }
+  | { code: "STREAM_FORBIDDEN"; message: string }
+  | { code: "STREAM_BAD_FRAME"; message: string }
+  | { code: "STREAM_INPUT_NOT_ALLOWED"; message: string };
+
+export type StreamResult<T> = { ok: true; value: T } | { ok: false; error: StreamStoreError };
+
+const ok = <T>(value: T): StreamResult<T> => ({ ok: true, value });
+const fail = (error: StreamStoreError): StreamResult<never> => ({ ok: false, error });
+
+/** Bounded text: an over-long frame is refused, never silently truncated. */
+function frameBytes(frame: StreamFrame): number {
+  return JSON.stringify(frame).length;
+}
+
+export class StreamStore {
+  private agents = new Map<string, StreamAgentRecord>();
+  private chats = new Map<string, StreamChatRecord>();
+  private now: () => number;
+
+  constructor(now: () => number = Date.now) {
+    this.now = now;
+  }
+
+  /**
+   * Register (or refresh) an agent. Idempotent per `(agent, pid)` — a restart
+   * of the adapter with the same pid is the same registration, while a second
+   * process with a different pid is a second agent (two chats, two sessions).
+   */
+  registerAgent(input: {
+    agent: string;
+    harness: string;
+    pid?: number;
+    taskId?: string;
+    token: string;
+    capabilities?: Array<"stream" | "input">;
+  }): { agentId: string; ttlMs: number } {
+    // A name identifies ONE agent on a board: `pi-manual` restarting with a new
+    // pid is the same agent coming back, not a second one. Keeping ghosts by
+    // (name, pid) made a click resolve to the dead record and answer 409 while a
+    // live socket sat right next to it (found by hand, 2026-12-06).
+    const sameName = [...this.agents.values()].filter((record) => record.agent === input.agent);
+    const existing =
+      input.pid === undefined
+        ? sameName[0]
+        : (sameName.find((record) => record.pid === input.pid) ?? sameName[0]);
+    for (const ghost of sameName) {
+      if (ghost === existing) continue;
+      this.agents.delete(ghost.agentId);
+      for (const chat of this.getChatsForAgent(ghost.agentId)) {
+        chat.open = false;
+        chat.closedReason = chat.closedReason ?? "agent-gone";
+      }
+    }
+    const capabilities = input.capabilities ?? ["stream", "input"];
+    if (existing) {
+      existing.lastSeen = this.now();
+      existing.token = input.token;
+      existing.harness = input.harness;
+      existing.taskId = input.taskId;
+      existing.capabilities = capabilities;
+      return { agentId: existing.agentId, ttlMs: STREAM_AGENT_TTL_MS };
+    }
+    const agentId = `ags_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    this.agents.set(agentId, {
+      agentId,
+      agent: input.agent,
+      harness: input.harness,
+      ...(input.pid !== undefined ? { pid: input.pid } : {}),
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+      token: input.token,
+      lastSeen: this.now(),
+      capabilities,
+    });
+    return { agentId, ttlMs: STREAM_AGENT_TTL_MS };
+  }
+
+  private findAgentByName(agent: string, pid?: number): StreamAgentRecord | undefined {
+    for (const record of this.agents.values()) {
+      if (record.agent !== agent) continue;
+      // Same name, no pids on either side → same agent (a harness that does not
+      // report a pid). Differing pids → different processes, different agents.
+      if (pid === undefined || record.pid === undefined) return record;
+      if (record.pid === pid) return record;
+    }
+    return undefined;
+  }
+
+  heartbeat(agentId: string): boolean {
+    const record = this.agents.get(agentId);
+    if (!record) return false;
+    record.lastSeen = this.now();
+    return true;
+  }
+
+  /**
+   * The click: `agentId` OR the agent's own name, idempotent while open.
+   *
+   * Autorization splits by SIDE, which is the whole point of the two sockets:
+   * this is a VIEWER action and, on the local board, the localhost rule covers
+   * it (exactly like every other `/api` read — documented parity gap, unchanged).
+   * The agent's token guards the AGENT side: only the socket that registered as
+   * that agent can append frames to its chat (`appendFrames` checks `agentId`).
+   * Asking the browser for an agent token here would mean shipping agent
+   * credentials to every board viewer.
+   */
+  openChat(agentIdOrName: string): StreamResult<OpenChatResult> {
+    const agent = this.agents.get(agentIdOrName) ?? this.findAgentByName(agentIdOrName);
+    if (!agent) return fail({ code: "STREAM_AGENT_UNKNOWN", message: "no such streaming agent" });
+    this.expire();
+    for (const chat of this.chats.values()) {
+      if (chat.agentId === agent.agentId && chat.open) {
+        return ok({ chatId: chat.chatId, since: chat.nextSeq - 1 });
+      }
+    }
+    const chatId = `chat_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    this.chats.set(chatId, {
+      chatId,
+      agentId: agent.agentId,
+      agent: agent.agent,
+      open: true,
+      createdAt: this.now(),
+      nextSeq: 1,
+      frames: [],
+      bytes: 0,
+      pendingInput: [],
+      viewers: 0,
+    });
+    return ok({ chatId, since: 0 });
+  }
+
+  /** Agent-side: append a batch, assigning `seq` and `at` here. */
+  appendFrames(
+    chatId: string,
+    agentId: string,
+    frames: StreamFrameInput[],
+  ): StreamResult<StreamFrame[]> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    if (chat.agentId !== agentId) {
+      return fail({ code: "STREAM_FORBIDDEN", message: "chat belongs to another agent" });
+    }
+    if (!chat.open) return fail({ code: "STREAM_CHAT_CLOSED", message: "chat is closed" });
+    if (frames.length === 0 || frames.length > STREAM_BATCH_MAX_FRAMES) {
+      return fail({
+        code: "STREAM_BAD_FRAME",
+        message: `a batch carries 1..${STREAM_BATCH_MAX_FRAMES} frames`,
+      });
+    }
+    for (const frame of frames) {
+      if (frame.text !== undefined && frame.text.length > STREAM_TEXT_MAX) {
+        return fail({
+          code: "STREAM_BAD_FRAME",
+          message: `frame text exceeds ${STREAM_TEXT_MAX} characters`,
+        });
+      }
+    }
+    const at = new Date(this.now()).toISOString();
+    const stored = frames.map((frame) => ({
+      ...frame,
+      seq: chat.nextSeq++,
+      at,
+    })) as StreamFrame[];
+    for (const frame of stored) {
+      chat.frames.push(frame);
+      chat.bytes += frameBytes(frame);
+    }
+    this.trimRing(chat);
+    return ok(stored);
+  }
+
+  /** Ring cap: oldest frames go first, and the drop is never silent. */
+  private trimRing(chat: StreamChatRecord): void {
+    while (
+      chat.frames.length > STREAM_RING_MAX_FRAMES ||
+      (chat.bytes > STREAM_RING_MAX_BYTES && chat.frames.length > 1)
+    ) {
+      const dropped = chat.frames.shift();
+      if (!dropped) break;
+      chat.bytes -= frameBytes(dropped);
+    }
+  }
+
+  /** Viewer attaches; returns the replayable window from `since` (exclusive). */
+  attachViewer(chatId: string, since: number): StreamResult<{
+    chat: StreamChatRecord;
+    replay: StreamFrame[];
+  }> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    chat.viewers += 1;
+    const replay = chat.frames.filter((frame) => frame.seq > since);
+    return ok({ chat, replay });
+  }
+
+  detachViewer(chatId: string): { agentId: string; lastViewer: boolean } | null {
+    const chat = this.chats.get(chatId);
+    if (!chat) return null;
+    chat.viewers = Math.max(0, chat.viewers - 1);
+    return { agentId: chat.agentId, lastViewer: chat.viewers === 0 };
+  }
+
+  /** Human typed: queue it for the agent, echoing an accepted `user` frame. */
+  pushInput(chatId: string, text: string): StreamResult<{ agentId: string; seq: number }> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    if (!chat.open) return fail({ code: "STREAM_CHAT_CLOSED", message: "chat is closed" });
+    if (text.length > STREAM_TEXT_MAX) {
+      return fail({ code: "STREAM_BAD_FRAME", message: "input is too long" });
+    }
+    const agent = this.agents.get(chat.agentId);
+    if (agent && !agent.capabilities.includes("input")) {
+      return fail({
+        code: "STREAM_INPUT_NOT_ALLOWED",
+        message: "this agent does not accept input",
+      });
+    }
+    const seq = chat.nextSeq++;
+    const frame: StreamFrame = {
+      seq,
+      at: new Date(this.now()).toISOString(),
+      kind: "user",
+      role: "user",
+      text,
+    };
+    chat.frames.push(frame);
+    chat.bytes += frameBytes(frame);
+    this.trimRing(chat);
+    chat.pendingInput.push({ seq, text });
+    return ok({ agentId: chat.agentId, seq });
+  }
+
+  /** Everything the agent has not yet been handed (and clears the queue). */
+  drainInput(chatId: string, agentId: string): StreamResult<Array<{ seq: number; text: string }>> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    if (chat.agentId !== agentId) {
+      return fail({ code: "STREAM_FORBIDDEN", message: "chat belongs to another agent" });
+    }
+    const queued = chat.pendingInput.splice(0);
+    return ok(queued);
+  }
+
+  /**
+   * Close a chat. Returns null when it was ALREADY closed, so a second caller
+   * (`viewer close` after `agent end`, a socket close after an explicit close)
+   * cannot produce a duplicate close frame on either side. Idempotence here is
+   * what keeps "one chat, one ending" true across three independent triggers.
+   */
+  closeChat(chatId: string, reason: StreamCloseReason): StreamChatRecord | null {
+    const chat = this.chats.get(chatId);
+    if (!chat) return null;
+    if (!chat.open) return null;
+    chat.open = false;
+    chat.closedReason = reason;
+    return chat;
+  }
+
+  /** Every chat an agent owns (open or not) — used when its socket dies. */
+  getChatsForAgent(agentId: string): StreamChatRecord[] {
+    return [...this.chats.values()].filter((chat) => chat.agentId === agentId);
+  }
+
+  /**
+   * Close every open chat of an agent that is gone, and return their ids so the
+   * caller can tell the viewers. Idempotent: an already-closed chat is skipped,
+   * so a socket close after an `end` does not double-notify.
+   */
+  closeChatsForAgent(agentId: string, reason: StreamCloseReason): string[] {
+    const closed: string[] = [];
+    for (const chat of this.chats.values()) {
+      if (chat.agentId !== agentId || !chat.open) continue;
+      chat.open = false;
+      chat.closedReason = reason;
+      closed.push(chat.chatId);
+    }
+    return closed;
+  }
+
+  getChat(chatId: string): StreamChatRecord | undefined {
+    return this.chats.get(chatId);
+  }
+
+  agentById(agentId: string): StreamAgentRecord | undefined {
+    return this.agents.get(agentId);
+  }
+
+  listAgents(): StreamAgentRecord[] {
+    this.expire();
+    return [...this.agents.values()];
+  }
+
+  /**
+   * Drop agents whose heartbeat lapsed and close their chats. Called on every
+   * read and on a timer — an agent that vanishes must not leave a viewer
+   * staring at a chat that will never produce another frame.
+   */
+  expire(): { agents: string[]; chats: string[] } {
+    const now = this.now();
+    const deadAgents = [...this.agents.values()]
+      .filter((agent) => now - agent.lastSeen >= STREAM_AGENT_TTL_MS)
+      .map((agent) => agent.agentId);
+    const deadChats: string[] = [];
+    for (const agentId of deadAgents) {
+      this.agents.delete(agentId);
+      for (const chat of this.chats.values()) {
+        if (chat.agentId !== agentId) continue;
+        chat.open = false;
+        chat.closedReason = chat.closedReason ?? "agent-gone";
+        deadChats.push(chat.chatId);
+      }
+    }
+    // A chat whose agent is gone is freed with it; a closed chat nobody is
+    // watching is freed too, so memory cannot grow without a live pair.
+    for (const [id, chat] of this.chats) {
+      if (chat.open) continue;
+      if (chat.viewers > 0) continue;
+      if (!this.agents.has(chat.agentId)) this.chats.delete(id);
+    }
+    return { agents: deadAgents, chats: deadChats };
+  }
+
+  /** Test/introspection: total live chats (open or awaiting their viewer). */
+  chatCount(): number {
+    return this.chats.size;
+  }
+}

@@ -35,6 +35,7 @@ import { createServer } from "node:http";
 import { execSync } from "node:child_process";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
+import { createStreamSockets } from "./stream-socket.js";
 import chalk from "chalk";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { mountMcp, disposeMcp } from "../mcp/http.js";
@@ -2713,7 +2714,14 @@ function createBaseServer(): {
       }
     }
   };
-  wss.on("connection", (ws) => {
+  // Agent streaming chat (child 2): two ws paths mounted on the SAME server —
+  // `/api/stream/agent` and `/api/stream/chats/:chatId` — plus one HTTP click.
+  // Nothing here touches the notification feed; the store is in-memory.
+  const streamSockets = createStreamSockets(app, wss, { refuse });
+  wss.on("connection", (ws, req) => {
+    // Stream paths are claimed before the board-events handler sees them: a
+    // chat socket must never be treated as a board client.
+    if (streamSockets.handleConnection(ws, req)) return;
     ws.on("message", (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
@@ -2723,6 +2731,7 @@ function createBaseServer(): {
       }
     });
   });
+  wss.on("close", () => streamSockets.dispose());
   return { app, httpServer, wss, broadcast };
 }
 

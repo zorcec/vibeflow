@@ -225,15 +225,25 @@ export async function openStreamChat(
     return { ok: false, code: "", message: SEND_FAILED };
   }
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  // The board's refusal envelope nests as `{ error: { code, message } }`; some
+  // routes answer flat. Read both, so the panel can say WHY instead of a
+  // generic failure (measured: a 409 read as "the message route did not answer").
+  const nested =
+    typeof body.error === "object" && body.error !== null
+      ? (body.error as Record<string, unknown>)
+      : {};
+  const readCode = (source: Record<string, unknown>): string =>
+    typeof source.code === "string" ? source.code : "";
+  const readMessage = (source: Record<string, unknown>): string =>
+    typeof source.message === "string" ? source.message : "";
   if (!res.ok) {
-    return {
-      ok: false,
-      code: typeof body.code === "string" ? body.code : "",
-      message:
-        typeof body.message === "string" && body.message !== ""
-          ? body.message
-          : SEND_FAILED,
-    };
+    // The board's refusal is `{ error: "<human text>", code: "<CODE>" }` — a
+    // STRING under `error`, not an object. Reading it as a nested object is what
+    // made a real 404 read as "the message route did not answer" on a served
+    // board (found by hand, 2026-12-06).
+    const flatError = typeof body.error === "string" ? body.error : "";
+    const message = readMessage(nested) || flatError || readMessage(body) || SEND_FAILED;
+    return { ok: false, code: readCode(nested) || readCode(body), message };
   }
   const chatId = typeof body.chatId === "string" ? body.chatId : "";
   if (chatId === "") return { ok: false, code: "", message: SEND_FAILED };
