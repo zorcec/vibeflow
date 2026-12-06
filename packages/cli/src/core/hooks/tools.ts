@@ -123,6 +123,11 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   // narrates the one-shot update. `agents` itself is a pure container node.
   { tool: "agents", surface: "cli", before: container, after: container },
   { tool: "agents.status", surface: "cli", before: notGateable, after: readAfter() },
+  // Stream chat (child 4 of the streaming-chat feature): a long-lived socket
+  // that starts a fresh pi session per chat. It writes no task-store state, so
+  // `.before` is refused; `.after` narrates the attach. Container-free: the
+  // command runs until Ctrl-C, which is the invocation the hooks see.
+  { tool: "agents.chat", surface: "cli", before: notGateable, after: readAfter() },
   // ── MCP (15) ──────────────────────────────────────────────────────
   // Board discovery (ticket hftrzxnp930w4be2m9wkwspc): a read of the
   // account-scoped board listing — `.before` refused like every read,

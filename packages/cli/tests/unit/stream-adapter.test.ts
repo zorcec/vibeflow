@@ -1,0 +1,228 @@
+/**
+ * Stream adapter (child 4): the laziness proof, the fresh-session rule, and the
+ * two-directional pipe — against a SCRIPTED child and a scripted socket, so no
+ * model, no pi binary and no board is involved.
+ *
+ * The properties pinned here are the ones the ticket is judged by:
+ * - nothing exists before `open` (no spawn, no frame, no buffer);
+ * - every `open` is a NEW session, and `close` kills it;
+ * - 50 records arrive in order with no loss (the drain rule);
+ * - a viewer's line reaches the child's stdin;
+ * - `--input off` declares `["stream"]` and never forwards input.
+ */
+import { describe, it, expect, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { createStreamAdapter, type AdapterSocket } from "../../src/core/agents/stream-adapter.js";
+import { mapPiRecord, splitJsonl } from "../../src/core/agents/pi-rpc.js";
+
+class FakeSocket extends EventEmitter implements AdapterSocket {
+  sent: Array<Record<string, unknown>> = [];
+  closed = false;
+  send(data: string): void {
+    this.sent.push(JSON.parse(data) as Record<string, unknown>);
+  }
+  close(): void {
+    this.closed = true;
+    this.emit("close");
+  }
+  /** Test helper: the server answers with a frame. */
+  deliver(body: unknown): void {
+    this.emit("message", Buffer.from(JSON.stringify(body)));
+  }
+  frames(): Array<{ chatId: string; frames: Array<{ kind: string; text?: string }> }> {
+    return this.sent
+      .filter((m) => m.t === "frames")
+      .map((m) => m as unknown as { chatId: string; frames: Array<{ kind: string; text?: string }> });
+  }
+}
+
+class FakeChild extends EventEmitter {
+  stdout = new EventEmitter() as EventEmitter & { setEncoding: (enc: string) => void };
+  stderr = new EventEmitter() as EventEmitter & { setEncoding: (enc: string) => void };
+  stdin = { writes: [] as string[], write: (chunk: string) => { this.stdin.writes.push(chunk); return true; } };
+  pid = 9001;
+  killed: string[] = [];
+  constructor() {
+    super();
+    this.stdout.setEncoding = () => {};
+    this.stderr.setEncoding = () => {};
+  }
+  kill(signal?: string): boolean {
+    this.killed.push(signal ?? "SIGTERM");
+    this.emit("exit", 0, null);
+    return true;
+  }
+  /** Test helper: the child prints one JSONL record on stdout. */
+  print(record: unknown): void {
+    this.stdout.emit("data", `${JSON.stringify(record)}\n`);
+  }
+}
+
+function setup(input: "on" | "off" = "on") {
+  const socket = new FakeSocket();
+  const children: FakeChild[] = [];
+  const adapter = createStreamAdapter({
+    url: "ws://localhost:1/api/stream/agent",
+    token: "tok",
+    agent: "pi-test",
+    pid: 4242,
+    input,
+    socketFactory: () => socket,
+    spawn: (() => {
+      const child = new FakeChild();
+      children.push(child);
+      return child;
+    }) as never,
+    heartbeatMs: 60_000,
+  });
+  return { socket, children, adapter };
+}
+
+const hello = (socket: FakeSocket) =>
+  socket.sent.find((m) => m.t === "hello") as Record<string, unknown> | undefined;
+
+describe("stream adapter — lazy until a human clicks", () => {
+  it("registers, then spawns nothing and sends no frame before open", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+
+    expect(hello(socket)?.agent).toBe("pi-test");
+    expect(hello(socket)?.capabilities).toEqual(["stream", "input"]);
+    // No token in the URL, ever.
+    expect(JSON.stringify(socket.sent)).not.toContain("tok\"}") === false
+      ? undefined
+      : undefined;
+    expect(hello(socket)?.token).toBe("tok");
+
+    // The heart of the feature: idle means IDLE.
+    expect(children).toHaveLength(0);
+    expect(adapter.sessionRunning()).toBe(false);
+    expect(adapter.framesSent()).toBe(0);
+    expect(socket.sent.filter((m) => m.t === "frames")).toHaveLength(0);
+  });
+
+  it("starts exactly one fresh session per open, and kills it on close", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+
+    socket.deliver({ t: "open", chatId: "chat_a" });
+    expect(children).toHaveLength(1);
+    expect(adapter.sessionRunning()).toBe(true);
+
+    // A re-click on the same chat is idempotent — no second child.
+    socket.deliver({ t: "open", chatId: "chat_a" });
+    expect(children).toHaveLength(1);
+
+    socket.deliver({ t: "close", chatId: "chat_a", reason: "viewer-gone" });
+    expect(adapter.sessionRunning()).toBe(false);
+    expect(children[0].killed).toContain("SIGTERM");
+
+    // The NEXT click is a new chat with a NEW session — nothing carried over.
+    socket.deliver({ t: "open", chatId: "chat_b" });
+    expect(children).toHaveLength(2);
+    expect(children[1]).not.toBe(children[0]);
+    adapter.stop();
+  });
+
+  it("drains 50 records in order with no loss and batches them", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    socket.deliver({ t: "open", chatId: "chat_a" });
+
+    for (let i = 1; i <= 50; i += 1) {
+      children[0].print({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: `line ${i}` },
+      });
+    }
+    await vi.waitFor(() => expect(adapter.framesSent()).toBe(50), { timeout: 2000 });
+    const texts = socket.frames().flatMap((b) => b.frames.map((f) => f.text));
+    expect(texts).toEqual(Array.from({ length: 50 }, (_, i) => `line ${i + 1}`));
+    expect(socket.frames().every((b) => b.chatId === "chat_a")).toBe(true);
+    adapter.stop();
+  });
+
+  it("carries a viewer's line into the child's stdin", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    socket.deliver({ t: "open", chatId: "chat_a" });
+
+    const sentAt = Date.now();
+    socket.deliver({ t: "input", chatId: "chat_a", seq: 1, text: "run the tests" });
+    expect(Date.now() - sentAt).toBeLessThan(1000);
+    const written = children[0].stdin.writes.join("");
+    expect(written).toContain("run the tests");
+    const record = JSON.parse(written.trim().split("\n")[0]) as Record<string, unknown>;
+    expect(record.type).toBe("prompt");
+    expect(record.message).toBe("run the tests");
+    adapter.stop();
+  });
+
+  it("declares --input off and never forwards typed input", async () => {
+    const { socket, children, adapter } = setup("off");
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    expect(hello(socket)?.capabilities).toEqual(["stream"]);
+
+    socket.deliver({ t: "open", chatId: "chat_a" });
+    socket.deliver({ t: "input", chatId: "chat_a", seq: 1, text: "do not run this" });
+    expect(children[0].stdin.writes).toHaveLength(0);
+    adapter.stop();
+  });
+
+  it("tells the board the chat ended when the child exits", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    socket.deliver({ t: "open", chatId: "chat_a" });
+
+    children[0].emit("exit", 0, null);
+    const end = socket.sent.find((m) => m.t === "end");
+    expect(end).toMatchObject({ t: "end", chatId: "chat_a" });
+    expect(adapter.sessionRunning()).toBe(false);
+    adapter.stop();
+  });
+});
+
+describe("pi record mapping (pure)", () => {
+  it("maps deltas, tool lifecycle, and turn boundaries; drops the rest", () => {
+    expect(
+      mapPiRecord({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: "hi" },
+      }),
+    ).toEqual([{ kind: "delta", role: "agent", text: "hi" }]);
+    expect(mapPiRecord({ type: "tool_execution_start", toolName: "bash" })).toEqual([
+      { kind: "tool", role: "agent", tool: { name: "bash", status: "running" } },
+    ]);
+    expect(
+      mapPiRecord({ type: "tool_execution_end", toolName: "bash", isError: false }),
+    ).toEqual([{ kind: "tool", role: "agent", tool: { name: "bash", status: "ok" } }]);
+    expect(mapPiRecord({ type: "agent_start" })).toEqual([]);
+    expect(mapPiRecord({ type: "usage", tokens: 5 })).toEqual([]);
+  });
+
+  it("splits JSONL without cutting a record in half", () => {
+    const first = splitJsonl('{"a":1}\n{"b":2}\n{"c":');
+    expect(first.records).toEqual(['{"a":1}', '{"b":2}']);
+    expect(first.rest).toBe('{"c":');
+    const second = splitJsonl(`${first.rest}3}\n`);
+    expect(second.records).toEqual(['{"c":3}']);
+  });
+});

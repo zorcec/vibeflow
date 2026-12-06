@@ -1,0 +1,258 @@
+/**
+ * The stream adapter (child 4): what `vibeflow agents chat --stream` runs.
+ *
+ * THE TWO INVARIANTS THIS FILE EXISTS FOR:
+ * 1. **LAZY.** Before an `open`, no child process exists, nothing is buffered
+ *    and nothing is sent. The adapter's only outbound traffic while idle is a
+ *    heartbeat — that is the whole difference between "an agent that can stream"
+ *    and "an agent streaming into the void".
+ * 2. **FRESH PER CHAT.** Every `open` starts a NEW session from zero; every
+ *    `close` kills it. There is no history hand-off, no pre-roll and no queue:
+ *    a chat is a window, not a memory (owner decision, 2026-12-05).
+ *
+ * TRANSPORT: ONE websocket, `ws` (already a shipped dependency). The token goes
+ * in the `hello` frame, never the URL.
+ */
+import { WebSocket as NodeWebSocket } from "ws";
+import {
+  STREAM_BATCH_FLUSH_BYTES,
+  STREAM_BATCH_FLUSH_MS,
+  STREAM_BATCH_MAX_FRAMES,
+  STREAM_PROTOCOL_VERSION,
+  type StreamAgentOutbound,
+} from "@vibeflow-tools/shared";
+import type { StreamFrameInput } from "../stream-store.js";
+import { startPiRpcSession, type PiRpcSession, type PiSpawn } from "./pi-rpc.js";
+
+/** Minimal socket surface, so a test can drive the adapter without a network. */
+export interface AdapterSocket {
+  send(data: string): void;
+  close(): void;
+  on(event: "open" | "close" | "error" | "message", handler: (...args: never[]) => void): void;
+}
+
+export interface StreamAdapterOptions {
+  /** e.g. `ws://localhost:3700/api/stream/agent`. */
+  url: string;
+  /** The agent's credential — carried in `hello`, never the URL. */
+  token: string;
+  agent: string;
+  /** `pi` by default; tests point this at a scripted node process. */
+  harness?: string;
+  pid?: number;
+  taskId?: string;
+  /** `off` declares `capabilities: ["stream"]` and refuses viewer input. */
+  input?: "on" | "off";
+  /** Injected seams. */
+  socketFactory?: (url: string) => AdapterSocket;
+  spawn?: PiSpawn;
+  cwd?: string;
+  heartbeatMs?: number;
+  /** Diagnostics (never protocol). */
+  log?: (line: string) => void;
+  /** Called when the server closes the socket for good. */
+  onFinished?: (reason: string) => void;
+}
+
+export interface StreamAdapter {
+  /** Resolves once the server has acknowledged the registration. */
+  start(): Promise<void>;
+  /** Stop everything (Ctrl-C): kill any session, close the socket. */
+  stop(): void;
+  /** Test/introspection: frames POSTed so far (the laziness proof). */
+  framesSent(): number;
+  /** Test/introspection: whether a child session is running right now. */
+  sessionRunning(): boolean;
+}
+
+export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapter {
+  const log = options.log ?? (() => {});
+  const factory =
+    options.socketFactory ?? ((url: string) => new NodeWebSocket(url) as unknown as AdapterSocket);
+  const socket = factory(options.url);
+
+  let session: PiRpcSession | null = null;
+  let currentChatId: string | null = null;
+  let framesSent = 0;
+  let heartbeat: NodeJS.Timeout | null = null;
+  let flushTimer: NodeJS.Timeout | null = null;
+  let pending: StreamFrameInput[] = [];
+  let pendingBytes = 0;
+  let stopped = false;
+  let registered: (() => void) | null = null;
+
+  const send = (body: unknown) => {
+    if (stopped) return;
+    try {
+      socket.send(JSON.stringify(body));
+    } catch {
+      /* the socket is gone; stop() will clean up */
+    }
+  };
+
+  /** Batches are bounded by time OR size, whichever comes first (contract). */
+  const flush = (chatId: string) => {
+    if (pending.length === 0) return;
+    const batch = pending.splice(0, STREAM_BATCH_MAX_FRAMES);
+    pendingBytes = 0;
+    framesSent += batch.length;
+    send({ t: "frames", chatId, frames: batch });
+    if (pending.length > 0) scheduleFlush(chatId);
+  };
+
+  const scheduleFlush = (chatId: string) => {
+    if (flushTimer !== null) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      flush(chatId);
+    }, STREAM_BATCH_FLUSH_MS);
+  };
+
+  const enqueue = (chatId: string, frames: StreamFrameInput[]) => {
+    for (const frame of frames) {
+      pending.push(frame);
+      pendingBytes += JSON.stringify(frame).length;
+    }
+    // A big burst flushes immediately rather than waiting for the timer.
+    if (pendingBytes >= STREAM_BATCH_FLUSH_BYTES) {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      flush(chatId);
+      return;
+    }
+    scheduleFlush(chatId);
+  };
+
+  const killSession = () => {
+    if (session !== null) {
+      session.kill();
+      session = null;
+    }
+    currentChatId = null;
+    pending = [];
+    pendingBytes = 0;
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+  };
+
+  /** `open` is the ONLY place a session starts. */
+  const startSession = (chatId: string) => {
+    if (session !== null) {
+      // A second `open` for the same chat is an idempotent re-click; a different
+      // chat means the previous one ended without a close frame reaching us.
+      if (currentChatId === chatId) return;
+      killSession();
+    }
+    currentChatId = chatId;
+    session = startPiRpcSession({
+      agent: options.agent,
+      chatId,
+      ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...(options.spawn !== undefined ? { spawn: options.spawn } : {}),
+      onFrames: (frames) => enqueue(chatId, frames),
+      onExit: (reason, detail) => {
+        log(`session ended (${reason}${detail !== undefined ? `: ${detail}` : ""})`);
+        const endedChat = currentChatId;
+        session = null;
+        currentChatId = null;
+        if (endedChat !== null) {
+          // Tell the board the chat is over; its viewers get a close frame.
+          send({ t: "end", chatId: endedChat, reason: reason === "error" ? "agent-gone" : "closed" });
+        }
+      },
+    });
+    log(`session started for ${chatId}`);
+  };
+
+  const onMessage = (raw: string) => {
+    let body: StreamAgentOutbound;
+    try {
+      body = JSON.parse(raw) as StreamAgentOutbound;
+    } catch {
+      return;
+    }
+    if (body.t === "registered") {
+      registered?.();
+      registered = null;
+      return;
+    }
+    if (body.t === "open") {
+      startSession(body.chatId);
+      return;
+    }
+    if (body.t === "input") {
+      if (options.input === "off") {
+        log("refused viewer input: this session declared --input off");
+        return;
+      }
+      if (session === null || currentChatId !== body.chatId) return;
+      session.prompt(body.text);
+      return;
+    }
+    if (body.t === "close") {
+      // The board ended the chat: the session that served it must die with it.
+      if (currentChatId === body.chatId) killSession();
+      return;
+    }
+    if (body.t === "error") {
+      log(`board refused: ${body.code} ${body.message}`);
+    }
+  };
+
+  const start = () =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("registration timed out")), 10_000);
+      registered = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      socket.on("open", (() => {
+        send({
+          t: "hello",
+          v: STREAM_PROTOCOL_VERSION,
+          token: options.token,
+          agent: options.agent,
+          harness: options.harness ?? "pi",
+          ...(options.pid !== undefined ? { pid: options.pid } : {}),
+          ...(options.taskId !== undefined ? { taskId: options.taskId } : {}),
+          capabilities: options.input === "off" ? ["stream"] : ["stream", "input"],
+        } as unknown);
+      }) as never);
+      socket.on("message", ((data: { toString(): string }) => onMessage(String(data))) as never);
+      socket.on("close", (() => {
+        clearTimeout(timer);
+        if (!stopped) {
+          killSession();
+          options.onFinished?.("closed");
+        }
+      }) as never);
+      socket.on("error", (() => {
+        /* the close handler reports it */
+      }) as never);
+
+      const beat = options.heartbeatMs ?? 30_000;
+      heartbeat = setInterval(() => send({ t: "heartbeat" }), beat);
+      heartbeat.unref?.();
+    });
+
+  return {
+    start,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (heartbeat !== null) clearInterval(heartbeat);
+      killSession();
+      try {
+        socket.close();
+      } catch {
+        /* already gone */
+      }
+    },
+    framesSent: () => framesSent,
+    sessionRunning: () => session !== null,
+  };
+}

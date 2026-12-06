@@ -67,7 +67,9 @@ import {
   unregisterNotificationSubscriber,
   type SubscriberCallResult,
 } from "./core/notifications-subscribers.js";
+import { randomUUID } from "node:crypto";
 import { resolveAgentIdentity } from "./core/agent-identity.js";
+import { createStreamAdapter } from "./core/agents/stream-adapter.js";
 import { createNotificationCoalescer } from "./core/notifications-coalesce.js";
 import {
   NOTIFICATIONS_DEDUPE_WINDOW,
@@ -9056,6 +9058,146 @@ notificationsCommand
 const agentsCommand = program
   .command("agents")
   .description("Agent-facing helpers for the board's Watching roster");
+
+agentsCommand
+  .command("chat")
+  .description(
+    "Attach this terminal to the board as a streaming agent: the board opens chat when a human clicks this agent, and each chat is a FRESH session (nothing runs until then, nothing is kept after)",
+  )
+  .option("--stream", "Stream the chat over the board's websocket (the only transport)")
+  .option("--input <mode>", "on|off — 'off' declares a view-only agent that refuses typed input", "on")
+  .option("--local", "Talk to the local board (default when the project is local)")
+  .option("--online", "Talk to the linked online board")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.chat",
+      async (
+        _handle,
+        opts: {
+          stream?: boolean;
+          input?: string;
+          local?: boolean;
+          online?: boolean;
+          json?: boolean;
+        },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents chat" });
+        // Same root resolution every other board-talking command uses; a
+        // refusal here is the project-root refusal, verbatim.
+        const root = resolveProjectRoot(undefined, { mode: "http" });
+        if (!root.ok) {
+          outputEnvelope({
+            ok: false,
+            code: root.code,
+            message: root.message,
+            suggestion: root.suggestion,
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.USAGE;
+          return;
+        }
+        const projectDir = root.projectDir;
+        if (opts.stream !== true) {
+          refuseNotificationsUsage(
+            "agents chat needs --stream.",
+            "vibeflow agents chat --stream   (optionally: --input off, --online)",
+            opts.json,
+          );
+          return;
+        }
+        const inputMode = opts.input === "off" ? "off" : "on";
+        if (inputMode !== opts.input && opts.input !== undefined) {
+          refuseNotificationsUsage(
+            "--input takes 'on' or 'off'.",
+            "vibeflow agents chat --stream --input off",
+            opts.json,
+          );
+          return;
+        }
+        if (opts.online === true) {
+          // The hosted twin (child 3) is not served yet. Refusing loudly beats
+          // opening a socket to a path nobody answers.
+          outputEnvelope({
+            ok: false,
+            code: "STREAM_ONLINE_UNAVAILABLE",
+            message: "Streaming to the online board is not available yet.",
+            suggestion: "Use the local board for now: vibeflow agents chat --stream",
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.GENERAL;
+          return;
+        }
+
+        const port = readConfig(projectDir).port;
+        const url = `ws://localhost:${port}/api/stream/agent`;
+        // The agent's own name, so the row a human clicks matches the identity
+        // this machine already reports elsewhere (never a fresh alias).
+        // The agent identity's `id` is what the rest of the CLI stamps on
+        // writes, so the row a human clicks carries the same name; a machine
+        // with no identity reports a pid-derived one instead of inventing a
+        // stable alias that would collide across projects.
+        let agent = `cli-${String(process.pid)}`;
+        try {
+          const identity = resolveAgentIdentity();
+          if (typeof identity.id === "string" && identity.id !== "") agent = identity.id;
+        } catch {
+          /* keep the pid-derived name */
+        }
+        const token = randomUUID();
+        const adapter = createStreamAdapter({
+          url,
+          token,
+          agent,
+          pid: process.pid,
+          ...(inputMode === "off" ? { input: "off" as const } : {}),
+          cwd: projectDir,
+          log: (line) => process.stderr.write(`  ${line}\n`),
+          onFinished: (reason) => {
+            process.stderr.write(`  stream closed (${reason})\n`);
+            process.exit(0);
+          },
+        });
+
+        try {
+          await adapter.start();
+        } catch (err) {
+          outputEnvelope({
+            ok: false,
+            code: "STREAM_ATTACH_FAILED",
+            message: err instanceof Error ? err.message : String(err),
+            suggestion:
+              "Is the board running? Start it with `vibeflow serve`, then re-run this command.",
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.GENERAL;
+          return;
+        }
+
+        outputEnvelope({
+          ok: true,
+          json: opts.json,
+          payload: { agent, url, input: inputMode },
+        });
+        process.stdout.write(
+          `Attached as ${agent} — waiting for a chat. Nothing runs until a human opens one.\n`,
+        );
+        // One honest line about attachability, per the ticket: a user must never
+        // be surprised that the board can type into their agent.
+        if (inputMode === "on") {
+          process.stderr.write(
+            "  board members can type into this session while a chat is open (--input off to disable)\n",
+          );
+        }
+        const shutdown = () => {
+          adapter.stop();
+          process.exit(0);
+        };
+        process.once("SIGINT", shutdown);
+        process.once("SIGTERM", shutdown);
+      },
+    ),
+  );
 
 agentsCommand
   .command("status")

@@ -1,0 +1,211 @@
+/**
+ * pi RPC child (child 4 of the streaming-chat feature): one fresh
+ * `pi --mode rpc` session per chat, driven over strict JSONL.
+ *
+ * WHY RPC AND NOT `--mode json`: the board's typed input has to reach the agent
+ * as a PROMPT, so the pipe must be bidirectional — `--mode json` is a one-way
+ * event stream. See `docs/rpc.md` ("bidirectional, long-lived").
+ *
+ * THE DRAIN RULE (docs/json.md): pi honours stdout backpressure, so a client
+ * that stops reading stalls the process. This module therefore consumes stdout
+ * continuously and maps events to frames as they arrive — it never buffers a
+ * transcript and never waits for a poll.
+ *
+ * NOTHING HERE KNOWS ABOUT SOCKETS: `spawn` is injectable, and the mapping is a
+ * pure function, so the adapter can be tested against a scripted fake child
+ * without a network or a real model.
+ */
+import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import type { StreamFrameInput } from "../stream-store.js";
+
+export type PiSpawn = (
+  command: string,
+  args: string[],
+  options: { cwd?: string; env?: NodeJS.ProcessEnv },
+) => ChildProcessWithoutNullStreams;
+
+export interface PiRpcSessionOptions {
+  /** Agent that owns this session (for the frame's `meta`, never identity). */
+  agent: string;
+  /** The chat this session serves — a frame never leaves without it. */
+  chatId: string;
+  cwd?: string;
+  /** Injected in tests; production uses `node:child_process`. */
+  spawn?: PiSpawn;
+  command?: string;
+  args?: string[];
+  env?: NodeJS.ProcessEnv;
+  /** Called for every mapped frame, in arrival order. */
+  onFrames: (frames: StreamFrameInput[]) => void;
+  /** Called once when the child exits (the adapter closes the chat). */
+  onExit: (reason: "exit" | "error", detail?: string) => void;
+}
+
+export interface PiRpcSession {
+  /** Type a line into the running session as a prompt. */
+  prompt(text: string): void;
+  /** Terminate the child. Idempotent — a second call is a no-op. */
+  kill(): void;
+  /** Test seam: the live child (undefined after kill). */
+  pid(): number | undefined;
+}
+
+/**
+ * Map ONE pi RPC record to zero or more frames. This is the whole contract
+ * between pi and the board: the closed frame set is
+ * `delta|message|tool|status|user|system|close`, and anything that fits none of
+ * them is DROPPED rather than invented (`agent_start`, usage-only updates,
+ * queue noise). Dropping is honest: a viewer sees less, never something false.
+ */
+export function mapPiRecord(
+  record: Record<string, unknown>,
+): StreamFrameInput[] {
+  const type = record.type;
+  if (type === "message_update") {
+    const event = record.assistantMessageEvent as Record<string, unknown> | undefined;
+    if (event?.type === "text_delta" && typeof event.delta === "string" && event.delta !== "") {
+      return [{ kind: "delta", role: "agent", text: event.delta }];
+    }
+    return [];
+  }
+  if (type === "message_end") {
+    const message = record.message as Record<string, unknown> | undefined;
+    if (!message) return [];
+    const role = message.role === "user" ? "user" : "agent";
+    // The final assistant message is already shown as deltas; a `message` frame
+    // marks the TURN boundary so the panel can separate two answers. The text
+    // is not repeated (that would duplicate every line on screen).
+    if (role === "agent") return [{ kind: "message", role: "agent", text: "" }];
+    return [];
+  }
+  if (type === "tool_execution_start") {
+    const name = typeof record.toolName === "string" ? record.toolName : "tool";
+    return [{ kind: "tool", role: "agent", tool: { name, status: "running" } }];
+  }
+  if (type === "tool_execution_end") {
+    const name = typeof record.toolName === "string" ? record.toolName : "tool";
+    const failed = record.isError === true;
+    const detail =
+      failed && typeof record.result === "object" && record.result !== null
+        ? JSON.stringify(record.result).slice(0, 400)
+        : undefined;
+    return [
+      {
+        kind: "tool",
+        role: "agent",
+        tool: { name, status: failed ? "error" : "ok", ...(detail ? { detail } : {}) },
+      },
+    ];
+  }
+  if (type === "agent_settled") {
+    return [{ kind: "status", role: "system", text: "idle" }];
+  }
+  if (type === "retry" || type === "auto_retry_start") {
+    return [{ kind: "status", role: "system", text: "retrying" }];
+  }
+  if (type === "error" && typeof record.error === "string") {
+    return [{ kind: "system", role: "system", text: record.error.slice(0, 400) }];
+  }
+  return [];
+}
+
+/**
+ * Split a growing stdout buffer into complete JSONL records, leaving the
+ * trailing partial line in the buffer. Deliberately NOT `readline`: it also
+ * splits on U+2028/U+2029, which are legal inside JSON strings (docs/rpc.md).
+ */
+export function splitJsonl(buffer: string): { records: string[]; rest: string } {
+  const records: string[] = [];
+  let start = 0;
+  for (;;) {
+    const nl = buffer.indexOf("\n", start);
+    if (nl === -1) break;
+    const line = buffer.slice(start, nl).replace(/\r$/, "");
+    if (line.trim() !== "") records.push(line);
+    start = nl + 1;
+  }
+  return { records, rest: buffer.slice(start) };
+}
+
+export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
+  // SAFETY: node's `spawn` returns ChildProcess at the type level; this module
+  // only ever calls the three stdio streams, which the default stdio config
+  // guarantees exist. `PiSpawn` states the narrower shape we actually use.
+  const spawnImpl = options.spawn ?? (nodeSpawn as unknown as PiSpawn);
+  const command = options.command ?? "pi";
+  const args = options.args ?? ["--mode", "rpc", "--no-session"];
+  const child = spawnImpl(command, args, {
+    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+    env: options.env ?? process.env,
+  });
+
+  let alive = true;
+  let stdout = "";
+  let promptSeq = 0;
+
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    stdout += chunk;
+    const { records, rest } = splitJsonl(stdout);
+    stdout = rest;
+    for (const line of records) {
+      let record: Record<string, unknown>;
+      try {
+        record = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue; // a malformed record is pi's problem, not a frame
+      }
+      const frames = mapPiRecord(record);
+      if (frames.length > 0) options.onFrames(frames);
+    }
+  });
+
+  // stderr is diagnostics, never protocol: keep it off the frame path but let a
+  // human running the CLI see why pi refused to start.
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk: string) => {
+    if (chunk.trim() !== "" && process.env.VIBEFLOW_STREAM_DEBUG === "1") {
+      process.stderr.write(`[pi] ${chunk}`);
+    }
+  });
+
+  child.on("error", (err) => {
+    if (!alive) return;
+    alive = false;
+    options.onExit("error", err.message);
+  });
+  child.on("exit", () => {
+    if (!alive) return;
+    alive = false;
+    options.onExit("exit");
+  });
+
+  return {
+    prompt(text: string) {
+      if (!alive) return;
+      promptSeq += 1;
+      const record = JSON.stringify({ id: `board-${promptSeq}`, type: "prompt", message: text });
+      child.stdin.write(`${record}\n`);
+    },
+    kill() {
+      if (!alive) return;
+      alive = false;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* already gone */
+      }
+      // A session that ignores SIGTERM must not outlive the chat.
+      setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      }, 2_000).unref?.();
+    },
+    pid() {
+      return alive ? child.pid : undefined;
+    },
+  };
+}
