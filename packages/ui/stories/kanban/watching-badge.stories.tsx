@@ -15,8 +15,9 @@ import { themeDecorator } from "../../.storybook/ThemeDecorator";
  *
  * `TwoAgents` keeps the counts-only body an OLDER board answers (no
  * `subscribers` list): the popover must still render its per-user rows.
- * `WithActivity` proves the activity line, including the idle wording the UI
- * derives from a live heartbeat with a stale delivery.
+ * `WithActivity` proves the activity line: what each follower last delivered,
+ * and — after the owner removed the inference — that a stale delivery prints
+ * NOTHING rather than an invented "idle, watching".
  *
  * The roster route is stubbed in `beforeEach`, BEFORE the component mounts:
  * the badge reads once on mount and renders nothing until that read succeeds
@@ -143,7 +144,10 @@ export const WithActivity: Story = {
       });
       expect(popover.textContent ?? "").toContain("task.claim");
       expect(popover.textContent ?? "").toContain("ifhh7q2");
-      expect(popover.textContent ?? "").toContain("idle, watching");
+      // Owner, 2026-12-06: the inferred idle label is gone. A stale delivery
+      // is absence of evidence, so the slot stays empty.
+      expect(popover.textContent ?? "").not.toContain("idle, watching");
+      expect(popover.textContent ?? "").not.toMatch(/\bidle\b/);
     } finally {
       restoreFetch?.();
     }

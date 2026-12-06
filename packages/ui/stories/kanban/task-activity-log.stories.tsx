@@ -216,7 +216,7 @@ export const NoCurrentStatus: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText(/no activity yet/i);
+    await canvas.findByText("No activity for this task yet.");
     expect(canvas.queryByText(/idle, watching/i)).toBeNull();
     expect(canvas.queryByText(/working on this task/i)).toBeNull();
     expect(canvasElement.querySelector("#dp-log-current")).toBeNull();
