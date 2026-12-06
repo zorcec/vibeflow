@@ -47,6 +47,8 @@ export interface StreamAdapterOptions {
   socketFactory?: (url: string) => AdapterSocket;
   spawn?: PiSpawn;
   cwd?: string;
+  /** Environment for the child process (tests point PATH at a scripted pi). */
+  env?: NodeJS.ProcessEnv;
   heartbeatMs?: number;
   /** Diagnostics (never protocol). */
   log?: (line: string) => void;
@@ -152,6 +154,7 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       agent: options.agent,
       chatId,
       ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...(options.env !== undefined ? { env: options.env } : {}),
       ...(options.spawn !== undefined ? { spawn: options.spawn } : {}),
       onFrames: (frames) => enqueue(chatId, frames),
       onExit: (reason, detail) => {
