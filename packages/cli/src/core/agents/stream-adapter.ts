@@ -205,10 +205,19 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
 
   const start = () =>
     new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("registration timed out")), 10_000);
+      let settled = false;
+      const settle = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        fn();
+      };
+      const timer = setTimeout(
+        () => settle(() => reject(new Error("registration timed out"))),
+        10_000,
+      );
       registered = () => {
         clearTimeout(timer);
-        resolve();
+        settle(resolve);
       };
       socket.on("open", (() => {
         send({
@@ -225,6 +234,9 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       socket.on("message", ((data: { toString(): string }) => onMessage(String(data))) as never);
       socket.on("close", (() => {
         clearTimeout(timer);
+        // Closing BEFORE registration is a failed attach, not a finished chat:
+        // report it instead of leaving `start()` pending for ever.
+        settle(() => reject(new Error("the board closed the stream before registration")));
         if (!stopped) {
           killSession();
           options.onFinished?.("closed");
