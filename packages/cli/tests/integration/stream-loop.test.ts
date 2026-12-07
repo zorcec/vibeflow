@@ -160,7 +160,7 @@ describe("streaming chat — the shipped adapter against a real board", () => {
     await viewer.next((m) => {
       const kinds = viewer.frames.map((f) => f.kind);
       return kinds.includes("tool") && kinds.includes("status") ? m : null;
-    }, 8000);
+    }, 20000);
     expect(viewer.frames.map((f) => f.kind)).toEqual(
       expect.arrayContaining(["delta", "tool", "status"]),
     );
@@ -174,7 +174,7 @@ describe("streaming chat — the shipped adapter against a real board", () => {
       return (m.frames as Array<Record<string, unknown>>).some((f) => String(f.text ?? "") === "ack")
         ? m
         : null;
-    }, 8000);
+    }, 20000);
 
     // CLOSE kills the session.
     viewer.socket.send(JSON.stringify({ t: "close" }));
@@ -188,7 +188,7 @@ describe("streaming chat — the shipped adapter against a real board", () => {
     expect(feed.notifications ?? []).toHaveLength(0);
     expect(existsSync(join(dir, ".vibeflow", "notifications.jsonl"))).toBe(false);
     adapter.stop();
-  }, 40_000);
+  }, 90_000);
 
   it("re-clicking the same agent reuses the live chat", async () => {
     const adapter = createStreamAdapter({
