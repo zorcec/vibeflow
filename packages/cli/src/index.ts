@@ -41,6 +41,7 @@ import {
 } from "./core/notifications-fetch.js";
 import {
   loadNotificationsFilter,
+  type LoadedNotificationsFilter,
   renderNotificationsFilterPreview,
   NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS,
   type NotificationFilterConfigDimension,
@@ -8137,6 +8138,8 @@ async function followNotifications(
     exec?: string;
     /** Server-side subscription for every read (ticket za93ov003x6rbqv2xy9detoo). */
     filter?: NotificationFilter;
+    /** Where each dimension came from — the preview hides the shipped default. */
+    filterSources?: LoadedNotificationsFilter["sources"];
   },
 ): Promise<
   { ok: true; target: NotificationTarget } | { ok: false; code: string; message: string }
@@ -8482,7 +8485,11 @@ async function followNotifications(
     // (the follower never filters after the server dropped events). stderr,
     // so --json/--exec stdout stays pure.
     if (filter !== undefined) {
-      const preview = renderNotificationsFilterPreview(filter, result);
+      const preview = renderNotificationsFilterPreview(
+        filter,
+        result,
+        opts.filterSources,
+      );
       if (preview !== lastFilterPreview) {
         lastFilterPreview = preview;
         console.error(chalk.dim(preview));
@@ -8746,6 +8753,7 @@ const notificationsCommand = program
             ...(opts.json === true ? { json: true } : {}),
             ...(opts.exec !== undefined ? { exec: opts.exec } : {}),
             ...(filter !== undefined ? { filter } : {}),
+            ...(filter !== undefined ? { filterSources: loadedFilter.sources } : {}),
           });
           if (!followed.ok) {
             outputEnvelope({
@@ -8843,7 +8851,9 @@ const notificationsCommand = program
         // already says what happened).
         if (filter !== undefined && !filterRefused) {
           console.error(
-            chalk.dim(renderNotificationsFilterPreview(filter, result)),
+            chalk.dim(
+              renderNotificationsFilterPreview(filter, result, loadedFilter.sources),
+            ),
           );
         }
         if (result.gap) {

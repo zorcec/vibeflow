@@ -367,11 +367,21 @@ export function appendNotificationsFilterParams(
 export function renderNotificationsFilterPreview(
   filter: NotificationFilter,
   answer: { count: number; filteredCount: number },
+  /**
+   * Where each dimension came from, when the caller knows. A dimension that
+   * came from the SHIPPED default is left out of the one-liner (owner,
+   * 2026-12-07): the default is what happens when you say nothing, so
+   * announcing it every run is noise. `vibeflow notifications filter` still
+   * shows it, labelled `shipped`, because that command exists to explain the
+   * effective rule.
+   */
+  sources?: Partial<Record<string, NotificationFilterSource>>,
 ): string {
   const described = NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.filter(
     (dimension) => {
       const raw = filter[dimension];
       if (raw === undefined) return false;
+      if (sources?.[dimension] === "shipped") return false;
       const values = typeof raw === "string" ? [raw] : raw;
       return values.some((value) => value.trim() !== "");
     },
