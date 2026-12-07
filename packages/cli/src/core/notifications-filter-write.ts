@@ -276,11 +276,21 @@ export function formatFilterShow(
   filter: NotificationsFilterMap,
   sources: Partial<Record<NotificationFilterConfigDimension, string>>,
 ): string {
-  const lines: string[] = [];
+  const explicit: string[] = [];
+  const shipped: string[] = [];
   for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
     const values = filter[dimension];
     if (values === undefined || values.length === 0) continue;
-    lines.push(`${dimension} = ${values.join("|")}  (${sources[dimension] ?? "unknown"})`);
+    const source = sources[dimension] ?? "unknown";
+    const line = `${dimension} = ${values.join("|")}`;
+    if (source === "shipped") shipped.push(line);
+    else explicit.push(`${line}  (${source})`);
   }
-  return lines.length === 0 ? "no filter — following every event" : lines.join("\n");
+  if (explicit.length > 0) return explicit.join("\n");
+  // Nothing of the caller's own: say "no filter" (the phrase a human greps
+  // for) AND name the shipped default it still gets — closed work is not news
+  // (owner, 2026-12-07), and a command that explains the rule must not hide it.
+  return shipped.length === 0
+    ? "no filter — following every event"
+    : `no filter — the shipped default applies: ${shipped.join(", ")}`;
 }

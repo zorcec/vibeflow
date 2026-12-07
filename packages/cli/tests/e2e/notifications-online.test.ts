@@ -168,7 +168,11 @@ describe("vibeflow notifications --online (e2e, local HTTP double)", () => {
       call.path.startsWith("/api/v0/notifications"),
     );
     expect(feedCalls).toHaveLength(1);
-    expect(feedCalls[0]?.path).toBe("/api/v0/notifications?limit=5");
+    // The shipped default rides the wire too (ticket efjc5u9ours82y5e43qqqgsw):
+    // a follower that asked for nothing is still not told about closed work.
+    expect(feedCalls[0]?.path).toBe(
+      "/api/v0/notifications?limit=5&status=%21done&status=%21cancelled",
+    );
     expect(feedCalls[0]?.authorization).toBe("Bearer vbf_pat_deadbeef_testonly");
     expect(feedCalls[0]?.scope).toBe("board-xyz");
   });

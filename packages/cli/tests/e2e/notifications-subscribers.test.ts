@@ -133,6 +133,9 @@ describe("local subscriber routes", () => {
           registeredAt: expect.any(Number),
           lastSeenAt: expect.any(Number),
           activity,
+          // The row now says whether that agent is streamable (ticket
+          // dtndhf173pcw5udosqcsxwse): a follower alone is not a chat.
+          streaming: false,
         },
       ],
     });
