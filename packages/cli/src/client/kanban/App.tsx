@@ -1940,6 +1940,8 @@ function BoardApp() {
           sendToAgent={{
             endpoint: "/api/notifications",
             subscribersEndpoint: "/api/notifications/subscribers",
+            // Sends go to THIS viewer's agents only (owner, 2026-12-07).
+            currentUser: CURRENT_USER_ID,
           }}
         />
 

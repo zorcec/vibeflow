@@ -35,7 +35,7 @@ import { createServer } from "node:http";
 import { execSync } from "node:child_process";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
-import { createStreamSockets } from "./stream-socket.js";
+import { createStreamSockets, getStreamStore } from "./stream-socket.js";
 import chalk from "chalk";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { mountMcp, disposeMcp } from "../mcp/http.js";
@@ -708,7 +708,23 @@ function registerTaskApi(
   // hosted twin documents the same trade
   // (packages/web/src/server/notifications/subscribers.ts).
   app.get("/api/notifications/subscribers", (_req, res) => {
-    res.json(listSubscribers(projectDir));
+    const snapshot = listSubscribers(projectDir);
+    // WHICH ROWS ARE ACTUALLY CLICKABLE (ticket dtndhf173pcw5udosqcsxwse): a
+    // follower row and a stream agent are two registrations, so a row can exist
+    // while nothing is streaming — clicking it then answers "no such streaming
+    // agent", which is a dead end from the outside. The row now says so, and
+    // the popover can disable the click instead of letting a human walk into a
+    // 404. `undefined` on a board that does not report it stays clickable.
+    const streaming = new Set(
+      (getStreamStore()?.listAgents() ?? []).map((agent) => agent.agent),
+    );
+    res.json({
+      ...snapshot,
+      subscribers: (snapshot.subscribers ?? []).map((row) => ({
+        ...row,
+        streaming: streaming.has(row.agent),
+      })),
+    });
   });
 
   app.post("/api/notifications/subscribers", (req, res) => {

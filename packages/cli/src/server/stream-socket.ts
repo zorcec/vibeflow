@@ -74,6 +74,12 @@ function send(ws: WebSocket, body: unknown): void {
   }
 }
 
+/** The process's store (one server per process) — the roster route reads it. */
+let activeStore: StreamStore | null = null;
+export function getStreamStore(): StreamStore | null {
+  return activeStore;
+}
+
 export function createStreamSockets(
   app: Express,
   // The sockets are mounted by the CALLER, which owns `wss`'s connection event;
@@ -83,6 +89,7 @@ export function createStreamSockets(
   options: StreamSocketOptions,
 ): StreamSockets {
   const store = new StreamStore();
+  activeStore = store;
   /** Live agent sockets. One registration may reconnect; the newest wins. */
   const agentSockets = new Map<string, WebSocket>();
   /** Viewer sockets per chat, so a close can reach every reader. */
