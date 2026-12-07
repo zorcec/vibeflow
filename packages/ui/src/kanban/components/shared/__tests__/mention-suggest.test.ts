@@ -77,3 +77,33 @@ describe("applyMentionQuery", () => {
     expect(out.caret).toBe("ping @pi-1479 ".length);
   });
 });
+
+/**
+ * The rendering side of a mention: the SAME visual language as a `#taskId`
+ * reference (ticket qd820v3aopbtov8wj37c5g8u). Pinned here, next to the
+ * grammar, because the two must agree on what counts as a handle.
+ */
+describe("renderMarkdown marks @handles like #task refs", () => {
+  it("wraps a handle in data-mention with the reference styling", async () => {
+    const { renderMarkdown } = await import("../../../../renderMarkdown");
+    const html = renderMarkdown("ping @pi-1479 about it");
+    expect(html).toContain('data-mention="pi-1479"');
+    expect(html).toContain("--t-accent-soft");
+    expect(html).toContain("Menlo,monospace");
+  });
+
+  it("leaves an email alone and still marks a real handle beside it", async () => {
+    const { renderMarkdown } = await import("../../../../renderMarkdown");
+    const html = renderMarkdown("mail me@host.com and ping @pi-1479");
+    expect(html).not.toContain('data-mention="host"');
+    expect(html).toContain('data-mention="pi-1479"');
+  });
+
+  it("keeps a task reference and a mention side by side", async () => {
+    const { renderMarkdown } = await import("../../../../renderMarkdown");
+    const id = "a".repeat(30);
+    const html = renderMarkdown(`see #${id} by @pi-1479`);
+    expect(html).toContain("data-task-ref");
+    expect(html).toContain('data-mention="pi-1479"');
+  });
+});

@@ -110,6 +110,19 @@ export function renderMarkdown(md: string): string {
         /(^|[^\w])#([a-f0-9]{30})(?![a-f0-9])/gi,
         '$1<a href="#task-$2" data-task-ref="$2" style="color:var(--t-accent-soft);text-decoration:underline;font-family:Menlo,monospace;">#$2</a>',
       )
+      // `@handle` mentions (ticket qd820v3aopbtov8wj37c5g8u): the SAME visual
+      // language as the `#<taskId>` reference above — accent-soft, monospace —
+      // so a named person reads as a reference, not as plain text. It is a
+      // `<span data-mention>`, NOT an anchor: a mention has no destination to
+      // navigate to (the `#` one opens a task). The handle grammar matches
+      // `core/mentions.ts` and the composer's menu, one char class in all three
+      // places. A preceding word character is refused, so `me@host` stays an
+      // email; inline code is already wrapped in `<code>` by the rule above, so
+      // a mention inside backticks is left alone.
+      .replace(
+        /(^|[^\w@])@([a-z0-9][a-z0-9._-]{0,63})/gi,
+        '$1<span data-mention="$2" style="color:var(--t-accent-soft);font-family:Menlo,monospace;">@$2</span>',
+      )
       .replace(
         /^[-*] (.+)$/gm,
         '<li style="margin:0.2em 0;display:list-item;">$1</li>',
