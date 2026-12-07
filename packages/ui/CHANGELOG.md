@@ -1,5 +1,127 @@
 # @vibeflow-tools/ui
 
+## 0.6.0
+
+### Minor Changes
+
+- afc02ad: Click an agent in the Watching popover to open a live 1-1 chat with it, beside the board. The panel shows what the agent is doing as it happens, carries your typed input to the running session, and closes the session when you close the panel — there is no history to browse, no transcript stored, and nothing is asked of the agent until you click.
+- 93b00ed: Typing `@` in a comment now offers the people and agents watching this board: pick one and the handle is inserted, ready to be recorded on the comment. The menu matches the task-reference one (same rows, same colours), follows the same handle grammar the board records, and stays closed on a board that supplies no roster.
+- c8dced1: **A task's detail panel now shows its own activity log.**
+
+  The board's notification feed is narrowed to the open task (`?taskId=`), so an
+  open panel lists what actually happened to that task — claimed, updated, status
+  moved, verified — each row stamped with how long ago it happened. The header
+  stamps the last successful read, so a log that stops refreshing says how old it
+  is instead of posing as live, and a failed refresh keeps the rows already read.
+  An older board ignores the task-scoping parameter and answers the whole feed;
+  the panel keeps this task's events only, never a mixture.
+
+  The log is read-only and carries no "now working on" line: the feed records what
+  was delivered, so it is only ever honest in the past tense.
+
+- fce0341: **A task's detail panel can say who is working on it — and stops saying it when
+  that stops being true.**
+
+  A follower now reports the task its agent was last seen taking up: the claim is
+  set from a delivered claim / in-progress event, cleared when the task leaves
+  in-progress, and carried on the heartbeat the follower already sends. It rides
+  the same feed answer the per-task activity log already reads, so the panel asks
+  once instead of twice.
+
+  The claim expires. One clock is the follower's own liveness — an entry whose
+  heartbeat stops is gone, claim included, so a claim can never outlive the
+  process that made it. The other is the work itself: a follower that has
+  delivered nothing for that task for 90 seconds stops claiming it, so an agent
+  that went quiet reads as `idle, watching` rather than as a frozen "working on"
+  line. The panel applies the same age rule a second time, so a claim that
+  arrives stale from a board that did not filter it still renders as idle.
+
+  Hosted notes for the next release: the release must also serve the live claims
+  on the notifications read and accept them on the subscriber heartbeat, and the
+  app has to pass its notifications endpoint to the panel — the package is
+  consumed as published, so that wiring is a release-time change, not a local
+  patch.
+
+- 283753c: **The "Watching" badge — who is following this board's notification feed.**
+
+  A compact pill in the board header (`Watching N`, next to the existing action
+  pills) counts the agents currently subscribed to the board's notification feed.
+  Clicking it lists the live followers and, for each, the last event it actually
+  delivered (`task.claim ifhh7q2 · 12 s ago`), falling back to `user — N agents`
+  when an older board answers counts only. It is read-only; a browser tab is
+  never counted as a watcher.
+
+  **A subscriber is an explicit follower**, not a socket:
+
+  - `vibeflow notifications --follow` registers on start, heartbeats every 30 s,
+    and unregisters on Ctrl-C (`SIGINT`/`SIGTERM`) and on a failed feed read — a
+    `finally`-style exit, so a killed follower never leaves a ghost.
+  - Liveness is a 90 s TTL: a follower that dies without a clean exit disappears
+    from the badge within the TTL. Nothing is persisted; a server restart starts
+    at 0 (the same visible trade the event ring documents).
+  - `subscriberId` is random per follower process; `agent` is `$VIBEFLOW_ACTOR`
+    when set, else `agent`; the user label is the authenticated account's name
+    (else email) on the hosted board, and `local` on the local board.
+  - `activity` (optional) is the last feed event the follower DELIVERED —
+    `{ taskId?, type?, at }`, where `at` is the delivery time, never the event's
+    own timestamp. A follower that has delivered nothing sends none; a malformed
+    one is dropped, never a failed heartbeat. The UI derives "idle, watching"
+    from a live heartbeat with a stale delivery; the registry only reports facts.
+
+  **Routes (both surfaces, 1:1):**
+
+  - Hosted: `GET|POST /api/v0/notifications/subscribers`,
+    `DELETE /api/v0/notifications/subscribers/:id` (`tasks:read` + board scope).
+  - Local: `GET|POST /api/notifications/subscribers`, same DELETE, no auth (the
+    local board's existing rule). The badge reads the local board's route; the
+    hosted board passes `X-Vibeflow-Scope`.
+
+  `POST` is also the heartbeat (`{ subscriberId, agent, activity? }`); `GET`
+  answers `{ total, byUser: [{ user, agents }], byAgent: [{ agent, count }],
+subscribers: [{ subscriberId, user, agent, registeredAt, lastSeenAt,
+activity? }] }` (the aggregates are unchanged for older consumers); `DELETE`
+  is idempotent (`{ removed, total }`) so a retrying follower is not an error.
+
+  - The badge polls the roster only while its popover is **open**; a closed badge
+    reads once and stays quiet. The previous always-on 10 s poll broke the board's
+    idle contract (the stage idle gate asserts zero requests over 30 s) — found by
+    that gate, not by a user.
+
+- b34266d: **The Watching popover can show what an agent is doing right now.**
+
+  A follower that has set a free-text status (`vibeflow agents status "<text>"`) gets ONE extra line under its activity row in the "Watching" popover: an amber `status` label, the report, and its age in the badge's own `41 s ago` wording. Absence stays absence — a follower that never sent one gets no line, never a placeholder. Past five minutes the line goes muted and reads `idle` with the raw text gone, so a stale report can never lie about freshness; a long report ellipsises instead of widening the popover.
+
+  Counts, aggregates and the legacy `user — N agents` fallback are untouched, and the badge's polling contract is unchanged: open-only refreshes, exactly one read while closed.
+
+### Patch Changes
+
+- 9314142: A chat with an agent that does not accept typed input now says so: the composer is disabled and labelled "This agent is view-only" instead of accepting lines that would be dropped. Agents declare this themselves — `vibeflow agents chat --stream --input off`.
+- 8236ff0: The card's Send→agent trigger now reveals on hover exactly like the other actions in the card's top-right cluster (the advance chevron and the copy pill): it rests at `opacity: 0` with its 22px box still in flow, lights up on card hover (hover-capable pointers only, `0.6` and tappable on touch), on its own keyboard focus, and is suppressed mid-drag — never `display: none`/`visibility: hidden`, so the card's rect cannot shift and the button stays in the tab order. The reveal class is passed only by the card's cluster; the detail-panel header twin of the same component carries no class and stays always visible.
+- 7315276: **Opening another task no longer shows the previous task's attachments.**
+
+  The details panel had no out-of-order guard on its attachment fetch. Open a task,
+  switch to another before the first response lands (a slow connection, a long file
+  list) and the late response painted the first task's file list, screenshot and
+  count onto the one in front of you. Each loader now tags its own request and drops
+  a response a newer request has superseded.
+
+- 55d8cc8: An HTML attachment now previews INSIDE the preview modal — a fully sandboxed iframe (`sandbox=""`: unique origin, no `allow-scripts`, no `allow-same-origin`, so stored HTML renders but never executes against the app) — instead of opening in a new tab as a `blob:` URL. Saving that tab named the file after the blob's v4 id (`8257bad7-78ad-483e-9720-ec706849d407`) instead of the real name; the modal's `download={name}` link is now the only download, so the saved name and bytes are the file's own. The local board and the hosted board take the same path (parity), `FileItem`'s "Open in new tab" label becomes "Preview" (it no longer opens a tab), and both boards' CSP gains one directive — `frame-src 'self' blob:` — because `default-src 'self'` blocked `blob:` framing; the frame is sandboxed, `frame-ancestors 'none'` is untouched, and the addition mirrors the existing `img-src … blob:` precedent. Pinned by a real-browser e2e (sandbox attributes, single page, `suggestedFilename() === file.name`, sha256 equality), a ui unit test, and CSP pins on both boards.
+- 59a72a0: The task panel no longer shows a separate activity log above the discussion. One timeline per task: comments, files and the changes made to it, in the order they happened.
+- f0d65cd: The activity log no longer infers a "current agent status": the `working on this task · idle, watching` line is gone, and the Watching popover prints nothing in place of a delivery it can no longer vouch for. Honest absence over an invented label.
+- b4c23b1: The card's send-to-agent action now offers only your own agents: one click sends straight to it, the picker appears only when several of your agents are watching, and the action disappears when none of yours are — so it can no longer send work to somebody else's agent, and it stops taking space when there is nothing to send to.
+- e241c0a: **Live updates no longer silently stop after a connection gap.**
+
+  `onReconnect` fired only on a _true_ reconnect — never on the first connect. A
+  board opened while the realtime service was unavailable therefore joined
+  successfully, adopted its join baseline past the events it had missed, and
+  never resynced: the board looked connected, showed stale cards, and only a
+  manual refresh reconciled it (a reported board bug).
+
+  The handler now fires on **every** successful connect, first one included, so
+  each connect is a reconciliation point. The extra invalidate is deduplicated
+  against the mount fetch by react-query. Gap detection, the join protocol and
+  the transport's retry behaviour are unchanged.
+
 ## 0.5.6
 
 ### Patch Changes

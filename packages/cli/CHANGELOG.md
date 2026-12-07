@@ -1,5 +1,520 @@
 # Changelog
 
+## 0.29.0
+
+### Minor Changes
+
+- 455620b: Agent chat is now on by default: `vibeflow agents chat` attaches without a flag, and `--no-stream` opts this project out (remembered in `.vibeflow/config.json`), with `--stream` to re-enable. Nothing starts on its own — the command still has to be run, and a chat still only begins when a human clicks the agent.
+- d5d5c59: An agent no longer gets its own operations handed back to it — without any configuration.
+
+  Until now the echo filter only worked if you exported `$VIBEFLOW_ACTOR`: with it unset (the default) every write was stamped `actor: agent` with no identity, so `vibeflow notifications --follow` delivered the agent's own edits to the agent. Observed in practice: nine notifications after one batch of ticket updates.
+
+  The identity is now derived from the **ancestor pi session process** (`pi-<pid>`), because that is the one fact the writer and its follower already share: a CLI write and its follower descend from the same pi, a peer agent from a different one, and a user's own terminal from none at all. So:
+
+  - your own operations are no longer delivered to you;
+  - every other agent's and every user's still are;
+  - `$VIBEFLOW_ACTOR` still wins when set (explicit intent is never overridden);
+  - with no pi ancestor and no variable there is no identity at all, and nothing is suppressed — a wrong guess degrades to noise, never to silence.
+
+  The match is on the harness process itself (executable `pi`, or `node` running `pi-coding-agent`), not on any command line that happens to mention it — that looseness had two processes in one session deriving different ids.
+
+- 07fcd55: **`vibeflow setup` — install the CLI's agent integration.**
+
+  ```bash
+  vibeflow setup                       # id | detected | installed | version | support
+  vibeflow setup pi [--project] [--force] [--check] [--dry-run] [--json]
+  vibeflow setup claude|codex [--check] [--json]
+  ```
+
+  - `setup pi` writes a self-contained pi extension to
+    `~/.pi/agent/extensions/vibeflow-notifications.js` (`--project` installs into
+    `.pi/extensions/` instead) and follows **the project it was installed for**
+    (passed as the child's `cwd`; `VIBEFLOW_NOTIFY_PROJECT` overrides it), so a
+    session started in a parent directory with its own `.vibeflow` no longer
+    follows that unrelated local store. It follows `vibeflow notifications --follow
+--json` — the backend resolves exactly as it does in the terminal (online for
+    a linked project, local otherwise; forcing `--local` made it silent in every
+    online project) — and injects one line per task event —
+    `task <taskId> <type> (<changed>)` — so an agent notices work that landed
+    while it was busy and fetches the detail itself with `vibeflow tasks --get
+<id>`. `/vibeflow-status` reports the connection, the last event, and the
+    events seen this session; `run /reload in pi` picks up a fresh install.
+  - The feed is **switchable without editing any file**: `/vibeflow-off` stops it
+    for the session, `/vibeflow-on` resumes, and `VIBEFLOW_NOTIFY=0` in pi's
+    environment keeps it off from the start. `vibeflow setup pi --uninstall`
+    removes the integration (idempotent; a missing file is not an error).
+  - Every installed file carries a `// vibeflow-cli: <version>` first line, so
+    `setup pi --check` answers "is this extension from the CLI I am running?"
+    and exits non-zero when it is missing or stale. `--json` reports the same
+    answer as one object (`installed`, `version`, `drift`, `path`, `actions`).
+  - `claude` and `codex` are listed and detected but reported as planned: they
+    answer `ok: true` and write nothing, pointing at the integration that works
+    for any agent today — `vibeflow notifications --follow --exec '<command>'`.
+
+- 939cd35: An agent can now tell the board what it is doing — one free-text status line in the Watching popover, with no new event type and nothing persisted.
+
+  `vibeflow agents status "<text>"` posts the report onto the subscriber identity the follower already registers (`status: { text, at }`, text truncated to 140 chars, never rejected); `vibeflow agents status --clear` removes it. The status lives on the same in-memory row as the follower: a heartbeat that omits it preserves it (unlike `activity`/`current`, which still clear on absence), the explicit `null` clears it, and it dies with the row at the 90 s heartbeat TTL — a status can never outlive the process it describes. With no live follower the command refuses with `E_USAGE` (exit 2) and posts nothing; the route answers `409 NO_LIVE_AGENT` if the row expired in between. The one-shot update never refreshes `lastSeenAt`, so it cannot resurrect a dead follower's row.
+
+- afc02ad: Click an agent in the Watching popover to open a live 1-1 chat with it, beside the board. The panel shows what the agent is doing as it happens, carries your typed input to the running session, and closes the session when you close the panel — there is no history to browse, no transcript stored, and nothing is asked of the agent until you click.
+- 12b7d88: The local board now serves the agent streaming-chat endpoints: `/api/stream/agent` for a harness, `/api/stream/chats/:chatId` for a viewer, and `POST /api/stream/agents/:agentId/chats` for the click. A chat is created only when a human opens one, `seq` is assigned by the server so a reconnecting viewer resumes without a gap, and closing the last viewer ends the session. Nothing is persisted and nothing touches the notification feed.
+- 1e1a6a6: Attaching an agent chat now also puts that agent in the board's Watching roster, so one command is enough: `vibeflow agents chat` makes the agent appear and makes it clickable. The roster entry is refreshed with the same heartbeat as the stream and never blocks a chat if the board refuses it.
+- 98a24a7: `vibeflow agents chat --stream` attaches your terminal to the board as a streaming agent. Nothing runs until a human clicks the agent in the Watching popover: each click starts a fresh pi session, the board sees its output as it happens, what a board member types reaches that session, and closing the chat ends it. `--input off` declares a view-only agent that refuses typed input.
+- 76e7cff: **The board's API answers every error in one documented shape: `{ error, code, details? }`.**
+
+  A refusal used to put its machine code in the field a person reads (`error`), hide the readable sentence in a second field (`message`), and scatter format hints across `expectedFormat`/`example`. A script therefore had to know which endpoint it was calling before it could tell a user what went wrong — and the same refusal was spelled differently on each one.
+
+  Now every error response reads the same way:
+
+  - `error` — the sentence to show a person;
+  - `code` — the machine token a script branches on, e.g. `INVALID_SINCE`, `NOT_FOUND`, `FORBIDDEN`;
+  - `details` — structured hints (`expectedFormat`, `example`, the offending field) when there are any.
+
+  Status codes and success responses are unchanged, and a client that only ever showed the human message keeps working untouched — it reads `error` exactly as before. Nothing was lost in the move: the format hints the notification feed publishes simply moved into `details`.
+
+  ```json
+  {
+    "error": "`wait` must be a whole number of milliseconds — e.g. wait=20000. Omit it to poll instead of waiting.",
+    "code": "INVALID_WAIT",
+    "details": {
+      "expectedFormat": "<milliseconds, digits only>",
+      "example": "wait=20000"
+    }
+  }
+  ```
+
+- 64b9a29: Batched `vibeflow pull`: the export fetch now asks for a bounded window
+  (`?limit=100&maxBytes=512KiB`, continued with `after=<cursor>`) and stitches
+  the server's `nextCursor` batches into one journaled merge, so a large board
+  no longer has to fit one ever-growing archive response inside two independent
+  timeouts — pi's per-request timeout and the edge's origin-wait. Each batch is
+  small by the decision constants (task window + byte budget, math in the pull
+  transport module), a mid-pull failure rolls EVERY applied batch back from one
+  session journal (pre-pull bytes per path, first touch wins) so a failed pull
+  leaves the store byte-identical, and a re-run completes idempotently. An old
+  server that ignores the params still answers the full archive in one request
+  — detected by the missing batch headers and treated as a single batch. When
+  the MCP client sends a progress token, the pull tool now emits
+  `notifications/progress` at batch boundaries and as bytes stream in (throttled
+  otherwise), which resets the client's per-request timeout during long
+  downloads; a reset mid-body is returned as a retryable failure, never thrown.
+- d21f097: **Claim leases with a fencing token.** A status change to `in-progress` now
+  writes `{ holder, token, expiresAt }` in the same locked write as the status,
+  so two agents that both start before either writes can no longer both claim the
+  same task:
+
+  - TTL is 90 s (three follower heartbeats); a live agent renews every 30 s and
+    pushes the expiry out again. A killed agent holds nothing past the TTL.
+  - An expired lease re-admits the task to the next claimant with a **new, higher
+    token**. A write or renewal carrying an older token is **refused**, which is
+    what stops a partitioned holder from taking the task back after a peer
+    legitimately took over.
+  - The loser is told who has it and until when: `LEASE_HELD` / `LEASE_STALE`
+    with `{ holder, token, expiresAt }`, exit code 5.
+  - `vibeflow tasks --edit <id> --lease-token <n>` renews the lease you hold.
+  - Lease state lives in `.vibeflow/leases/<taskId>.json` (sidecar, never on the
+    task record), so it never reaches a pushed or shared record.
+
+- 3ce35bd: **Local notification feed.** Every local task mutation now appends one event to
+  `.vibeflow/notifications.jsonl` (gitignored, capped at 500, best-effort — a
+  notification never fails the write it describes), and the board serves it:
+
+  - `GET /api/notifications?since=<iso>&limit=<n>` → `{ notifications, nextTs,
+earliestTs, gap, truncated, count }`.
+  - `since` is an **inclusive** ISO timestamp: at-least-once delivery, so the
+    boundary event may repeat but can never disappear. Pass the previous
+    response's `nextTs` as the next `since`.
+  - Events are deliberately minimal — `{ id, ts, type, taskId, actor, changed?,
+to? }` — so a consumer fetches details from `vibeflow tasks --get <id>`
+    instead of receiving the whole record.
+  - Emitted from one seam per surface: the CLI's tool wrapper (`tasks --add`,
+    `--edit`, `--next`), the MCP dispatch every MCP transport shares, and the
+    board's own task-scoped broadcasts (`actor: "board"`).
+  - Bookkeeping-only writes are **not events**: a patch that only touches
+    `updatedAt`/`sortKey`/`rev` produces nothing (a comment-only edit still
+    reports `task.comment`), and those keys are stripped from `changed` when a
+    real field changes with them. Both backends enforce the same list.
+  - `VIBEFLOW_EVENTS=0` disables the feature (tests set it so no file is created).
+
+  **Read it from the CLI or from an agent.**
+
+  ```bash
+  vibeflow notifications [--since <iso>] [--limit <n>] [--json] [--local|--online]
+  vibeflow notifications --follow [--json] [--exec '<command>']
+  ```
+
+  - `--local` reads the project's own log; `--online` reads the linked board's
+    `GET /api/v0/notifications` over the same timestamp contract. Neither flag:
+    online when the project is linked, local otherwise.
+  - Human output is one line per event plus a `nextTs:` line (the token for the
+    next call); `--json` is the raw envelope and nothing else.
+  - `--follow` polls every 2 s from the last `nextTs`, printing new events as
+    they arrive; with `--exec`, each event is written to the command's stdin as
+    one NDJSON line, so any agent or script can subscribe without a client SDK.
+  - MCP clients get the same feed as `get_notifications({ since?, limit?,
+target? })` — one tool, read-only, with `nextTs` for paging.
+  - An unparseable `since` is rejected with the expected format
+    (`YYYY-MM-DDTHH:mm:ss.sssZ`), a working example, and the reminder that
+    omitting `since` returns the newest events.
+
+- 5101b49: **`list_boards` — discover boards before you address one.** A new read-only
+  MCP tool lists every board the credential can see (`id`, `name`, `slug` and
+  your `role`) from the account-scoped board listing, so a client can learn a
+  `boardId` before passing it to a board-scoped call:
+
+  - **No board scope required.** This is the one listing that answers on a
+    multi-board account, exactly where a scoped read answers `422 SCOPE_REQUIRED`.
+  - **Membership-scoped.** Only boards you are a member of come back, each with
+    your role (owner/admin/member); an empty account is a success with an empty
+    list, never an error.
+  - **Whole membership, one call.** The listing pages to exhaustion internally.
+  - **Fail-closed.** A project with no credential refuses with the login fix as
+    its suggestion — never a global credential, never a guessed board.
+  - **MCP only.** `list_boards` takes no input; `vibeflow status` keeps printing
+    the board this project is bound to.
+
+- bed2906: **Optional `boardId` per call on the task-scoped MCP tools.** `list_tasks`,
+  `get_task`, `update_task`, `add_comment`, `claim_next_task` and `attach_file`
+  now accept an optional `boardId`:
+
+  - **Present** → every request of THAT call alone is scoped to the named board
+    (`X-Vibeflow-Scope: <boardId>`); the scope is per request, so nothing about
+    the server contract changes.
+  - **Absent** → byte-for-byte today's behaviour: the project's own board, no
+    other change anywhere.
+  - **Wrong / non-member board** → the server's own membership refusal travels
+    back to the caller unchanged — never swallowed, never a client-side guess.
+  - **Fail-closed unchanged**: an unscoped write on a multi-board account is
+    still refused with `422 SCOPE_REQUIRED`, and no unscoped write ever becomes
+    legal.
+  - Id-prefix resolution stays board-local by construction: the listing a prefix
+    resolves against is always scoped to exactly one board, so ambiguity is
+    answered inside that board — there is no cross-board match to guess between.
+  - `verify_task` deliberately takes NO `boardId`: the verify engine reads the
+    task record and writes its comment through the local store, so it issues no
+    board-scoped request and a scope field there would silently do nothing.
+
+  Discover ids first with the read-only `list_boards` tool.
+
+- a4fa84d: Comments can name people and agents with `@handle`. The notification event records who a comment named (never for a comment that names nobody), and `--filter-mention <handle>` — or `mention` in the follower's filter file — narrows the feed to comments that name that handle, so a watching agent can subscribe to its own mentions instead of reading every comment.
+- fe7a53c: **Notifications now name the agent that caused a write, and a follower skips its own.**
+
+  - Events carry an optional `agent` — `$VIBEFLOW_ACTOR` on local CLI/MCP writes,
+    or `X-Vibeflow-Agent` on hosted writes (the hosted event's `actor` stays the
+    credential owner). `vibeflow notifications --follow` suppresses an event only
+    when its `agent` is exactly the follower's own explicitly-set
+    `$VIBEFLOW_ACTOR`; a peer's write and every event without an identity are
+    still delivered. `--json` reads stay complete, `actor` alone is never used for
+    filtering, and with no `$VIBEFLOW_ACTOR` self-notifications remain (the
+    documented residual — silence must never come from an unknown identity).
+
+  **Board writes reach the feed.** A comment typed into the local board now
+  appends a real `task.comment` event (it used to produce only a generic panel
+  update, so no follower ever saw it). Status/field edits emit
+  `task.update (changed keys)`; file/screenshot writes keep a panel-level
+  `task.update`; comment edits/deletes emit nothing by the same rule the hosted
+  ring already enforces. The CLI `--comment` path still emits exactly one event.
+
+  **`serve -p <port>` publishes its port.** The bound port is written to
+  `.vibeflow/config.json` on startup, so `notifications --follow` finds a board on
+  a custom port with no extra flag and the Watching badge no longer shows 0 while
+  an agent is watching.
+
+- 4e7a73c: **Notification feed: server-side subscription filters and an honest `filteredCount`.**
+  `GET /api/notifications` now narrows the page itself instead of making every
+  follower download events it will discard:
+
+  - `?taskId=`, `?type=`, `?status=`, `?agent=` — repeatable across dimensions,
+    ANDed, each a single token. A task-scoped read matches every event of that
+    task; `status` matches what the event announces (a creation's `to.status`, a
+    claim's destination).
+  - The answer gains `filteredCount` = events inside the time window the
+    subscription dropped, next to `count` (returned) and `truncated` (matched but
+    paged out). `count: 0, filteredCount: 7` reads as "7 things you chose not to
+    see" — counts, never silence.
+  - `nextTs` is the **read cursor**, not "the newest event in the page": it stops
+    at the oldest filtered event, so changing the filter later can still reach
+    events the cursor never passed. An unfiltered read is unchanged.
+  - `nextTs` is therefore pinned while a filter keeps dropping events. If the
+    500-event cap evicts the pinned event, the existing `gap` warning reports it.
+  - An unknown dimension (a param this board does not read) **widens** — it is
+    never a constraint and never an error, so a newer client against an older
+    board sees more than it asked for, never less. A well-formed value that names
+    something the board never emits narrows to zero, explicitly.
+  - An invalid value for a known dimension is `400 INVALID_FILTER` with the same
+    envelope shape and actionable example as `INVALID_SINCE`.
+  - Filters are per read: the cursor is still just a timestamp, so nothing is
+    stored client-side.
+
+- 47f2030: **Notification feed: a follower is woken by an append instead of polling every 2 s.**
+  `vibeflow notifications --follow` keeps a connection to the board instead of
+  asking it the same question 30 times a minute:
+
+  - `GET /api/notifications?wait=<ms>` **holds** the read open until an event is
+    appended or the bound expires — one request per follower per 20 s while the
+    board is quiet, with no added delay when something happens.
+  - The answer carries a `wait` object saying how it ended: `ready` (answered at
+    once — first read, a page already waiting, or a gap to report), `event`
+    (released by an append), `timeout` (the bound expired). The follower decides
+    its transport from that field alone; timing is never used to guess.
+  - A wait that expires answers an **empty page** with `nextTs` unchanged and
+    `gap: false`: a quiet interval is not lost data, so it is never reported as
+    one. `nextTs` never advances over anything unseen.
+  - A held read is only held when the caller already has everything stored, so
+    waiting can never delay an event it has not seen.
+  - **The 2 s poll remains the fallback.** A board that predates this sends no
+    `wait` field; the follower then sleeps and polls exactly as before, and the
+    local feed still reads `.vibeflow/notifications.jsonl` directly when no board
+    is running.
+  - `--follow`'s help text no longer promises a fixed poll interval.
+
+- 026c920: `vibeflow notifications` can now be subscribed: a `.vibeflow/notifications-filter.json` config file plus repeatable `--filter-<dim>` flags (taskId, type, actor, status, taskType — repeats are OR within the dimension) narrow what the follower reads SERVER-SIDE, so filtered events are dropped by the board and reported through `filteredCount`, never filtered client-side after the fact. The loader is strict and loud: a missing file is the silent default, an unreadable or invalid-JSON file warns once and follows unfiltered (never a silent empty feed, never a crash), an invalid value drops that dimension while the rest of the file still applies, and an unknown key is warned and ignored. Flags merge over the file and win per dimension; `--no-filter` (alias `--filter-reset`) bypasses the file entirely. Values serialise as repeated query params (`actor=a&actor=b`) and blank elements are never emitted. On `--follow`, a preview line (`filters: type=task.comment · 3 events in window, 1 delivered, 2 filtered`) prints at startup and reprints whenever the numbers change, straight from the server's `filteredCount`; a board that answers 400 to the filter gets one warning and the follower continues unfiltered instead of dying. The direct local file read resolves `taskType` from the project's own task list, matching the served route's behaviour.
+- 045b73c: The notification feed's subscription grows two dimensions and one deliberate contract change. `?actor=<name>` narrows to events written by that actor — a board write never satisfies an agent's actor — and `?taskType=<type>` narrows to tasks of that type, resolved by the board from its own task list; a read with no resolver matches NOTHING rather than widening (an event never carries its task's type). A REPEATED query param is now OR within that dimension (`?agent=a&agent=b` matches either) instead of being silently ignored as "no constraint"; across dimensions it is still AND, and a blank element still widens rather than narrows. Every element of a repeated param is validated: one bad element answers `400 INVALID_FILTER` naming the dimension and the element's position. `filteredCount` still counts every dropped event and the cursor still stays pinned behind them. The local board (`/api/notifications`) and the hosted feed (`/api/v0/notifications`) implement the same six dimensions with the same semantics, and `listTaskClaims` scopes the panel's `current` claim through the same OR rule.
+- c4b38c7: `vibeflow notifications --follow` now survives the network instead of dying on it.
+
+  Before, any failed poll — a deploy, a proxy reset, a single 503 — stopped the heartbeat, unregistered the watcher and ended the process. The agent went silent for good, and nothing announced it.
+
+  Now the follower classifies the failure and acts:
+
+  - **retry** transport failures, timeouts, 408/425/429 and 5xx, with bounded exponential backoff (500 ms → 30 s cap) and **full jitter**, so followers woken by the same outage don't retry on the same beat. A `Retry-After` from the board is obeyed (capped).
+  - **recover** from an expired cursor (`INVALID_SINCE`): drop the cursor, resume from the newest events, and say so — some may be missed, and silence there would be a lie.
+  - **stop** only when waiting cannot help: no project link, a usage refusal, or 401/403/422.
+
+  During an outage the watcher registration stays alive (a flaky feed path is not a dead board), the `--exec` child keeps running, and on recovery it re-announces immediately rather than waiting for the next heartbeat. One dim line when the feed goes down, one when it comes back — never one per attempt. The dedupe memory is bounded, so a follower left running for days doesn't grow.
+
+- 4245d59: Send → agent on the task card and the detail header: a shared `SendToAgentButton` in `@vibeflow-tools/ui` docked inside the card's existing actions cluster (always in its own in-flow box, so the card rect never shifts with the roster, on hover or on focus) and in the panel header through the existing `chat` endpoints — an unwired host renders neither, never a guessed route. The roster is read from the subscribers route ON OPEN ONLY (no background poll): the popover lists live rows with their optional status, the most-recently-active row first, Escape/outside-click/scroll close it, and it is keyboard- and touch-reachable (no hover-only gating). Selecting a row posts the shipped `POST {feed}/message` route with the default addressed comment `@<agent> <title> — <board url>` — an ordinary addressed `task.comment`, no new event vocabulary, never a send on hover or render. Server refusals surface inline: 409 `NO_LIVE_AGENT` adopts the roster it carries (flipping the trigger to its disabled "no live agent" tooltip), 429 and 400 render as inline error lines. Empty roster ⇒ disabled trigger with the tooltip.
+- c8dced1: **A task's detail panel now shows its own activity log.**
+
+  The board's notification feed is narrowed to the open task (`?taskId=`), so an
+  open panel lists what actually happened to that task — claimed, updated, status
+  moved, verified — each row stamped with how long ago it happened. The header
+  stamps the last successful read, so a log that stops refreshing says how old it
+  is instead of posing as live, and a failed refresh keeps the rows already read.
+  An older board ignores the task-scoping parameter and answers the whole feed;
+  the panel keeps this task's events only, never a mixture.
+
+  The log is read-only and carries no "now working on" line: the feed records what
+  was delivered, so it is only ever honest in the past tense.
+
+- 14dacc7: `POST /api/notifications/message` — the addressed-comment route behind the board's send→agent button: `{ taskId, subscriberId, text }` writes an ordinary addressed `task.comment`, so no new event vocabulary exists. The security limits are enforced server-side in refusal order: text trimmed 1..500 chars else 400 `INVALID_MESSAGE`; the addressed `subscriberId` must be in the live subscriber registry right now (checked BEFORE any write) else 409 `NO_LIVE_AGENT` with the roster — an expired follower never receives a message; the task must exist (404, never a minted stub record); then an in-memory rate limit of 1 message per 5 s per (board, subscriberId) answers 429 `RATE_LIMITED` with `retryAfterMs`. The limiter is deliberately not persisted — it dies with the process — and is keyed per subscriber, never per board, so one chatty tab cannot silence everyone. The comment is stored with the board member as author (server attribution: `VIBEFLOW_ACTOR` is never attribution), notified as `task.comment` and broadcast as a panel invalidation, exactly like the plain comment route. Exports `CHAT_MESSAGE_MAX_LENGTH` (500) and `CHAT_RATE_LIMIT_MS` (5000); the hosted board enforces the same limits and the same refusals.
+- fce0341: **A task's detail panel can say who is working on it — and stops saying it when
+  that stops being true.**
+
+  A follower now reports the task its agent was last seen taking up: the claim is
+  set from a delivered claim / in-progress event, cleared when the task leaves
+  in-progress, and carried on the heartbeat the follower already sends. It rides
+  the same feed answer the per-task activity log already reads, so the panel asks
+  once instead of twice.
+
+  The claim expires. One clock is the follower's own liveness — an entry whose
+  heartbeat stops is gone, claim included, so a claim can never outlive the
+  process that made it. The other is the work itself: a follower that has
+  delivered nothing for that task for 90 seconds stops claiming it, so an agent
+  that went quiet reads as `idle, watching` rather than as a frozen "working on"
+  line. The panel applies the same age rule a second time, so a claim that
+  arrives stale from a board that did not filter it still renders as idle.
+
+  Hosted notes for the next release: the release must also serve the live claims
+  on the notifications read and accept them on the subscriber heartbeat, and the
+  app has to pass its notifications endpoint to the panel — the package is
+  consumed as published, so that wiring is a release-time change, not a local
+  patch.
+
+- 283753c: **The "Watching" badge — who is following this board's notification feed.**
+
+  A compact pill in the board header (`Watching N`, next to the existing action
+  pills) counts the agents currently subscribed to the board's notification feed.
+  Clicking it lists the live followers and, for each, the last event it actually
+  delivered (`task.claim ifhh7q2 · 12 s ago`), falling back to `user — N agents`
+  when an older board answers counts only. It is read-only; a browser tab is
+  never counted as a watcher.
+
+  **A subscriber is an explicit follower**, not a socket:
+
+  - `vibeflow notifications --follow` registers on start, heartbeats every 30 s,
+    and unregisters on Ctrl-C (`SIGINT`/`SIGTERM`) and on a failed feed read — a
+    `finally`-style exit, so a killed follower never leaves a ghost.
+  - Liveness is a 90 s TTL: a follower that dies without a clean exit disappears
+    from the badge within the TTL. Nothing is persisted; a server restart starts
+    at 0 (the same visible trade the event ring documents).
+  - `subscriberId` is random per follower process; `agent` is `$VIBEFLOW_ACTOR`
+    when set, else `agent`; the user label is the authenticated account's name
+    (else email) on the hosted board, and `local` on the local board.
+  - `activity` (optional) is the last feed event the follower DELIVERED —
+    `{ taskId?, type?, at }`, where `at` is the delivery time, never the event's
+    own timestamp. A follower that has delivered nothing sends none; a malformed
+    one is dropped, never a failed heartbeat. The UI derives "idle, watching"
+    from a live heartbeat with a stale delivery; the registry only reports facts.
+
+  **Routes (both surfaces, 1:1):**
+
+  - Hosted: `GET|POST /api/v0/notifications/subscribers`,
+    `DELETE /api/v0/notifications/subscribers/:id` (`tasks:read` + board scope).
+  - Local: `GET|POST /api/notifications/subscribers`, same DELETE, no auth (the
+    local board's existing rule). The badge reads the local board's route; the
+    hosted board passes `X-Vibeflow-Scope`.
+
+  `POST` is also the heartbeat (`{ subscriberId, agent, activity? }`); `GET`
+  answers `{ total, byUser: [{ user, agents }], byAgent: [{ agent, count }],
+subscribers: [{ subscriberId, user, agent, registeredAt, lastSeenAt,
+activity? }] }` (the aggregates are unchanged for older consumers); `DELETE`
+  is idempotent (`{ removed, total }`) so a retrying follower is not an error.
+
+  - The badge polls the roster only while its popover is **open**; a closed badge
+    reads once and stays quiet. The previous always-on 10 s poll broke the board's
+    idle contract (the stage idle gate asserts zero requests over 30 s) — found by
+    that gate, not by a user.
+
+- b34266d: **The Watching popover can show what an agent is doing right now.**
+
+  A follower that has set a free-text status (`vibeflow agents status "<text>"`) gets ONE extra line under its activity row in the "Watching" popover: an amber `status` label, the report, and its age in the badge's own `41 s ago` wording. Absence stays absence — a follower that never sent one gets no line, never a placeholder. Past five minutes the line goes muted and reads `idle` with the raw text gone, so a stale report can never lie about freshness; a long report ellipsises instead of widening the popover.
+
+  Counts, aggregates and the legacy `user — N agents` fallback are untouched, and the badge's polling contract is unchanged: open-only refreshes, exactly one read while closed.
+
+### Patch Changes
+
+- 0a8155b: The per-task agent activity log now lives in the panel's **Activity** tab instead of Details, where its deliveries belong next to the discussion. The tab tells one story: the log on top, the comment composer and timeline below. To make the move deduplicating rather than additive, the feed stops rendering its own "Task created" / "Task edited" lifecycle rows whenever the log is mounted — the same fact never appears twice on the tab. In-session change rows ("status → done") stay, because they name a destination the persisted log cannot know.
+- 9314142: A chat with an agent that does not accept typed input now says so: the composer is disabled and labelled "This agent is view-only" instead of accepting lines that would be dropped. Agents declare this themselves — `vibeflow agents chat --stream --input off`.
+- 53e414a: A change made from the local board's own data layer now reaches a watching agent.
+
+  The board has two write paths and only one of them told the notification feed what happened: the HTTP routes confirm their effects as events, while the board's internal data layer sent a UI update and stopped there. So a status change or a comment made from the kanban through that path was invisible to `vibeflow notifications --follow`, even though the card on screen changed.
+
+  Both paths now go through one seam, so the projection, the noise filter (a bookkeeping-only patch still emits nothing) and the vocabulary cannot diverge. Comment edits and deletions still emit nothing, exactly like the HTTP path.
+
+- 8236ff0: The card's Send→agent trigger now reveals on hover exactly like the other actions in the card's top-right cluster (the advance chevron and the copy pill): it rests at `opacity: 0` with its 22px box still in flow, lights up on card hover (hover-capable pointers only, `0.6` and tappable on touch), on its own keyboard focus, and is suppressed mid-drag — never `display: none`/`visibility: hidden`, so the card's rect cannot shift and the button stays in the tab order. The reveal class is passed only by the card's cluster; the detail-panel header twin of the same component carries no class and stays always visible.
+- fb0a8f0: `notifications --follow` prints one line for a burst of changes to the same task. A run of task updates is held for a couple of seconds (never more than five), so a follower sees the newest state of that task instead of every intermediate step — while a comment, a deletion or a claim flushes that task's burst and appears immediately. A burst still waiting when the follower stops is printed before it exits.
+- 68b4784: `task.comment` notifications now say WHAT was written: `to.text` carries a preview of the comment body, hard-capped at 500 characters with an `…` marker when it was cut.
+
+  The existing fields are untouched — `to.commentId` locally, `to.comment: "added"` on the hosted ring — so filters, digests and the activity log keep working unchanged. The preview is additive and honest: an emit site that did not know the body sends none, and such an event carries `commentId` alone, exactly as before. The local board and the hosted ring cap at the same number with the same marker.
+
+- abc7e82: The human-readable notification line now prints the comment preview (`to.text`) whole, so every client surface — `--json`, `--exec` (the harness's stdin), `get_notifications` and the terminal line — delivers the same capped text to the agent.
+- 1d24405: **A stalled delta push now fails loudly instead of reporting a partial board as converged.**
+
+  `vibeflow push` reads the board's inventory page by page. A server that kept
+  returning the same cursor (or an empty page with a cursor still set) made that
+  loop re-read the same window until its ~10,000-page cap and then hand back a
+  partial inventory — so a push could announce "already on the board" for tasks
+  it never saw. Pagination now refuses a non-advancing cursor, refuses an empty
+  page that still asks for another page, and refuses a partial inventory at the
+  cap, all with an explicit error naming the stalled cursor.
+
+- 4805cb3: **A 0-byte file is no longer dropped from the delta push while the summary counts it.**
+
+  `vibeflow push` on the delta path skipped every file whose bytes were empty —
+  including a real 0-byte file — while the run summary counted it, so a push
+  could report N files sent when the board received N-1. An emptied payload is
+  only the marker for "the board already has this file"; a genuine 0-byte file is
+  sent (it costs nothing) and the summary is now derived from the same rule the
+  archive writer uses, so the two can never disagree again.
+
+- 7315276: **Opening another task no longer shows the previous task's attachments.**
+
+  The details panel had no out-of-order guard on its attachment fetch. Open a task,
+  switch to another before the first response lands (a slow connection, a long file
+  list) and the late response painted the first task's file list, screenshot and
+  count onto the one in front of you. Each loader now tags its own request and drops
+  a response a newer request has superseded.
+
+- 6595413: A watcher now stops when the session that started it goes away, instead of staying on the "Watching" list forever.
+
+  Closing the harness (or the terminal) left the `notifications --follow` process orphaned: it was reparented, kept heartbeating, and the badge kept listing an agent that was long gone. Three ways a follower could die without unregistering are now handled:
+
+  - **SIGHUP** — what a closed terminal or a dying parent actually sends, and Node's default for it is to exit _without_ running handlers, so the unregister never happened.
+  - **Being orphaned** — the follower remembers its parent pid and stops if it changes, which is exactly what happens when pi is closed or hard-killed.
+  - **A broken stdout pipe** — a dead reader used to throw `EPIPE` as an uncaught error, killing the process with a stack trace and no unregister.
+
+  All three take the graceful path, so the badge drops to zero immediately instead of waiting out the 90 s subscriber TTL.
+
+  A watcher that must outlive its parent belongs under a supervisor, where the parent pid is a real supervisor.
+
+- c8597de: `get_file` (CLI and MCP) no longer answers `FILE_NOT_FOUND` for a file the task lists. The hosted task-files list deliberately carries no `id` — the fileId rides inside each row's `url` — but the download request rebuilt the path from the bare filename, and the download route resolves by `taskFiles.id` only, so every name-addressed fetch 404'd. The client now reads the fileId out of the row's `url` (falling back to `id`/`fileId`, then to the name for a row that carries none), matches a caller-supplied fileId against that same address, and sends the same `X-Vibeflow-Scope` board scope the rest of the v0 reads send. Pinned by a regression test: a row the list hands out is a row the download fetches, byte-identical, while a genuinely absent file still answers `FILE_NOT_FOUND`.
+- 55d8cc8: An HTML attachment now previews INSIDE the preview modal — a fully sandboxed iframe (`sandbox=""`: unique origin, no `allow-scripts`, no `allow-same-origin`, so stored HTML renders but never executes against the app) — instead of opening in a new tab as a `blob:` URL. Saving that tab named the file after the blob's v4 id (`8257bad7-78ad-483e-9720-ec706849d407`) instead of the real name; the modal's `download={name}` link is now the only download, so the saved name and bytes are the file's own. The local board and the hosted board take the same path (parity), `FileItem`'s "Open in new tab" label becomes "Preview" (it no longer opens a tab), and both boards' CSP gains one directive — `frame-src 'self' blob:` — because `default-src 'self'` blocked `blob:` framing; the frame is sandboxed, `frame-ancestors 'none'` is untouched, and the addition mirrors the existing `img-src … blob:` precedent. Pinned by a real-browser e2e (sandbox attributes, single page, `suggestedFilename() === file.name`, sha256 equality), a ui unit test, and CSP pins on both boards.
+- 531bdbb: **MCP refusals now carry the protocol `isError` flag**, so a client that trusts the MCP result — instead of parsing Vibeflow's own envelope — no longer reads a refused tool call as a success.
+
+  Every MCP tool refusal already returned `{ok:false, error:{code, message, retryable, suggestion?}}` as its text content, but the result object itself was a normal, successful tool result. A client checking `isError` (the standard way to detect a failed tool call, and the only signal many clients look at) therefore got `undefined` and reported the refusal as a successful call whose payload merely happened to say `ok:false`.
+
+  The refusals now also set `isError: true` on the result, across every MCP surface that shares the dispatch — stdio, HTTP, and the agent chat server. The JSON text is unchanged, so envelope-aware clients keep reading exactly the same shape; successful calls are unchanged and carry no `isError` key at all.
+
+- 0273d7c: Notification filters can now EXCLUDE, not just include: a value whose first character is `!` drops instead of selects, so "everything except the bookkeeping updates" is one flag — `--filter-type '!task.update'`, `--filter-actor '!board'`, or `"type": ["!task.update"]` in `.vibeflow/notifications-filter.json`. Includes still OR within a dimension, excludes are subtracted from that OR, and a dimension with only exclusions keeps everything else. A bare `!` is refused as a malformed value (HTTP 400 `INVALID_FILTER` on the feed route, a dropped dimension with a warning in the config file) instead of quietly widening — and the status spelling rule applies to the excluded token too (`!in-progress` matches `in_progress`). Nothing else about the wire changes: the marker rides the ordinary value, so `?type=!task.update` is the whole contract.
+- e7c4648: Notification-filter honesty and parity between the local board and the hosted board. Two defects found while re-verifying the shipped filters end to end:
+
+  1. **`status` now means the same thing on both backends.** The local board announces `in-progress` (hyphen) while the hosted board carried the stored value verbatim (`in_progress`). The status filter compared raw strings, so `?status=in-progress` — the only spelling the CLI documents, and the one a follower writes in its filter file — matched ZERO hosted events. The filter now compares a normalised token (`_`→`-`, lowercased) on both backends; the status set is closed, so this can only fold the two spellings of one status, never widen to another one. `--filter-status in-progress` and `in_progress` now select the same hosted events.
+  2. **A one-shot filtered read is no longer silent.** `vibeflow notifications --json` now carries `filteredCount` in its envelope, and human mode prints the same `filters: … · N events in window, M delivered, K filtered` preview line `--follow` already printed. Before, `no notifications` from a filtered read was indistinguishable from an empty feed, and a machine consumer that only saw `count` could not tell the two apart. The preview is suppressed when the board refused the filter and the read fell back to unfiltered — saying `filters: …` over a page produced without them would be a lie.
+
+- 7c4d0d2: A standing notification filter can now live in the user's home: `~/.vibeflow/notifications-filter.json`, same schema as the project file. It applies to every project, so an agent that works across many repos configures its subscription once. Precedence is per dimension — flags beat the project file, the project file beats the user file, and an explicit `[]` in the project clears the user's constraint for that project. `--no-filter` / `--filter-reset` bypasses BOTH files; a broken user file warns once and names itself instead of silently following unfiltered.
+- 715c495: A notification follower that dies is restarted, and a quiet death is no longer silent.
+
+  After a long idle the feed could stop for the rest of a session without a word. The extension starts the follower once and never again: when the process exits it only forgot about it, and it reported nothing for a **clean** exit — which is exactly what the follower's own graceful paths produce (a hang-up, a closed pipe, a vanished parent). So a stopped feed looked identical to a quiet board.
+
+  The extension now supervises it: any exit is reported once, a restart follows with a bounded backoff (1 s up to 60 s, then it stops trying and says so), and — the part that matters for not losing events — a restart **resumes from the last event actually delivered** instead of from now, so what was published during the gap is not skipped.
+
+- 3ccca7b: A local notification log that was deleted or cleared is now reported as a `gap` instead of as silence.
+
+  The two "1:1" notification backends answered `gap` differently for an empty store with a `since` cursor: the hosted ring said `true`, the local store said `false`. Neither was wrong — memory has no persistence, so an empty ring can only mean a restart took the events, while an empty JSONL usually means nothing was ever written — but the difference was unstated, and one case was genuinely dangerous: a follower holding a cursor against a **destroyed** local log was handed an empty page and told nothing was lost, so it advanced past events that no longer existed.
+
+  A `.vibeflow/notifications.epoch` marker (written on the first event, never removed by a reset) makes the two cases distinguishable. Now:
+
+  - a fresh project with a `since` cursor reports no gap — nothing was lost;
+  - a log that once held events but is now empty reports a gap, with the same "events you never saw are gone" meaning the hosted ring gives;
+  - both headers say plainly where the two backends differ instead of claiming they are identical.
+
+  Residual, documented: a project whose log was destroyed _before_ any event was appended after this change still looks fresh.
+
+- 769e4e9: `vibeflow notifications filter` — set the follower's subscription without hand-editing JSON. Bare reads like `--show` and prints the effective value per dimension plus where it came from (`flag` / `project` / `user`), so the command can never disagree with what the follower runs. `--set dim=v1,v2` replaces a dimension (comma = OR, `dim=` clears), `--add dim=v` appends and dedupes, `--unset dim` removes, `--clear` empties the filter, `--check` validates and exits 2 on a problem without writing, and `--global` targets the user-level `~/.vibeflow/notifications-filter.json`. Every value is validated with the follower's own rule before anything is written — a bad value refuses the entire write rather than half-applying a filter — unknown keys already in the file survive a rewrite, and the file is replaced atomically.
+- 95b43a3: **Annotations on a customer page no longer vanish silently.**
+
+  `submitTask` posted the create request with a content type and nothing else,
+  while every other overlay call (list, done, delete, baseline) sends
+  `X-Overlay-Api-Key`. On a foreign origin there is no session cookie, so the key
+  is the only credential the route accepts — it answered **401** and the popover
+  closed as if saved, discarding the annotation without a trace.
+
+  The create now uses the same `mutationHeaders()` helper as PATCH/DELETE, so an
+  embedded overlay can create tasks again. Reproduced against the local stack with
+  a real board and key (`POST … 401 {"error":"Unauthorized"}` → task missing), and
+  covered by `tests/unit/client/overlay-submit-headers.test.ts` (create sends the
+  key when configured, none when not).
+
+- a35b1f3: **`vibeflow pull` can no longer leave a half-applied local store.**
+
+  A pull that hit an I/O error partway through its merge — a full disk, a
+  permissions change, the process being killed — could stop between two files,
+  leaving some tasks updated and the rest untouched. The write phase now records
+  an undo journal before it touches the store: a failed write rolls every write
+  back and says so in the error, and a journal left behind by a killed run is
+  undone by the next pull before it plans anything. A pull is either fully
+  applied or fully unchanged.
+
+- c6e2b26: **A push no longer comes back at the agent that pushed it.**
+
+  The echo-filter header (`X-Vibeflow-Agent`) was only stamped on ordinary task
+  writes. Every bulk path — `vibeflow push` (the one-by-one create loop and the
+  tree import), link replay, file uploads, the delta archive, and the local
+  board's `POST /api/push` — sent no agent at all, so a follower was handed back
+  the events its own push caused.
+
+  All of them now build the header from one function (`agentHeader()`), the same
+  `resolveAgentIdentity()` the rest of the CLI uses. With no identity there is no
+  header — an unidentified write is delivered, because silence must never come
+  from an unknown identity.
+
+- 59a72a0: The task panel no longer shows a separate activity log above the discussion. One timeline per task: comments, files and the changes made to it, in the order they happened.
+- 4792a0f: The per-card agent status line is gone from kanban task cards. The `agent · verb · age` line (ageing to `idle, watching`, fed by one board-scoped activity read) was removed together with the task-scoped chat drawer — cards show no agent status, and the board issues no board-wide activity request at all. What stays: the detail panel's `ACTIVITY LOG` (Details tab, its own `?taskId=&limit=20` read), the Watching badge/popover, and the send→agent button. An agent-scoped 1-1 chat is planned as the replacement, not in this release.
+- 07f5e45: The task-scoped agent chat drawer is gone from the detail panel. Chat belongs to an agent, not to a task: the drawer rendered every comment a second time on the Activity tab, and it shipped ahead of the agent-scoped chat that will replace it. The panel shows Details / Activity / Files again, and a comment renders once. The send→agent button (panel header and card hover) is unchanged — it still uses the same host-wired endpoints. The drawer component stays in the library for the planned agent-scoped chat; nothing mounts it in a task panel.
+- 07bda1e: `tasks --edit <id> --set-status review --report-file report.md` now works on the hosted board.
+
+  It answered `Task not found` for a task that plainly existed, because the flag was written for the local store in two places: the precondition probe read the **local** task list even after the id had already been resolved through the online detail request, and the upload wrote to the **local** file store — which on the hosted board would have put the report beside a task the board does not own. So the documented Research submission (report + review in one command) could not be performed online at all; agents had to attach the report with `tasks --attach` and then transition separately.
+
+  The probe now reuses the task the resolver already returned, and the upload goes through the same shared operation `tasks --attach` uses, so the local store and the v0 upload cannot diverge again. Local mode behaves exactly as before: the report replaces any previous one and the source file is consumed.
+
+- 2b731c4: The board's Watching roster now reports which agents are actually streaming, so the popover can tell a watcher apart from a clickable chat instead of letting a click end in "no such streaming agent".
+- 3b1c9f4: Security: ship patched `ws` and `cross-spawn`. `ws` moves to `^8.23.1` (GHSA-37g9-w4hg-h9qr) and the transitive `cross-spawn` is floored at `^7.1.1` (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) — the board's websocket client/server and the CLI's child-process spawning both run on these. No behaviour change; the shipped audit now reports no high or critical advisories.
+- e48fbc0: Subscriber + chat route hardening (deep-review P2): `POST /api/notifications/subscribers` picks its branch by the `agent` KEY — the heartbeat carries identity, so a body with BOTH `agent` and `status` refreshes `lastSeenAt` AND applies the status, while the one-shot `{subscriberId, status}` update from `vibeflow agents status` still never touches liveness (branching on the `status` key alone would have let a future heartbeat expire a LIVE follower in one TTL). `POST /api/notifications/message` releases its rate-limit stamp when the comment write fails, so one failed send no longer consumes the sender's 5 s budget — the stamp taken before the await still fences the racing second send. Both host twins (local + hosted `web`) carry the same two rules.
+- 9746c6c: The Watching badge no longer lists the same agent several times.
+
+  A follower's registry key was a random UUID minted per process, so every restart registered a **new** subscriber and the badge counted the same agent again — the reported symptom was "8 agents following" with eight identical rows named `agent`, all carrying the same delivered event, from eight follower processes started over one session.
+
+  The key is now derived from the agent identity: `pi-<pid>` (the pi session — a restarted follower inside it is the same agent) or `$VIBEFLOW_ACTOR` (an explicit name). Re-registering is idempotent by design, but only when the key is the same, so a restart now replaces its own row instead of adding one. Different sessions have different pids, so two real agents stay two rows, and a follower with no identity at all still gets a random key — nothing distinguishes those, and a shared key would hide the second one.
+
 ## 0.28.3
 
 ### Patch Changes
