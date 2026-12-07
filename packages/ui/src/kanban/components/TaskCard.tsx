@@ -89,8 +89,6 @@ interface Props {
       sendToAgent?: {
             endpoint: string;
             subscribersEndpoint: string;
-            /** The board's viewer — sends go to THIS user's agents only. */
-            currentUser?: string;
             headers?: Record<string, string>;
       };
       /**
@@ -787,9 +785,6 @@ export const TaskCard = React.memo(function TaskCard({
                                   Copy stays flush right. */}
                               {sendToAgent !== undefined && (
                                     <SendToAgentButton
-                {...(sendToAgent.currentUser !== undefined
-                  ? { currentUser: sendToAgent.currentUser }
-                  : {})}
                                           endpoint={sendToAgent.endpoint}
                                           subscribersEndpoint={
                                                 sendToAgent.subscribersEndpoint

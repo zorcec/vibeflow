@@ -43,8 +43,6 @@ import { feedGet, useHeadersRef } from "../feed-request";
 export interface SendToAgentSubscriber {
   subscriberId: string;
   agent: string;
-  /** Who owns this follower — the rule that keeps sends to YOUR agents only. */
-  user?: string;
   /** Optional follower status (ticket c9ei8dck7) — absent stays absent. */
   status?: { text: string; at: number };
 }
@@ -87,14 +85,6 @@ interface Props {
   taskId: string;
   /** The task's current title — half of the default addressed text. */
   title: string;
-  /**
-   * The board's viewer. Owner decision (2026-12-07): a send goes to the
-   * viewer's OWN agents — one click straight to it when there is exactly one,
-   * the picker only when several of this user's agents watch. Absent = the old
-   * "pick from anyone" behaviour, so a host that has no identity yet is not
-   * silently broken.
-   */
-  currentUser?: string;
   /** Trigger box, px: 22 in the card cluster, 26 among the panel's header buttons. */
   size?: number;
   /**
@@ -112,7 +102,6 @@ export function SendToAgentButton({
   headers,
   taskId,
   title,
-  currentUser,
   size = 22,
   className,
 }: Props) {
@@ -127,34 +116,6 @@ export function SendToAgentButton({
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const popoverRef = React.useRef<HTMLDivElement>(null);
   const [headersRef, headersKey] = useHeadersRef(headers);
-
-  // ── A ONE-SHOT read on mount, only to know whether this user has an agent at
-  // all: the hidden state has to be decided before any click (owner: "if there
-  // are no user agents watching, hide the action"). One read, never a poll. ──
-  React.useEffect(() => {
-    if (currentUser === undefined) return;
-    let cancelled = false;
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const res = await feedGet(
-          subscribersEndpoint,
-          headersRef.current,
-          controller.signal,
-        );
-        if (cancelled || !res.ok) return;
-        const body = (await res.json()) as { subscribers?: unknown };
-        if (cancelled || !Array.isArray(body.subscribers)) return;
-        setRoster(parseSubscriberRows(body.subscribers) as unknown as SendToAgentSubscriber[]);
-      } catch {
-        /* no roster read: the action stays as it was */
-      }
-    })();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [currentUser, subscribersEndpoint, headersRef]);
 
   // ── Roster: fetched when the popover OPENS, never on a timer. ──
   React.useEffect(() => {
@@ -215,19 +176,6 @@ export function SendToAgentButton({
     };
   }, [open, close]);
 
-  // YOUR agents only: a send can never reach someone else's follower.
-  const mine = React.useMemo(() => {
-    if (roster === null) return null;
-    if (currentUser === undefined) return roster;
-    const me = currentUser.toLowerCase();
-    return roster.filter((row) => (row.user ?? "").toLowerCase() === me);
-  }, [roster, currentUser]);
-  // The scoped rules apply only when the host KNOWS who is viewing: a host with
-  // no identity yet keeps the pre-existing picker (never a silent regression).
-  const scoped = currentUser !== undefined;
-  // Nobody of mine is watching ⇒ the action does not exist, and it takes no
-  // space (owner: "it also should not take the space in the UI").
-  if (scoped && mine !== null && mine.length === 0) return null;
   const knownEmpty = roster !== null && roster.length === 0;
   // Disabled only once the roster is KNOWN empty (and not while its own
   // popover is open, so the answer can be shown and dismissed).
@@ -277,12 +225,6 @@ export function SendToAgentButton({
         if (disabled) return;
         if (open) {
           close();
-          return;
-        }
-        // Exactly one of my agents: send without a picker (owner's rule). The
-        // picker exists only to disambiguate several of MINE.
-        if (scoped && mine !== null && mine.length === 1) {
-          void send(mine[0]);
           return;
         }
         const rect = triggerRef.current?.getBoundingClientRect();
@@ -363,7 +305,7 @@ export function SendToAgentButton({
         >
           Reading agents…
         </div>
-      ) : (mine ?? roster).length === 0 ? (
+      ) : roster.length === 0 ? (
         <div
           data-role="send-to-agent-empty"
           style={{ color: "var(--t-text-muted)", padding: "4px" }}
@@ -371,7 +313,7 @@ export function SendToAgentButton({
           {SEND_TO_AGENT_DISABLED_TIP}
         </div>
       ) : (
-        (mine ?? roster).map((row) => (
+        roster.map((row) => (
           <button
             key={row.subscriberId}
             type="button"

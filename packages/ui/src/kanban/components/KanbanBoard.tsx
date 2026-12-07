@@ -423,8 +423,6 @@ interface Props {
   sendToAgent?: {
     endpoint: string;
     subscribersEndpoint: string;
-    /** The board's viewer — sends go to THIS user's agents only. */
-    currentUser?: string;
     headers?: Record<string, string>;
   };
 }
