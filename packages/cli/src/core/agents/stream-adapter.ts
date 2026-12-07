@@ -89,6 +89,26 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
   const factory =
     options.socketFactory ?? ((url: string) => new NodeWebSocket(url) as unknown as AdapterSocket);
   const socket = factory(options.url);
+  let socketOpen = false;
+  /** Sends the hello exactly once, whoever gets there first. */
+  let hello: (() => void) | null = () => {
+    send({
+      t: "hello",
+      v: STREAM_PROTOCOL_VERSION,
+      token: options.token,
+      agent: options.agent,
+      harness: options.harness ?? "pi",
+      ...(options.pid !== undefined ? { pid: options.pid } : {}),
+      ...(options.taskId !== undefined ? { taskId: options.taskId } : {}),
+      capabilities: options.input === "off" ? ["stream"] : ["stream", "input"],
+    } as unknown);
+    hello = null;
+  };
+  /** Attached at CONSTRUCTION: the socket can open before `start()` is called. */
+  socket.on("open", (() => {
+    socketOpen = true;
+    hello?.();
+  }) as never);
 
   let session: PiRpcSession | null = null;
   let currentChatId: string | null = null;
@@ -258,18 +278,9 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
         clearTimeout(timer);
         settle(resolve);
       };
-      socket.on("open", (() => {
-        send({
-          t: "hello",
-          v: STREAM_PROTOCOL_VERSION,
-          token: options.token,
-          agent: options.agent,
-          harness: options.harness ?? "pi",
-          ...(options.pid !== undefined ? { pid: options.pid } : {}),
-          ...(options.taskId !== undefined ? { taskId: options.taskId } : {}),
-          capabilities: options.input === "off" ? ["stream"] : ["stream", "input"],
-        } as unknown);
-      }) as never);
+      // The socket may ALREADY be open (constructed a tick earlier): say hello
+      // now instead of waiting for an `open` event that already fired.
+      if (socketOpen) hello?.();
       socket.on("message", ((data: { toString(): string }) => onMessage(String(data))) as never);
       socket.on("close", (() => {
         clearTimeout(timer);
@@ -281,8 +292,10 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
           options.onFinished?.("closed");
         }
       }) as never);
-      socket.on("error", (() => {
-        /* the close handler reports it */
+      socket.on("error", ((err: unknown) => {
+        // A silent attach failure is the worst kind: say WHY (a refused port
+        // reads as "registration timed out" otherwise).
+        log(`socket error: ${err instanceof Error ? err.message : String(err)}`);
       }) as never);
 
       const beat = options.heartbeatMs ?? 30_000;
