@@ -219,6 +219,15 @@ export interface Task {
 
 export interface ProtoConfig {
   port: number;
+  /**
+   * Operator decision (2026-12-07): streaming an agent's chat is **on by
+   * default**, and this is the opt-OUT switch. Absent means on — that is the
+   * default, not a missing value — so a project created before this field
+   * existed behaves like every new one. It only decides whether
+   * `vibeflow agents chat` attaches; nothing ever starts without a human
+   * running the command.
+   */
+  stream?: boolean;
 }
 
 export const PROTO_DIR = ".vibeflow";

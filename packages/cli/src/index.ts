@@ -70,6 +70,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { resolveAgentIdentity } from "./core/agent-identity.js";
 import { createStreamAdapter } from "./core/agents/stream-adapter.js";
+import { nextStoredStream, resolveStreamEnabled } from "./core/agent-stream-setting.js";
 import { createNotificationCoalescer } from "./core/notifications-coalesce.js";
 import {
   NOTIFICATIONS_DEDUPE_WINDOW,
@@ -83,7 +84,7 @@ import {
 } from "./core/attention.js";
 import { resolveListLimit } from "./core/task-listing.js";
 import { DEFAULT_LIST_LIMIT } from "@vibeflow-tools/api-core";
-import { readConfig, getCurrentBranch } from "./core/config.js";
+import { readConfig, writeConfig, getCurrentBranch } from "./core/config.js";
 import {
   resolveProjectRoot,
   formatProjectRootAnnouncement,
@@ -9071,7 +9072,14 @@ agentsCommand
   .description(
     "Attach this terminal to the board as a streaming agent: the board opens chat when a human clicks this agent, and each chat is a FRESH session (nothing runs until then, nothing is kept after)",
   )
-  .option("--stream", "Stream the chat over the board's websocket (the only transport)")
+  .option(
+    "--stream",
+    "Attach (this is the DEFAULT — the flag exists to re-enable after an opt-out, and to make the choice explicit in scripts)",
+  )
+  .option(
+    "--no-stream",
+    "Opt out: stop attaching this project's agent chat (persisted in .vibeflow/config.json; --stream re-enables)",
+  )
   .option("--input <mode>", "on|off — 'off' declares a view-only agent that refuses typed input", "on")
   .option("--local", "Talk to the local board (default when the project is local)")
   .option("--online", "Talk to the linked online board")
@@ -9105,12 +9113,27 @@ agentsCommand
           return;
         }
         const projectDir = root.projectDir;
-        if (opts.stream !== true) {
-          refuseNotificationsUsage(
-            "agents chat needs --stream.",
-            "vibeflow agents chat --stream   (optionally: --input off, --online)",
-            opts.json,
-          );
+        // ON BY DEFAULT, opted out per project (owner decision 2026-12-07).
+        const storedConfig = readConfig(projectDir);
+        const enabled = resolveStreamEnabled({
+          stored: storedConfig.stream,
+          flag: opts.stream,
+        });
+        // Persist the choice whenever the flag was given, so "opt out" survives
+        // the next run instead of needing the flag every time.
+        const toPersist = nextStoredStream(opts.stream);
+        if (toPersist !== undefined && toPersist !== storedConfig.stream) {
+          writeConfig(projectDir, { ...storedConfig, stream: toPersist });
+        }
+        if (!enabled) {
+          outputEnvelope({
+            ok: false,
+            code: "STREAM_OPTED_OUT",
+            message: "Agent chat streaming is opted out for this project.",
+            suggestion: "Run `vibeflow agents chat --stream` to attach again.",
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.GENERAL;
           return;
         }
         const inputMode = opts.input === "off" ? "off" : "on";
