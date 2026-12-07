@@ -65,6 +65,12 @@ export interface WatchingStatus {
 
 /** One live follower in the badge's list. */
 export interface WatchingSubscriber {
+  /**
+   * Is this agent actually streaming (so clicking it opens a chat)? Absent on a
+   * board that does not report it — treat absent as "unknown", never as "no"
+   * (ticket vu8exw9elop8mhmmejzxty7r).
+   */
+  streaming?: boolean;
   subscriberId: string;
   user: string;
   agent: string;
@@ -374,7 +380,7 @@ export function WatchingBadge({
                 const rowStyle: React.CSSProperties = {
                   padding: "4px 0",
                   fontSize: 12,
-                  ...(onOpenChat
+                  ...(onOpenChat && subscriber.streaming !== false
                     ? {
                         display: "block",
                         width: "100%",
@@ -392,7 +398,13 @@ export function WatchingBadge({
                   <div
                     key={subscriber.subscriberId}
                     id={`watching-row-${subscriber.subscriberId}`}
-                    {...(onOpenChat
+                    {...(onOpenChat && subscriber.streaming === false
+                      ? {
+                          title:
+                            "not streaming — start `vibeflow agents chat` to make this agent clickable",
+                        }
+                      : {})}
+                    {...(onOpenChat && subscriber.streaming !== false
                       ? {
                           role: "button",
                           tabIndex: 0,

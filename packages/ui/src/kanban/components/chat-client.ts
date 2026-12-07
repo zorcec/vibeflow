@@ -90,6 +90,10 @@ function subscriberFrom(raw: unknown): WatchingSubscriber | null {
     lastSeenAt: s.lastSeenAt,
     ...(activity !== undefined ? { activity } : {}),
     ...(status !== undefined ? { status } : {}),
+    // Which rows are actually clickable (ticket vu8exw9elop8mhmmejzxty7r): a
+    // follower row and a stream agent are two registrations, so the board says
+    // whether this one can stream. Absent stays absent (unknown ≠ no).
+    ...(typeof s.streaming === "boolean" ? { streaming: s.streaming } : {}),
   };
 }
 
