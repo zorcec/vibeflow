@@ -23,6 +23,10 @@ import {
 } from "@vibeflow-tools/shared";
 import type { StreamFrameInput } from "../stream-store.js";
 import { startPiRpcSession, type PiRpcSession, type PiSpawn } from "./pi-rpc.js";
+import {
+  createSubscriberIdentity,
+  registerNotificationSubscriber,
+} from "../notifications-subscribers.js";
 
 /** Minimal socket surface, so a test can drive the adapter without a network. */
 export interface AdapterSocket {
@@ -50,6 +54,19 @@ export interface StreamAdapterOptions {
   /** Environment for the child process (tests point PATH at a scripted pi). */
   env?: NodeJS.ProcessEnv;
   heartbeatMs?: number;
+  /**
+   * The Watching roster (owner, 2026-12-07: one command, not two). An agent
+   * that streams IS an agent that is watching — the row and the chat are the
+   * same presence, so the adapter registers the SAME subscriber identity the
+   * follower would (`createSubscriberIdentity` derives one id per agent, so the
+   * two never produce two rows) on attach and on every heartbeat.
+   *
+   * Best-effort by construction: a board that refuses the registration must
+   * never stop a chat that is already attached.
+   */
+  follower?: { projectDir: string; target: "local" | "online" };
+  /** Test seam: replace the registration call (defaults to the real one). */
+  refreshFollower?: () => Promise<void>;
   /** Diagnostics (never protocol). */
   log?: (line: string) => void;
   /** Called when the server closes the socket for good. */
@@ -82,6 +99,22 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
   let pendingBytes = 0;
   let stopped = false;
   let registered: (() => void) | null = null;
+
+  const refreshFollower = options.refreshFollower ?? (async () => {
+    if (options.follower === undefined) return;
+    await registerNotificationSubscriber(
+      options.follower.projectDir,
+      options.follower.target,
+      createSubscriberIdentity(),
+    );
+  });
+
+  /** Never throws: the row is a convenience, the stream is the feature. */
+  const touchFollower = () => {
+    void refreshFollower().catch((err: unknown) => {
+      log(`watching row not refreshed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  };
 
   const send = (body: unknown) => {
     if (stopped) return;
@@ -179,6 +212,9 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       return;
     }
     if (body.t === "registered") {
+      // The Watching row is part of being attached (owner: one command, not
+      // two): the same identity the follower would use, so there is ONE row.
+      touchFollower();
       registered?.();
       registered = null;
       return;
@@ -250,7 +286,10 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       }) as never);
 
       const beat = options.heartbeatMs ?? 30_000;
-      heartbeat = setInterval(() => send({ t: "heartbeat" }), beat);
+      heartbeat = setInterval(() => {
+        send({ t: "heartbeat" });
+        touchFollower();
+      }, beat);
       heartbeat.unref?.();
     });
 

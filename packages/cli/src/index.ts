@@ -9190,6 +9190,12 @@ agentsCommand
           pid: process.pid,
           ...(inputMode === "off" ? { input: "off" as const } : {}),
           cwd: projectDir,
+          // One command: attaching also holds the Watching row, so a clickable
+          // agent exists without a second `notifications --follow` process.
+          follower: {
+            projectDir,
+            target: opts.online === true ? ("online" as const) : ("local" as const),
+          },
           log: (line) => process.stderr.write(`  ${line}\n`),
           onFinished: (reason) => {
             process.stderr.write(`  stream closed (${reason})\n`);

@@ -58,7 +58,7 @@ class FakeChild extends EventEmitter {
   }
 }
 
-function setup(input: "on" | "off" = "on") {
+function setup(input: "on" | "off" = "on", extra: Record<string, unknown> = {}) {
   const socket = new FakeSocket();
   const children: FakeChild[] = [];
   const adapter = createStreamAdapter({
@@ -74,6 +74,7 @@ function setup(input: "on" | "off" = "on") {
       return child;
     }) as never,
     heartbeatMs: 60_000,
+    ...extra,
   });
   return { socket, children, adapter };
 }
@@ -225,4 +226,39 @@ describe("pi record mapping (pure)", () => {
     const second = splitJsonl(`${first.rest}3}\n`);
     expect(second.records).toEqual(['{"c":3}']);
   });
+
+  it("holds the Watching row: refreshes on registration and on every heartbeat", async () => {
+    let refreshes = 0;
+    const { socket, adapter } = setup("on", {
+      heartbeatMs: 40,
+      refreshFollower: async () => {
+        refreshes += 1;
+      },
+    });
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    // Registration is part of being attached — the row appears now, not when a
+    // second `notifications --follow` happens to start.
+    expect(refreshes).toBeGreaterThanOrEqual(1);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(refreshes).toBeGreaterThanOrEqual(2);
+    adapter.stop();
+  }, 5000);
+
+  it("a failing row refresh never breaks the stream", async () => {
+    const { socket, adapter } = setup("on", {
+      refreshFollower: async () => {
+        throw new Error("board refused the roster");
+      },
+    });
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started; // must not reject because the roster call failed
+    socket.deliver({ t: "open", chatId: "chat_1" });
+    expect(adapter.sessionRunning()).toBe(true);
+    adapter.stop();
+  }, 5000);
 });
