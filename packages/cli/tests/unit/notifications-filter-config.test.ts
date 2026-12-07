@@ -51,7 +51,8 @@ function writeConfig(contents: string): void {
 describe("loadNotificationsFilter — the config file", () => {
   it("a missing file is the default: no filter, no warning", () => {
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
     expect(loaded.warnings).toEqual([]);
   });
 
@@ -92,7 +93,8 @@ describe("loadNotificationsFilter — the config file", () => {
       JSON.stringify({ type: ["task.comment"], agent: ["pi-a"], bogus: [1] }),
     );
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({ type: ["task.comment"] });
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"], type: ["task.comment"] });
     expect(loaded.warnings).toHaveLength(2);
     expect(loaded.warnings[0]).toContain("`agent`");
     expect(loaded.warnings[0]).toContain("unknown dimension");
@@ -108,7 +110,8 @@ describe("loadNotificationsFilter — the config file", () => {
       }),
     );
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({ type: ["task.comment"] });
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"], type: ["task.comment"] });
     expect(loaded.warnings).toHaveLength(2);
     expect(loaded.warnings[0]).toContain("`actor`");
     expect(loaded.warnings[0]).toContain("129 characters");
@@ -118,7 +121,8 @@ describe("loadNotificationsFilter — the config file", () => {
   it("a non-array value for a known key drops that dimension", () => {
     writeConfig(JSON.stringify({ status: "in-progress" }));
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
     expect(loaded.warnings).toHaveLength(1);
     expect(loaded.warnings[0]).toContain("`status` must be an array");
   });
@@ -126,7 +130,8 @@ describe("loadNotificationsFilter — the config file", () => {
   it("invalid JSON warns ONCE and follows unfiltered (never a silent empty feed)", () => {
     writeConfig("{ this is not json");
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
     expect(loaded.warnings).toHaveLength(1);
     expect(loaded.warnings[0]).toContain("not valid JSON");
     expect(loaded.warnings[0]).toContain("following unfiltered");
@@ -135,7 +140,8 @@ describe("loadNotificationsFilter — the config file", () => {
   it("an unreadable file (the path is a directory) warns once and follows unfiltered", () => {
     mkdirSync(join(projectDir, ".vibeflow", NOTIFICATIONS_FILTER_FILENAME));
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
     expect(loaded.warnings).toHaveLength(1);
     expect(loaded.warnings[0]).toContain("unreadable");
   });
@@ -143,14 +149,17 @@ describe("loadNotificationsFilter — the config file", () => {
   it("a non-object file warns once and follows unfiltered", () => {
     writeConfig('["task.comment"]');
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
     expect(loaded.warnings).toHaveLength(1);
     expect(loaded.warnings[0]).toContain("must be a JSON object");
   });
 
-  it("bypassFile ignores the file entirely — no filter, no warnings", () => {
+  it("bypassFile ignores the file AND the shipped default — no filter, no warnings", () => {
     writeConfig(JSON.stringify({ actor: ["pi-a"] }));
     const loaded = loadNotificationsFilter(projectDir, { bypassFile: true });
+    // `--no-filter` means exactly that: the shipped default is a default, not a
+    // law (owner, 2026-12-07).
     expect(loaded.filter).toEqual({});
     expect(loaded.warnings).toEqual([]);
   });
@@ -189,6 +198,7 @@ describe("loadNotificationsFilter — flags over file", () => {
       flags: { actor: ["pi-b"] },
     });
     expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],
       actor: ["pi-b"],
       type: ["task.create"],
     });
@@ -199,7 +209,8 @@ describe("loadNotificationsFilter — flags over file", () => {
     const loaded = loadNotificationsFilter(projectDir, {
       flags: { actor: ["pi-a", "pi-b"] },
     });
-    expect(loaded.filter).toEqual({ actor: ["pi-a", "pi-b"] });
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"], actor: ["pi-a", "pi-b"] });
   });
 
   it("an invalid flag value warns and drops that dimension", () => {
@@ -207,7 +218,8 @@ describe("loadNotificationsFilter — flags over file", () => {
     const loaded = loadNotificationsFilter(projectDir, {
       flags: { actor: [""] },
     });
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
     expect(loaded.warnings).toHaveLength(1);
     expect(loaded.warnings[0]).toContain("--filter-actor");
   });
@@ -289,7 +301,8 @@ describe("loadNotificationsFilter — the user-level default (ticket yaznp0z2g1d
     writeUserFilter({ type: ["task.comment"] });
     const loaded = loadNotificationsFilter(projectDir);
     expect(loaded.warnings).toEqual([]);
-    expect(loaded.filter).toEqual({ type: ["task.comment"] });
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"], type: ["task.comment"] });
   });
 
   it("merges per dimension: the project wins on a shared dimension, the union elsewhere", () => {
@@ -297,6 +310,7 @@ describe("loadNotificationsFilter — the user-level default (ticket yaznp0z2g1d
     writeConfig(JSON.stringify({ type: ["task.create"] }));
     const loaded = loadNotificationsFilter(projectDir);
     expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],
       type: ["task.create"],
       actor: ["pi-user"],
     });
@@ -306,14 +320,16 @@ describe("loadNotificationsFilter — the user-level default (ticket yaznp0z2g1d
     writeUserFilter({ type: ["task.comment"] });
     writeConfig(JSON.stringify({ type: [] }));
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({});
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"],});
   });
 
   it("a broken user file warns once, names the file, and the project file still applies", () => {
     writeUserFilter("{ not json");
     writeConfig(JSON.stringify({ type: ["task.comment"] }));
     const loaded = loadNotificationsFilter(projectDir);
-    expect(loaded.filter).toEqual({ type: ["task.comment"] });
+    expect(loaded.filter).toEqual({
+      status: ["!done", "!cancelled"], type: ["task.comment"] });
     expect(loaded.warnings.join(" ")).toContain("~/.vibeflow/notifications-filter.json");
     expect(loaded.warnings.join(" ")).toContain("not valid JSON");
   });
@@ -337,5 +353,19 @@ describe("loadNotificationsFilter — the user-level default (ticket yaznp0z2g1d
       flags: { type: ["task.delete"] },
     });
     expect(loaded.filter.type).toEqual(["task.delete"]);
+  });
+
+  it("the SHIPPED default keeps closed work out of the feed, and a file can undo it", () => {
+    // Nothing on disk: the shipped default applies and is labelled as such.
+    const shipped = loadNotificationsFilter(projectDir);
+    expect(shipped.filter.status).toEqual(["!done", "!cancelled"]);
+    expect(shipped.sources.status).toBe("shipped");
+
+    // A project file replaces that dimension — including an explicit clear.
+    writeConfig(JSON.stringify({ status: [] }));
+    expect(loadNotificationsFilter(projectDir).filter.status).toBeUndefined();
+
+    writeConfig(JSON.stringify({ status: ["review"] }));
+    expect(loadNotificationsFilter(projectDir).filter.status).toEqual(["review"]);
   });
 });

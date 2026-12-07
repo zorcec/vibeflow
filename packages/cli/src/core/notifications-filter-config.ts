@@ -40,6 +40,24 @@ import { PROTO_DIR } from "./types.js";
 export const NOTIFICATIONS_FILTER_FILENAME = "notifications-filter.json";
 
 /**
+ * What a follower subscribes to when nobody said otherwise (owner, 2026-12-07:
+ * "deactivate getting notified about closed tickets, and set it as a shipped
+ * default").
+ *
+ * Closed work cannot be acted on: a write to a task the board has already
+ * finished is noise that trains a reader to skim the feed. So the SHIPPED
+ * default excludes the closed statuses — and it is a default, not a law:
+ * a flag, a project file or a user file replaces it per dimension, `[]` clears
+ * it, and `--no-filter` bypasses it together with both files.
+ *
+ * It lives in the package (not on a machine) so every follower gets the same
+ * starting point, the way the shipped hook defaults do.
+ */
+export const SHIPPED_DEFAULT_FILTER: NotificationsFilterMap = {
+  status: ["!done", "!cancelled"],
+};
+
+/**
  * The USER-LEVEL default (ticket yaznp0z2g1d74t3dwtxdygdv): the same file,
  * under `~/.vibeflow/`, so an agent working across many repos configures its
  * standing subscription ONCE. Merged UNDER the project file — the project wins
@@ -90,7 +108,7 @@ export type NotificationsFilterMap = Partial<
   Record<NotificationFilterConfigDimension, string[]>
 >;
 
-export type NotificationFilterSource = "flag" | "project" | "user";
+export type NotificationFilterSource = "flag" | "project" | "user" | "shipped";
 
 export interface LoadedNotificationsFilter {
   /** Ready to serialise; empty object = follow unfiltered. */
@@ -265,7 +283,11 @@ export function loadNotificationsFilter(
   const sources: LoadedNotificationsFilter["sources"] = {};
   for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
     const flagValues = opts.flags?.[dimension];
-    const chosen = flagValues === undefined ? fileDims.dims[dimension] : flagValues;
+    const fromFile = fileDims.dims[dimension];
+    const chosen =
+      flagValues === undefined
+        ? (fromFile ?? (opts.bypassFile === true ? undefined : SHIPPED_DEFAULT_FILTER[dimension]))
+        : flagValues;
     if (chosen === undefined) continue;
     if (flagValues !== undefined) {
       // Flags bypass the file's validation path, so validate them here with
@@ -297,7 +319,9 @@ export function loadNotificationsFilter(
     if (chosen.length > 0) {
       filter[dimension] = chosen;
       sources[dimension] =
-        opts.flags?.[dimension] !== undefined
+        fromFile === undefined
+          ? "shipped"
+          : opts.flags?.[dimension] !== undefined
           ? "flag"
           : projectSupplied.has(dimension)
             ? "project"
