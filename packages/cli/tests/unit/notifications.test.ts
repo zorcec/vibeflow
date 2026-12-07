@@ -26,6 +26,7 @@ import {
   COMMENT_NOTIFICATION_PREVIEW_CHARS,
   isOwnNotification,
   isValidNotificationFilterValue,
+  matchesNotificationFilter,
   NOTIFICATION_FILTER_MAX_LENGTH,
   notificationStatusOf,
   newNotificationId,
@@ -1333,5 +1334,40 @@ describe("isValidNotificationFilterValue", () => {
     expect(isValidNotificationFilterValue("")).toBe(false);
     expect(isValidNotificationFilterValue("x".repeat(NOTIFICATION_FILTER_MAX_LENGTH))).toBe(true);
     expect(isValidNotificationFilterValue("x".repeat(NOTIFICATION_FILTER_MAX_LENGTH + 1))).toBe(false);
+  });
+});
+
+/**
+ * Mentions in a comment (ticket qd820v3aopbtov8wj37c5g8u): the event records
+ * WHO the body named, and the `mention` dimension lets a watching agent ask
+ * for exactly those — instead of reading every comment and discarding the rest.
+ */
+describe("comment mentions", () => {
+  function commentEvent(text: string) {
+    const event = notificationFromActivity("task.comment", {
+      taskId: "task_mentions",
+      commentId: "cmt_1",
+      text,
+    }, { actor: "pi-241340", agent: "pi-241340", source: "cli" } as never);
+    if (event === null) throw new Error("comment produced no event");
+    return event as NotificationEvent;
+  }
+
+  it("records the handles the body named, without the @", () => {
+    const event = commentEvent("ping @pi-1479 and @Reviewer-2 about this");
+    expect(event.mentions).toEqual(["pi-1479", "Reviewer-2"]);
+  });
+
+  it("omits the field entirely when nobody is named — older consumers see the old shape", () => {
+    const event = commentEvent("no mention here, foo@bar.com is an address");
+    expect("mentions" in event).toBe(false);
+  });
+
+  it("matches a mention filter case-insensitively, and never matches an unnamed event", () => {
+    const named = commentEvent("ping @pi-1479");
+    const silent = commentEvent("nothing to see");
+    expect(matchesNotificationFilter(named, { mention: "PI-1479" })).toBe(true);
+    expect(matchesNotificationFilter(named, { mention: "pi-0000" })).toBe(false);
+    expect(matchesNotificationFilter(silent, { mention: "pi-1479" })).toBe(false);
   });
 });

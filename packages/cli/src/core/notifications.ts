@@ -12,6 +12,7 @@
  * cursor object. `since` is an inclusive ISO timestamp — at-least-once
  * delivery, so a boundary event may repeat but can never disappear.
  */
+import { parseMentions } from "./mentions.js";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -124,6 +125,14 @@ export interface NotificationEvent {
   changed?: string[];
   /** New values of the changed fields only (status, priority, assignee…). */
   to?: Record<string, unknown>;
+  /**
+   * The handles a comment NAMED, as written (no `@`, order of appearance,
+   * deduped, ≤10). Absent when the body named nobody — never an empty array,
+   * so an older consumer sees exactly the shape it always saw. Resolution to
+   * real agents is the READER's job (it knows the roster); this field only
+   * records what the text said.
+   */
+  mentions?: string[];
 }
 
 /**
@@ -188,6 +197,8 @@ export function isOwnNotification(
 interface NotificationParts {
   changed?: string[];
   to?: Record<string, unknown>;
+  /** Handles the body named (`task.comment` only) — see {@link NotificationEvent.mentions}. */
+  mentions?: string[];
 }
 
 /** One event: the caller's identity + the parts a projection derived. */
@@ -206,6 +217,11 @@ function notificationEvent(
     ...(extras.agent !== undefined ? { agent: extras.agent } : {}),
     ...(parts.changed !== undefined ? { changed: parts.changed } : {}),
     ...(parts.to !== undefined ? { to: parts.to } : {}),
+    // Only when somebody was named: an older consumer must see byte-for-byte
+    // the event it always saw (ticket qd820v3aopbtov8wj37c5g8u).
+    ...(parts.mentions !== undefined && parts.mentions.length > 0
+      ? { mentions: parts.mentions }
+      : {}),
   };
 }
 
@@ -298,6 +314,14 @@ const PROJECTIONS: { [A in HookActivity]: ActivityProjection<A> } = {
     }),
   "task.comment": (payload, extras) =>
     notificationEvent("task.comment", payload.taskId, extras, {
+      // Additive and derived from the body itself: a consumer that ignores
+      // `mentions` sees the event it always saw.
+      ...(payload.text !== undefined
+        ? (() => {
+            const handles = parseMentions(payload.text).map((m) => m.handle);
+            return handles.length > 0 ? { mentions: handles } : {};
+          })()
+        : {}),
       to: {
         commentId: payload.commentId,
         // Additive preview: the vocabulary field (`commentId`) is untouched,
@@ -410,6 +434,14 @@ export const NOTIFICATION_FILTER_DIMENSIONS = [
   "agent",
   "actor",
   "taskType",
+  /**
+   * Who the write NAMED (`@handle` in a comment body, ticket
+   * qd820v3aopbtov8wj37c5g8u). This is what lets a WATCHING agent say "tell me
+   * when a comment mentions me" instead of reading every comment and
+   * discarding the rest. Values are handles as written; matching is
+   * case-insensitive, and an event that names nobody never matches.
+   */
+  "mention",
 ] as const;
 
 export type NotificationFilterDimension =
@@ -534,6 +566,8 @@ const FILTER_PREDICATES: {
   // kjiodwjxmk4j90cek02amgrj): no resolver ⇒ `undefined === value` for every
   // event ⇒ zero matches — never a widen.
   taskType: (event, value, taskTypeOf) => taskTypeOf?.(event.taskId) === value,
+  mention: (event, value) =>
+    event.mentions?.some((handle) => handle.toLowerCase() === value.toLowerCase()) ?? false,
 };
 
 /**

@@ -73,6 +73,13 @@ export const NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS = [
   "actor",
   "status",
   "taskId",
+  /**
+   * Who a comment NAMED (`@handle`, ticket qd820v3aopbtov8wj37c5g8u). In the
+   * config schema — unlike `agent` — because it has no interaction with the
+   * follower's self-suppression: it narrows to events whose body named the
+   * value, and a follower that ignores the dimension simply reads more.
+   */
+  "mention",
 ] as const;
 
 export type NotificationFilterConfigDimension =

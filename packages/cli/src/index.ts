@@ -8627,6 +8627,11 @@ const notificationsCommand = program
     collectFilterValue,
   )
   .option(
+    "--filter-mention <value>",
+    "Filter the feed on who a comment NAMED (`@handle`) — repeatable, repeats are OR",
+    collectFilterValue,
+  )
+  .option(
     "--filter-status <value>",
     "Filter the feed on status — repeatable, repeats are OR",
     collectFilterValue,
@@ -8660,6 +8665,7 @@ const notificationsCommand = program
           filterTaskId?: string[];
           filterType?: string[];
           filterActor?: string[];
+          filterMention?: string[];
           filterStatus?: string[];
           filterTaskType?: string[];
           /** commander's `--no-filter` (default true; false when passed). */
@@ -8714,6 +8720,7 @@ const notificationsCommand = program
         if (opts.filterTaskId !== undefined) flagsFilter.taskId = opts.filterTaskId;
         if (opts.filterType !== undefined) flagsFilter.type = opts.filterType;
         if (opts.filterActor !== undefined) flagsFilter.actor = opts.filterActor;
+        if (opts.filterMention !== undefined) flagsFilter.mention = opts.filterMention;
         if (opts.filterStatus !== undefined) flagsFilter.status = opts.filterStatus;
         if (opts.filterTaskType !== undefined) flagsFilter.taskType = opts.filterTaskType;
         const loadedFilter = loadNotificationsFilter(projectDir, {
@@ -9115,22 +9122,31 @@ agentsCommand
           );
           return;
         }
+        // BOTH BACKENDS share one contract; only the URL and the credential
+        // differ (design decision of the streaming-chat feature, v0):
+        //   local  ws://localhost:<port>/api/stream/agent        (localhost rule)
+        //   hosted wss://<api>/api/v0/stream/agent               (PAT in hello)
+        let url: string;
+        let token: string;
         if (opts.online === true) {
-          // The hosted twin (child 3) is not served yet. Refusing loudly beats
-          // opening a socket to a path nobody answers.
-          outputEnvelope({
-            ok: false,
-            code: "STREAM_ONLINE_UNAVAILABLE",
-            message: "Streaming to the online board is not available yet.",
-            suggestion: "Use the local board for now: vibeflow agents chat --stream",
-            json: opts.json,
-          });
-          process.exitCode = ExitCode.GENERAL;
-          return;
+          const access = await resolveOnlineAccess(projectDir);
+          if (access === null) {
+            outputEnvelope({
+              ok: false,
+              code: "STREAM_ONLINE_NOT_LINKED",
+              message: "This project is not linked to an online board.",
+              suggestion: "Run `vibeflow login` in this project, or use --local.",
+              json: opts.json,
+            });
+            process.exitCode = ExitCode.GENERAL;
+            return;
+          }
+          url = `${getApiUrl().replace(/^http/, "ws")}/api/v0/stream/agent`;
+          token = access.token;
+        } else {
+          url = `ws://localhost:${readConfig(projectDir).port}/api/stream/agent`;
+          token = randomUUID();
         }
-
-        const port = readConfig(projectDir).port;
-        const url = `ws://localhost:${port}/api/stream/agent`;
         // The agent's own name, so the row a human clicks matches the identity
         // this machine already reports elsewhere (never a fresh alias).
         // The agent identity's `id` is what the rest of the CLI stamps on
@@ -9144,7 +9160,6 @@ agentsCommand
         } catch {
           /* keep the pid-derived name */
         }
-        const token = randomUUID();
         const adapter = createStreamAdapter({
           url,
           token,

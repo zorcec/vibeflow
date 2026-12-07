@@ -250,6 +250,8 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "follower-side subscription dimension: narrows what THIS CLI's terminal (and its --exec child) receive; get_notifications deliberately answers the whole window so a remote consumer applies its own rule, so no MCP input field spells a filter",
     "notifications --filter-type":
       "follower-side subscription dimension (event type, repeats OR) for the local follower's own reading; the MCP feed stays unfiltered on purpose — same reason as --filter-taskId",
+    "notifications --filter-mention":
+      "follower-side subscription dimension (who a comment NAMED with `@handle`, repeats OR) so a watching agent can subscribe to its own mentions; the MCP feed stays unfiltered on purpose — same reason as --filter-taskId",
     "notifications --filter-actor":
       "follower-side subscription dimension (event actor, repeats OR) keyed to the agent reading its own terminal; the MCP feed stays unfiltered — same reason as --filter-taskId",
     "notifications --filter-status":

@@ -63,6 +63,7 @@ describe("loadNotificationsFilter — the config file", () => {
         actor: ["pi-a", "pi-b"],
         status: ["in-progress"],
         taskId: ["abc123"],
+        mention: ["pi-1479"],
       }),
     );
     const loaded = loadNotificationsFilter(projectDir);
@@ -73,14 +74,16 @@ describe("loadNotificationsFilter — the config file", () => {
       actor: ["pi-a", "pi-b"],
       status: ["in-progress"],
       taskId: ["abc123"],
+      mention: ["pi-1479"],
     });
-    // The schema is closed: exactly these five, no more.
+    // The schema is closed: exactly these six, no more.
     expect([...NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS]).toEqual([
       "taskType",
       "type",
       "actor",
       "status",
       "taskId",
+      "mention",
     ]);
   });
 
