@@ -381,6 +381,48 @@ export function DetailPanel({
   // editors' legacy `GET /api/tasks*` fetches) is what keeps the detail
   // pane request-clean on hosts without the CLI-board API (ticket d4c533f9:
   // the web app has no `/api/tasks` route, so every mount 404'd).
+  /**
+   * Who this panel can @mention (ticket qd820v3aopbtov8wj37c5g8u): the board's
+   * Watching roster, read from the SAME endpoint the badge uses — a host
+   * decision, so no guessed route. Absent `chat` = no candidates = no menu.
+   */
+  const [mentionCandidates, setMentionCandidates] = React.useState<
+    Array<{ name: string; kind: "agent" | "person" }>
+  >([]);
+  const mentionRosterUrl = chat?.subscribersEndpoint;
+  const mentionRosterHeaders = chat?.headers;
+  React.useEffect(() => {
+    if (mentionRosterUrl === undefined) {
+      setMentionCandidates([]);
+      return;
+    }
+    let active = true;
+    fetch(mentionRosterUrl, {
+      ...(mentionRosterHeaders !== undefined ? { headers: mentionRosterHeaders } : {}),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: unknown) => {
+        if (!active || body === null || typeof body !== "object") return;
+        const rows = (body as { subscribers?: unknown }).subscribers;
+        if (!Array.isArray(rows)) return;
+        const next: Array<{ name: string; kind: "agent" | "person" }> = [];
+        for (const row of rows) {
+          if (typeof row !== "object" || row === null) continue;
+          const name = (row as { agent?: unknown }).agent;
+          if (typeof name === "string" && name.trim() !== "") {
+            next.push({ name: name.trim(), kind: "agent" });
+          }
+        }
+        setMentionCandidates(next);
+      })
+      .catch(() => {
+        /* no roster: the composer simply offers no names */
+      });
+    return () => {
+      active = false;
+    };
+  }, [mentionRosterUrl, mentionRosterHeaders]);
+
   const mentionTasks = React.useMemo(
     () =>
       (allTasks ?? [])
@@ -2044,6 +2086,7 @@ export function DetailPanel({
               }}
             >
               <CommentsInputArea
+                mentionCandidates={mentionCandidates}
                 commentInput={commentInput}
                 setCommentInput={setCommentInput}
                 commentSubmitting={commentSubmitting}

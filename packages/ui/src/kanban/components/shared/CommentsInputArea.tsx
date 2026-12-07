@@ -18,13 +18,15 @@ interface Props {
   /** Task index for `#` mentions — threaded to the editor so its legacy
       `GET /api/tasks` mount fetch never fires (web app has no such route). */
   mentionTasks?: Array<{ id: string; title: string }>;
+  /** People/agents this composer can @mention (host-supplied). */
+  mentionCandidates?: Array<{ name: string; kind?: "agent" | "person" }>;
   /** Hover-card lookup for task refs in the preview. */
   taskLookup?: (id: string) => { title: string; status: string } | undefined;
 }
 
 export function CommentsInputArea({
   commentInput, setCommentInput, commentSubmitting, onSubmit, baseRows = 4,
-  mentionTasks, taskLookup, container,
+  mentionTasks, mentionCandidates, taskLookup, container,
 }: Props) {
   return (
     <div id="dp-comment-input-area">
@@ -32,6 +34,7 @@ export function CommentsInputArea({
         value={commentInput}
         onChange={setCommentInput}
         mentionTasks={mentionTasks}
+        mentionCandidates={mentionCandidates}
         container={container}
         taskLookup={taskLookup}
         showPreview={false}

@@ -2,6 +2,12 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { AutoExpandTextarea } from './AutoExpandTextarea';
 import { MarkdownPreview } from './MarkdownPreview';
+import {
+  applyMentionQuery,
+  filterMentionCandidates,
+  findMentionQuery,
+  type MentionCandidate,
+} from './mention-suggest';
 import { presenceInitials } from './presence';
 import type { DescriptionSelection } from '../../types';
 
@@ -296,6 +302,12 @@ interface Props {
       prop is a guaranteed 404 (ticket d4c533f9). Callers with a task list
       (DetailPanel et al.) must pass it. */
   mentionTasks?: Array<{ id: string; title: string }>;
+  /**
+   * Who this composer can @mention: the Watching roster on a local board, its
+   * members plus that roster on the hosted one. Host-decided like every other
+   * endpoint here — absent means no person autocomplete, never a guessed list.
+   */
+  mentionCandidates?: MentionCandidate[];
   /** Hover-card lookup for task refs in the preview. Same contract as
   MarkdownPreview's `taskLookup`; threaded through to it. */
   taskLookup?: (id: string) => { title: string; status: string } | undefined;
@@ -334,6 +346,7 @@ export function MarkdownEditableField({
   remoteSelections,
   onSelectionChange,
   mentionTasks,
+  mentionCandidates,
   taskLookup,
   charLimit,
 }: Props) {
@@ -355,6 +368,14 @@ export function MarkdownEditableField({
     items: Array<{ id: string; title: string }>;
   } | null>(null);
   const [dropdownAnchor, setDropdownAnchor] = React.useState<{ top: number; left: number; width: number } | null>(null);
+  // `@handle` autocomplete (ticket qd820v3aopbtov8wj37c5g8u): the same menu the
+  // `#` reference has, for people and agents. Only one menu is ever open — the
+  // two updaters clear each other.
+  const [mentionSuggest, setMentionSuggest] = React.useState<{
+    start: number;
+    query: string;
+    items: MentionCandidate[];
+  } | null>(null);
 
   React.useEffect(() => {
     // Caller-provided index wins: no network request at all. The fetch
@@ -448,6 +469,52 @@ export function MarkdownEditableField({
     });
   }
 
+  function updateMentionSuggest(nextValue: string) {
+    const el = localTextareaRef.current;
+    const candidates = mentionCandidates ?? [];
+    if (!el || candidates.length === 0) {
+      setMentionSuggest(null);
+      return;
+    }
+    const cursor = el.selectionStart ?? nextValue.length;
+    const mention = findMentionQuery(nextValue, cursor);
+    if (mention === null) {
+      setMentionSuggest(null);
+      return;
+    }
+    const items = filterMentionCandidates(candidates, mention.query);
+    if (items.length === 0) {
+      setMentionSuggest(null);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    setTaskRefSuggest(null); // one menu at a time
+    setDropdownAnchor({ top: rect.top, left: rect.left, width: rect.width });
+    setMentionSuggest({ start: mention.start, query: mention.query, items });
+  }
+
+  function applyMention(name: string) {
+    const suggest = mentionSuggest;
+    const el = localTextareaRef.current;
+    if (!suggest || !el) return;
+    const cursor = el.selectionStart ?? value.length;
+    const { value: next, caret } = applyMentionQuery(
+      value,
+      { start: suggest.start, query: suggest.query },
+      cursor,
+      name,
+    );
+    onChange(next);
+    setMentionSuggest(null);
+    setDropdownAnchor(null);
+    requestAnimationFrame(() => {
+      const node = localTextareaRef.current;
+      if (!node) return;
+      node.focus();
+      node.setSelectionRange(caret, caret);
+    });
+  }
+
   function applyTaskRef(id: string) {
     const suggest = taskRefSuggest;
     if (!suggest) return;
@@ -517,12 +584,16 @@ export function MarkdownEditableField({
         onChange={(next) => {
           onChange(next);
           updateTaskRefSuggest(next);
+          // The mention menu wins when an `@` is being typed at the caret; the
+          // `#` updater already closed itself in that case.
+          updateMentionSuggest(next);
           reportSelection();
         }}
         onSelect={reportSelection}
         onFocus={() => setShowPreview(false)}
         onBlur={() => {
           setTaskRefSuggest(null);
+          setMentionSuggest(null);
           setDropdownAnchor(null);
           setShowPreview(true);
           onBlurProp?.();
@@ -596,6 +667,55 @@ export function MarkdownEditableField({
             >
               <span style={{ fontFamily: 'monospace', color: 'var(--t-accent-soft)' }}>#{item.id}</span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</span>
+            </button>
+          ))}
+        </div>,
+        container ?? document.body
+      )}
+      {mentionSuggest && dropdownAnchor && createPortal(
+        <div
+          data-mention-suggest="true"
+          style={{
+            position: 'fixed',
+            left: dropdownAnchor.left + 8,
+            width: dropdownAnchor.width - 16,
+            top: dropdownAnchor.top,
+            transform: 'translateY(-100%)',
+            border: '1px solid var(--t-border-strong)',
+            background: 'var(--t-card)',
+            borderRadius: 8,
+            boxShadow: 'var(--t-shadow-lg)',
+            overflow: 'hidden',
+            zIndex: 9999,
+          }}
+        >
+          {mentionSuggest.items.map((item) => (
+            <button
+              key={item.name}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyMention(item.name);
+              }}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                textAlign: 'left',
+                padding: '6px 8px',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--t-text)',
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              {/* Same visual language as the `#<id>` reference row. */}
+              <span style={{ fontFamily: 'monospace', color: 'var(--t-accent-soft)' }}>@{item.name}</span>
+              <span style={{ color: 'var(--t-text-muted)', fontSize: 11 }}>
+                {item.kind === "agent" ? "agent" : "person"}
+              </span>
             </button>
           ))}
         </div>,
