@@ -1,4 +1,5 @@
 import React from "react";
+import { publishWatchers } from "./watchers-store";
 import { Eye } from "lucide-react";
 import { Button } from "../../primitives";
 import { shortId } from "../task-links";
@@ -258,7 +259,13 @@ export function WatchingBadge({
         if (!res.ok) return;
         const body: unknown = await res.json();
         const next = snapshotFrom(body);
-        if (!cancelled && next !== null) setSnapshot(next);
+        if (!cancelled && next !== null) {
+          // Publish for the rest of the board (the send→agent action needs to
+          // know whether this viewer has an agent watching BEFORE any click —
+          // and must not ask again: one read, many readers).
+          publishWatchers(next.subscribers);
+          setSnapshot(next);
+        }
       } catch {
         /* transient (offline, aborted, older board): keep the last count */
       }
