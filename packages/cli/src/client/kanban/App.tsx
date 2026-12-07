@@ -2046,7 +2046,7 @@ function BoardApp() {
               commentVersion={commentVersion}
               fileVersion={fileVersion}
               allTasks={tasks}
-              activity={{ endpoint: "/api/notifications" }}
+              // activity log removed (ticket lcfgtothlqahufqj9orx34if)
               chat={{
                 endpoint: "/api/notifications",
                 subscribersEndpoint: "/api/notifications/subscribers",

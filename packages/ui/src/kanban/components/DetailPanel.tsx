@@ -26,7 +26,6 @@ import { CommentsInputArea } from "./shared/CommentsInputArea";
 import { ConfirmModal } from "./ConfirmModal";
 import RelationsSection from "./RelationsSection";
 import { VerifyIndicator, displayedVerifyState } from "./VerifyIndicator";
-import { TaskActivityLog } from "./TaskActivityLog";
 import { SendToAgentButton } from "./SendToAgentButton";
 import { AttentionBadge } from "../../AttentionBadge";
 
@@ -246,13 +245,10 @@ interface Props {
   /** Peers currently in the open task — compact avatar stack in the status row. */
   presence?: PresenceEntry[];
   /**
-   * Board's notification feed, for the per-task activity log (ticket
-   * ylgq1p5o). A HOST decision like the Watching badge's endpoint: the local
-   * board serves `/api/notifications`, the hosted board
-   * `/api/v0/notifications` with its scope header. Omitted = no log, never a
-   * guessed route.
+   * REMOVED: the per-task activity log (owner, 2026-12-07 — "remove for now, we
+   * will have to do this in a different way"). The panel shows the discussion,
+   * not a second timeline of deliveries.
    */
-  activity?: { endpoint: string; headers?: Record<string, string> };
   /**
    * Board's agent endpoints, for the send→agent button in the panel header
    * (mock #5b, ticket vk4k14rtd255cb3t4l5nixp7). The same host-decision shape
@@ -340,7 +336,6 @@ export function DetailPanel({
   onActivityChange,
   externalLocalChanges = [],
   presence = [],
-  activity,
   chat,
   onGoBack,
   onOpenTask,
@@ -2059,28 +2054,6 @@ export function DetailPanel({
                 container={container}
               />
             </div>
-            {/* Agent activity log (ticket z4w9fmtsjof7mvijpxc96wrn): it belongs
-                in ACTIVITIES, not Details — the deliveries are the same story
-                the feed tells, so the tab shows ONE timeline: the log on top,
-                the discussion below. It is also the reason the feed's own
-                in-session change rows are suppressed below when this log is
-                wired: the same write must never appear twice on one tab. */}
-            {activity !== undefined && task !== null && (
-              <div
-                id="dp-activity-log"
-                style={{
-                  borderBottom: "1px solid var(--t-border)",
-                  paddingBottom: 8,
-                  flexShrink: 0,
-                }}
-              >
-                <TaskActivityLog
-                  endpoint={activity.endpoint}
-                  headers={activity.headers}
-                  taskId={task.id}
-                />
-              </div>
-            )}
             <CommentsList
               comments={comments}
               files={files}
@@ -2102,12 +2075,11 @@ export function DetailPanel({
               taskAuthorName={task?.authorName}
               baseUrl={baseUrl}
               taskId={task?.id}
-              // Lifecycle rows ("Task created" / "Task edited") are the same
-              // deliveries the activity log above reports, so the feed drops
-              // them whenever the log is mounted — one story per tab
-              // (ticket z4w9fmtsjof7mvijpxc96wrn). Unwired host ⇒ unchanged.
-              taskCreatedAt={activity === undefined ? task?.createdAt : undefined}
-              taskUpdatedAt={activity === undefined ? task?.updatedAt : undefined}
+              // The activity log is gone (ticket lcfgtothlqahufqj9orx34if), so
+              // nothing suppresses the lifecycle rows any more: the discussion
+              // is the ONLY timeline on this tab and shows all of it.
+              taskCreatedAt={task?.createdAt}
+              taskUpdatedAt={task?.updatedAt}
               onEdit={handleEditComment}
               onDelete={handleDeleteComment}
               onDeleteFile={handleDeleteFile}

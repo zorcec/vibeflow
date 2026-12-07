@@ -118,8 +118,6 @@ export type {
   WatchingSnapshot,
   WatchingSubscriber,
 } from "./components/WatchingBadge";
-export { TaskActivityLog } from "./components/TaskActivityLog";
-export type { TaskActivityEvent } from "./components/TaskActivityLog";
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
 export { AgentStreamChat } from "./components/AgentStreamChat";
