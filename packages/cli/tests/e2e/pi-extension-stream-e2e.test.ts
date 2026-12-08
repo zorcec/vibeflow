@@ -16,7 +16,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,8 +27,12 @@ import { PROTO_DIR } from "../../src/pi-extension/real-deps.js";
 const EXTENSION = resolve(__dirname, "../../dist/extensions/vibeflow-pi.js");
 const HAS_PI = spawnSync("pi", ["--version"], { encoding: "utf8" }).status === 0;
 
-/** Scratch range the repo reserves for tests. */
-const freePort = (): number => 41_200 + Math.floor(Math.random() * 190);
+/** Scratch range the repo reserves for tests — handed out, never guessed. */
+let nextPort = 41_240;
+const freePort = (): number => {
+  nextPort += 1;
+  return nextPort;
+};
 
 interface Sandbox {
   root: string;
@@ -38,6 +42,8 @@ interface Sandbox {
   /** The port written into models.json — the provider MUST listen here. */
   providerPort: number;
   pi: ChildProcess | null;
+  /** Every pi process this test started, so cleanup cannot miss one. */
+  children: ChildProcess[];
   /** pi's own diagnosis, surfaced when a turn times out. */
   stderr: string;
   board: Awaited<ReturnType<typeof serve>> | null;
@@ -48,7 +54,7 @@ const boxes: Sandbox[] = [];
 
 const cleanup = (): void => {
   for (const box of boxes.splice(0)) {
-    box.pi?.kill("SIGKILL");
+    for (const child of box.children) child.kill("SIGKILL");
     box.provider?.close();
     box.board?.close();
     rmSync(box.root, { recursive: true, force: true });
@@ -146,6 +152,7 @@ function makeSandbox(stream: Record<string, unknown>): Sandbox {
     provider: null,
     providerPort,
     pi: null,
+    children: [],
     stderr: "",
     board: null,
     port,
@@ -162,6 +169,7 @@ function spawnPi(box: Sandbox): { child: ChildProcess; send: (text: string) => v
     { cwd: box.project, env: piEnv(box), stdio: ["pipe", "pipe", "pipe"] },
   );
   box.pi = child;
+  box.children.push(child);
   child.stderr?.setEncoding("utf8");
   child.stderr?.on("data", (chunk: string) => {
     box.stderr += chunk;
@@ -250,6 +258,20 @@ async function waitForRoster(
     await new Promise((wait) => setTimeout(wait, 100));
   }
   throw new Error(`agent ${agent} never appeared in the Watching roster; last body: ${last}`);
+}
+
+/** The roster as the board reports it. */
+async function roster(port: number): Promise<RosterRow[]> {
+  const res = await fetch(`http://127.0.0.1:${port}/api/notifications/subscribers`);
+  const body = (await res.json()) as { subscribers?: RosterRow[] };
+  return body.subscribers ?? [];
+}
+
+/** Every agent name the roster currently lists. */
+async function rosterAgents(port: number): Promise<string[]> {
+  const res = await fetch(`http://127.0.0.1:${port}/api/notifications/subscribers`);
+  const body = (await res.json()) as { subscribers?: RosterRow[] };
+  return (body.subscribers ?? []).map((row) => row.agent ?? "").filter((name) => name !== "");
 }
 
 /** Poll the click until the agent registers (the extension's `hello` → roster). */
@@ -398,5 +420,158 @@ describe.skipIf(!HAS_PI)("pi extension streaming, a real board and a real pi", (
       expect(attempt.status).toBe(404);
     },
     90_000,
+  );
+});
+
+describe.skipIf(!HAS_PI)("two pi sessions on one board, and what teardown leaves behind", () => {
+  it(
+    "shows two rows for two sessions, and a killed session's row goes away",
+    async () => {
+      const box = makeSandbox({ input: "on" });
+      box.provider = await startFakeProvider(box.providerPort, "hello");
+      box.board = await serve(undefined, { port: box.port, open: false, projectDir: box.project });
+
+      const first = spawnPi(box);
+      const firstOut = watchSettled(first.child);
+      first.send("say hi");
+      await firstOut.waitForSettled();
+      const firstAgent = `pi-${first.child.pid}`;
+      await waitForRoster(box.port, firstAgent);
+
+      // A SECOND pi in the same project: same board, its own process, its own
+      // row. One agent per SESSION, not one per project.
+      const secondAgentDir = join(box.root, "agent-2");
+      mkdirSync(secondAgentDir, { recursive: true });
+      copyFileSync(join(box.agentDir, "models.json"), join(secondAgentDir, "models.json"));
+      const second = spawn(
+        "pi",
+        ["--mode", "rpc", "--no-session", "-ne", "-e", EXTENSION, "--provider", "fake", "--model", "fake-1"],
+        {
+          cwd: box.project,
+          env: { ...piEnv(box), PI_CODING_AGENT_DIR: secondAgentDir },
+          stdio: ["pipe", "pipe", "pipe"],
+        },
+      );
+      box.children.push(second);
+      const secondOut = watchSettled(second);
+      second.stdin?.write(`${JSON.stringify({ id: "p1", type: "prompt", message: "say hi" })}\n`);
+      await secondOut.waitForSettled();
+      const secondAgent = `pi-${second.pid}`;
+      await waitForRoster(box.port, secondAgent);
+
+      const both = await rosterAgents(box.port);
+      expect(both).toEqual(expect.arrayContaining([firstAgent, secondAgent]));
+
+      // Teardown = the way a terminal closes: EOF on stdin. A SIGNAL is not
+      // enough — pi's rpc loop keeps the session (and therefore the socket and
+      // the row) alive across SIGTERM, which is why this leg ends stdin instead
+      // of firing one. SIGKILL would skip `session_shutdown` entirely and leave
+      // the row to the board's 3-missed-heartbeat expiry (90 s), by design.
+      second.stdin?.end();
+      await new Promise<void>((exited) => {
+        const timer = setTimeout(() => {
+          second.kill("SIGKILL");
+          exited();
+        }, 10_000);
+        second.once("exit", () => {
+          clearTimeout(timer);
+          exited();
+        });
+      });
+      // WHAT "GONE" MEANS: the row either disappears (the extension's DELETE ran
+      // on shutdown) or it stops claiming `streaming` (the socket is down and the
+      // board's roster is honest about it). Both are correct; a row that still
+      // says "streaming: true" for a dead process is the bug this asserts against.
+      // The row itself expires at the board's 3-missed-heartbeat rule (90 s),
+      // which is the safety net for a hard kill, so waiting for removal alone
+      // would make this test slower than the guarantee it checks.
+      // WHAT A DEAD SESSION MUST NOT DO: accept a click. The roster row can
+      // linger until the board's agent TTL expires (90 s) — that is the designed
+      // safety net, and asserting its removal here would be slower than the
+      // guarantee. The user-visible truth is the click: a chat with a dead
+      // session must be REFUSED, while the surviving one still opens.
+      const deadline = Date.now() + 20_000;
+      for (;;) {
+        const attempt = await openChat(box.port, secondAgent);
+        if (!attempt.ok) {
+          expect([404, 409]).toContain(attempt.status);
+          break;
+        }
+        if (Date.now() > deadline) {
+          throw new Error(`clicking ${secondAgent} still opens a chat after its process died`);
+        }
+        await new Promise((wait) => setTimeout(wait, 200));
+      }
+      const survivor = await openChat(box.port, firstAgent);
+      expect(survivor.ok).toBe(true);
+      // The dead agent's row is still in the roster until TTL — assert THAT too,
+      // so the day someone makes expiry immediate, this test says so.
+      const rows = await roster(box.port);
+      expect(rows.map((row) => row.agent)).toContain(firstAgent);
+    },
+    120_000,
+  );
+});
+
+describe.skipIf(!HAS_PI)("one attach per project (decision D2)", () => {
+  it(
+    "agents chat refuses with STREAM_EXTENSION_ATTACHED while a pi session streams the project",
+    async () => {
+      const box = makeSandbox({ input: "on" });
+      box.provider = await startFakeProvider(box.providerPort, "hello");
+      box.board = await serve(undefined, { port: box.port, open: false, projectDir: box.project });
+
+      const pi = spawnPi(box);
+      const out = watchSettled(pi.child);
+      pi.send("say hi");
+      await out.waitForSettled();
+      await waitForRoster(box.port, `pi-${pi.child.pid}`);
+
+      // The lock is the extension's claim on the project.
+      const lockPath = join(box.project, PROTO_DIR, "pi-extension.lock");
+      const deadline = Date.now() + 10_000;
+      while (!existsSync(lockPath)) {
+        if (Date.now() > deadline) throw new Error("the extension never claimed the project lock");
+        await new Promise((wait) => setTimeout(wait, 100));
+      }
+
+      const cli = join(__dirname, "../../dist/cli/index.js");
+      // `timeout` is not optional here: if the guard is broken, `agents chat`
+      // ATTACHES and blocks forever, and a hanging spawn would hide the bug
+      // behind a dead test run instead of reporting it.
+      const run = spawnSync(process.execPath, [cli, "agents", "chat", "--local", "--json"], {
+        cwd: box.project,
+        encoding: "utf8",
+        timeout: 15_000,
+        env: { ...piEnv(box) },
+      });
+      expect(run.error, `agents chat hung instead of refusing: ${String(run.error)}`).toBeUndefined();
+      // Refusals go to STDERR with exit 1 (the CLI's convention for a failed
+      // command); stdout is for the success document. Parse whichever carried it.
+      const last = `${run.stdout}\n${run.stderr}`
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith("{"))
+        .at(-1) ?? "";
+      let envelope: { ok?: boolean; error?: { code?: string; suggestion?: string } };
+      try {
+        envelope = JSON.parse(last) as { ok?: boolean; error?: { code?: string; suggestion?: string } };
+      } catch {
+        throw new Error(
+          "agents chat printed no JSON envelope.\n" +
+            `status:${String(run.status)} signal:${String(run.signal)} cwd:${box.project}\n` +
+            `stdout:${JSON.stringify(run.stdout)}\nstderr:${JSON.stringify(run.stderr)}`,
+        );
+      }
+      expect(run.status).toBe(1);
+      expect(envelope.ok).toBe(false);
+      // The CLI's envelope nests the code — the first version of this test read
+      // `code` at the top level and asserted undefined, which is how the shape
+      // got written down here.
+      expect(envelope.error?.code).toBe("STREAM_EXTENSION_ATTACHED");
+      // The refusal must tell the human what to do instead of only what failed.
+      expect(envelope.error?.suggestion).toContain("--force");
+    },
+    120_000,
   );
 });

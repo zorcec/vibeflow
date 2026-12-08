@@ -45,6 +45,7 @@ import {
 import { deliverInput, inputRefusalCode } from "./input.js";
 import type { ExtensionContext, PiExtensionApi } from "./pi-api.js";
 import { resolveExtensionTarget, type ProjectAuth, type StreamConfig } from "./target.js";
+import { clearExtensionLock, writeExtensionLock } from "./lock.js";
 import { apiBaseFromSocketUrl, startBoardWatcher, type BoardWatcher } from "./watcher.js";
 
 /** What the wiring needs from the outside world (injectable for tests). */
@@ -78,6 +79,8 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     let attach: BoardAttach | null = null;
     /** The Watching row that makes this session clickable in the popover. */
     let watcher: BoardWatcher | null = null;
+    /** Where the attach lock lives, so shutdown can remove exactly ours. */
+    let projectDirForLock: string | null = null;
     let chatId: string | null = null;
     let previousText = "";
     let inputMode: "on" | "off" = "off";
@@ -148,6 +151,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           return;
         }
         inputMode = target.input;
+        projectDirForLock = target.projectDir;
         const factory = deps.attachFactory ?? createBoardAttach;
         // One identity for both sockets and the popover row, so the board's
         // `streaming` match (agent name → subscriber) actually lines up.
@@ -163,6 +167,9 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           log: (line) => process.stderr.write(`[vibeflow] ${line}\n`),
         });
         attach.start();
+        // Claim the project so `agents chat` refuses instead of attaching a
+        // SECOND agent for the same human (decision D2).
+        writeExtensionLock(target.projectDir, { pid: process.pid, agent: agentName });
         // The agent socket alone is INVISIBLE: the popover lists subscribers.
         watcher = (deps.startWatcher ?? startBoardWatcher)({
           apiBase: apiBaseFromSocketUrl(target.socketUrl),
@@ -181,6 +188,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         batcher.drain(emit);
         watcher?.stop();
         attach?.stop();
+        if (projectDirForLock !== null) clearExtensionLock(projectDirForLock, process.pid);
       } catch {
         /* teardown must never throw during shutdown */
       } finally {

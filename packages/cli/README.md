@@ -530,6 +530,9 @@ Defaults, all opt-*out*:
 | `stream.input` | `"off"` | `"on"` lets board members type into the session |
 
 `VIBEFLOW_PI_EXTENSION=off` disables it for a single run without editing files.
+While a pi session streams a project, `vibeflow agents chat` refuses with
+`STREAM_EXTENSION_ATTACHED` — two agents for one session is never what you
+meant. Pass `--force` if it genuinely is.
 A session started with `pi --mode json` or `--mode print` never attaches. The
 extension does nothing at all when the project has no `.vibeflow/`, when the
 board is unreachable, or when the project is linked to a board this CLI is not

@@ -143,6 +143,7 @@ import { getGitUser } from "./core/git-user.js";
 import { formatCommitTag } from "./core/commit-tag.js";
 import { login, maybeRefreshSettings } from "./auth/login.js";
 import { resolveProjectAuth } from "./auth/project-auth.js";
+import { readExtensionLock } from "./pi-extension/lock.js";
 import { getApiUrl, surfacePath } from "./core/api-url.js";
 import { logout } from "./auth/logout.js";
 import { push } from "./commands/push.js";
@@ -9091,6 +9092,7 @@ agentsCommand
     "Opt out: stop attaching this project's agent chat (persisted in .vibeflow/config.json; --stream re-enables)",
   )
   .option("--input <mode>", "on|off — 'off' declares a view-only agent that refuses typed input", "on")
+  .option("--force", "attach even when a pi session already streams this project")
   .option("--local", "Talk to the local board (default when the project is local)")
   .option("--online", "Talk to the linked online board")
   .option("--json", "Emit machine-readable JSON instead of the human summary")
@@ -9104,6 +9106,7 @@ agentsCommand
           input?: string;
           local?: boolean;
           online?: boolean;
+          force?: boolean;
           json?: boolean;
         },
       ) => {
@@ -9134,6 +9137,24 @@ agentsCommand
         const toPersist = nextStoredStream(opts.stream);
         if (toPersist !== undefined && toPersist !== storedConfig.stream) {
           writeConfig(projectDir, { ...storedConfig, stream: toPersist });
+        }
+        // ONE ATTACH PER PROJECT (decision D2): a pi session that streams itself
+        // already serves this human's session; a second agent would point at a
+        // session nobody is looking at. `--force` exists for the deliberate
+        // case (a second terminal whose pi runs elsewhere).
+        const extensionLock = opts.force === true ? null : readExtensionLock(projectDir);
+        if (extensionLock !== null) {
+          outputEnvelope({
+            ok: false,
+            code: "STREAM_EXTENSION_ATTACHED",
+            message:
+              `A pi session in this project is already streaming as ${extensionLock.agent || `pid ${extensionLock.pid}`}. ` +
+              "Open its row in the board's Watching popover instead of attaching a second agent.",
+            suggestion: "Use the Watching row, or pass --force to attach anyway.",
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.GENERAL;
+          return;
         }
         if (!enabled) {
           outputEnvelope({
