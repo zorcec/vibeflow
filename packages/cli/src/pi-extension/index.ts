@@ -45,6 +45,7 @@ import {
 import { deliverInput, inputRefusalCode } from "./input.js";
 import type { ExtensionContext, PiExtensionApi } from "./pi-api.js";
 import { resolveExtensionTarget, type ProjectAuth, type StreamConfig } from "./target.js";
+import { apiBaseFromSocketUrl, startBoardWatcher, type BoardWatcher } from "./watcher.js";
 
 /** What the wiring needs from the outside world (injectable for tests). */
 export interface ExtensionWiringDeps {
@@ -56,6 +57,8 @@ export interface ExtensionWiringDeps {
   resolveAuth(projectDir: string): Promise<{ auth: ProjectAuth; token: string | null }>;
   /** Socket factory seam (tests pass a double). */
   attachFactory?: typeof createBoardAttach;
+  /** Watching-row seam (tests assert it is started and stopped). */
+  startWatcher?: typeof startBoardWatcher;
 }
 
 /** The subset of the board's agent-bound traffic this extension answers. */
@@ -73,6 +76,8 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
   return function vibeflowExtension(pi: PiExtensionApi): void {
     /** Per-session state, closure only — see "nothing starts in the factory". */
     let attach: BoardAttach | null = null;
+    /** The Watching row that makes this session clickable in the popover. */
+    let watcher: BoardWatcher | null = null;
     let chatId: string | null = null;
     let previousText = "";
     let inputMode: "on" | "off" = "off";
@@ -144,9 +149,13 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         }
         inputMode = target.input;
         const factory = deps.attachFactory ?? createBoardAttach;
+        // One identity for both sockets and the popover row, so the board's
+        // `streaming` match (agent name → subscriber) actually lines up.
+        const agentName = `pi-${process.pid}`;
         attach = factory({
           url: target.socketUrl,
           token: resolved.token ?? "",
+          agent: agentName,
           // `input` is advertised only when the project opted in, so the board
           // can grey out its composer instead of taking keystrokes that die.
           capabilities: inputMode === "on" ? ["stream", "input"] : ["stream"],
@@ -154,6 +163,12 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           log: (line) => process.stderr.write(`[vibeflow] ${line}\n`),
         });
         attach.start();
+        // The agent socket alone is INVISIBLE: the popover lists subscribers.
+        watcher = (deps.startWatcher ?? startBoardWatcher)({
+          apiBase: apiBaseFromSocketUrl(target.socketUrl),
+          subscriberId: `pi-ext-${process.pid}`,
+          agent: agentName,
+        });
       } catch (err) {
         process.stderr.write(
           `[vibeflow] pi extension failed to attach: ${err instanceof Error ? err.message : String(err)}\n`,
@@ -164,11 +179,13 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     const stop = (): void => {
       try {
         batcher.drain(emit);
+        watcher?.stop();
         attach?.stop();
       } catch {
         /* teardown must never throw during shutdown */
       } finally {
         attach = null;
+        watcher = null;
         chatId = null;
       }
     };

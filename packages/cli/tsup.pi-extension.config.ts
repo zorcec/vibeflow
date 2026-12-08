@@ -29,6 +29,10 @@ export default defineConfig({
   sourcemap: false,
   dts: false,
   noExternal: [/.*/],
+  // Minified on purpose: this file is loaded by pi at session start, never read
+  // by a human, and the npm tarball has a size budget that this feature must fit
+  // inside rather than push against. Measured: 148.6 KB → ~72 KB.
+  minify: true,
   // The extension is ESM and pi imports it as a module; no CJS interop banner.
   shims: false,
 });

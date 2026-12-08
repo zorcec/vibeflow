@@ -227,6 +227,31 @@ async function openChat(port: number, agent: string): Promise<{ ok: boolean; sta
   return { ok: true, status: res.status, chatId: body.chatId };
 }
 
+interface RosterRow {
+  agent?: string;
+  streaming?: boolean;
+  subscriberId?: string;
+}
+
+/** Poll `/api/notifications/subscribers` until the agent shows up as a row. */
+async function waitForRoster(
+  port: number,
+  agent: string,
+  timeoutMs = 15_000,
+): Promise<RosterRow> {
+  const deadline = Date.now() + timeoutMs;
+  let last = "";
+  while (Date.now() < deadline) {
+    const res = await fetch(`http://127.0.0.1:${port}/api/notifications/subscribers`);
+    const body = (await res.json()) as { subscribers?: RosterRow[] };
+    const row = (body.subscribers ?? []).find((entry) => entry.agent === agent);
+    if (row !== undefined) return row;
+    last = JSON.stringify(body).slice(0, 200);
+    await new Promise((wait) => setTimeout(wait, 100));
+  }
+  throw new Error(`agent ${agent} never appeared in the Watching roster; last body: ${last}`);
+}
+
 /** Poll the click until the agent registers (the extension's `hello` → roster). */
 async function openChatEventually(
   port: number,
@@ -318,6 +343,12 @@ describe.skipIf(!HAS_PI)("pi extension streaming, a real board and a real pi", (
       const opened = await openChatEventually(box.port, `pi-${pi.child.pid}`).catch((err) => {
         throw new Error(`${String(err)}\npi stderr:\n${box.stderr}`);
       });
+
+      // And it must appear in the POPOVER, not just in the routing table: the
+      // Watching row is what a human clicks. Without the watcher this list is
+      // empty while `attach open` sits in the log — the bug this asserts against.
+      const roster = await waitForRoster(box.port, `pi-${pi.child.pid}`);
+      expect(roster).toMatchObject({ streaming: true });
       const viewer = await connectViewer(box.port, opened.chatId);
 
       // Input path: the chat's typing reaches the SAME session (a second model
