@@ -15,6 +15,15 @@ export default defineConfig({
   },
   test: {
     include: ["tests/e2e/**/*.test.ts"],
+    // The pi-extension files spawn REAL `pi` processes (~450 MB each) and a
+    // board each — in the shared fork pool they starve the other files (the
+    // start_kanban bind timed out while they ran, green alone). They get a
+    // serial lane: vitest.e2e.pi.config.ts, run by `test:e2e` after this pool.
+    exclude: [
+      "tests/e2e/pi-extension-e2e.test.ts",
+      "tests/e2e/pi-extension-stream-e2e.test.ts",
+      "tests/e2e/pi-api-drift.test.ts",
+    ],
     setupFiles: [
       "./tests/setup/disable-telemetry.ts",
       // Hermetic HOME (bug 072d6a8a): in-process servers must not merge the
