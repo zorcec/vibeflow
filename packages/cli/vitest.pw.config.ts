@@ -3,6 +3,12 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["tests/playwright/**/*.test.ts"],
+    // The pi-extension test spawns a REAL `pi` process (~450 MB, real model RPC)
+    // next to its own Chromium. In the 5-wide pool it starves the other browser
+    // files: two kanban tests timed out on description editing and task-ref
+    // navigation while it ran, both green in isolation. It gets its own
+    // serial lane (vitest.pw.pi.config.ts) and `test:browser` runs both.
+    exclude: ["tests/playwright/pi-extension-watching.test.ts"],
     setupFiles: [
       "./tests/setup/disable-telemetry.ts",
       // Hermetic HOME (bug 072d6a8a): in-process boards must not merge the

@@ -64,14 +64,15 @@
     "build:coverage-cli": "node scripts/gen-overlay-css.mjs && node scripts/gen-overlay-bundle.mjs && node scripts/gen-kanban-css.mjs && tsup && tsup --config tsup.coverage.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:browser": "vitest run --config vitest.pw.config.ts",
+    "test:browser": "vitest run --config vitest.pw.config.ts && vitest run --config vitest.pw.pi.config.ts",
     "check:readme-assets": "node scripts/check-readme-assets.mjs --online",
     "mutation": "node scripts/mutation.mjs",
     "mutation:ci": "node scripts/mutation.mjs --all",
     "lint": "tsc --noEmit",
     "check:store": "node scripts/check-store.mjs",
     "prepublishOnly": "npm run build",
-    "serve:designs": "node dist/cli/index.js serve ../../docs/ --port 3701"
+    "serve:designs": "node dist/cli/index.js serve ../../docs/ --port 3701",
+    "test:browser:pi": "vitest run --config vitest.pw.pi.config.ts"
   },
   "keywords": [
     "vibeflow",
