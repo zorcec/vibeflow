@@ -18,6 +18,7 @@
  * real implementations, so a divergence is a red test rather than a mystery in
  * production. Keep them dumb; keep the parity test honest.
  */
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -116,7 +117,13 @@ export const REAL_DEPS: ExtensionWiringDeps = {
   readProject: readProjectConfig,
   async resolveAuth(projectDir: string): Promise<{ auth: ProjectAuth; token: string | null }> {
     const board = readProjectBoard(projectDir);
-    if (board === null) return { auth: { kind: "local" }, token: null };
+    if (board === null) {
+      // A local board is unauthenticated — but the hello contract still demands a
+      // NON-EMPTY token (`streamAgentHelloSchema`: `z.string().min(1)`) and closes
+      // the socket otherwise. `agents chat` sends a random UUID for exactly this
+      // reason; an empty string here cost an hour of "connection closed" loops.
+      return { auth: { kind: "local" }, token: randomUUID() };
+    }
     const apiUrl = apiUrlFromEnv();
     if (normalizeApiUrl(board.apiUrl) !== normalizeApiUrl(apiUrl)) {
       // Linked to a board this CLI is not pointed at: a credential for the

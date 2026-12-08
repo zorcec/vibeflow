@@ -367,3 +367,62 @@ describe("connect timeout — a black-holed board must not hang the attach", () 
     expect(h.timers.liveCount).toBe(0);
   });
 });
+
+describe("inbound frames — the only channel a chat can arrive on", () => {
+  it("delivers a parsed frame from the board to onMessage", () => {
+    const seen: unknown[] = [];
+    const socket = new FakeSocket();
+    const attach = createBoardAttach({
+      url: "ws://localhost:1/api/stream/agent",
+      token: "tok-1",
+      capabilities: ["stream"],
+      socketFactory: () => socket,
+      timers: new ManualTimers(),
+      onMessage: (frame) => seen.push(frame),
+    });
+    attach.start();
+    socket.open();
+    socket.emit("message", JSON.stringify({ t: "open", chatId: "chat_1" }));
+    expect(seen).toEqual([{ t: "open", chatId: "chat_1" }]);
+  });
+
+  it("drops a malformed frame instead of throwing into the session", () => {
+    const seen: unknown[] = [];
+    const socket = new FakeSocket();
+    const attach = createBoardAttach({
+      url: "ws://localhost:1/api/stream/agent",
+      token: "tok-1",
+      capabilities: ["stream"],
+      socketFactory: () => socket,
+      timers: new ManualTimers(),
+      onMessage: (frame) => seen.push(frame),
+    });
+    attach.start();
+    socket.open();
+    expect(() => socket.emit("message", "not json")).not.toThrow();
+    expect(seen).toHaveLength(0);
+  });
+
+  it("ignores traffic from a socket that is no longer the current one", () => {
+    const seen: unknown[] = [];
+    const sockets: FakeSocket[] = [];
+    const attach = createBoardAttach({
+      url: "ws://localhost:1/api/stream/agent",
+      token: "tok-1",
+      capabilities: ["stream"],
+      socketFactory: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      timers: new ManualTimers(),
+      onMessage: (frame) => seen.push(frame),
+    });
+    attach.start();
+    sockets[0]!.open();
+    sockets[0]!.refuse();
+    // A late frame from the dead socket must not reach the wiring.
+    sockets[0]!.emit("message", JSON.stringify({ t: "open", chatId: "ghost" }));
+    expect(seen).toHaveLength(0);
+  });
+});

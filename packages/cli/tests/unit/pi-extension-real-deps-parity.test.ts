@@ -105,6 +105,24 @@ describe("readProjectBoard", () => {
   });
 });
 
+describe("resolveAuth", () => {
+  it("mints a NON-EMPTY local token — the hello schema rejects an empty one", async () => {
+    const dir = project({ port: 41234 });
+    const { REAL_DEPS } = await import("../../src/pi-extension/real-deps.js");
+    const { auth, token } = await REAL_DEPS.resolveAuth(dir);
+    expect(auth.kind).toBe("local");
+    expect(typeof token).toBe("string");
+    expect((token ?? "").length).toBeGreaterThan(8);
+  });
+
+  it("refuses to attach a project linked to a different board", async () => {
+    const dir = project({ port: 41234 }, { workspace: { apiUrl: "https://other.test", id: "ws_x" } });
+    const { REAL_DEPS } = await import("../../src/pi-extension/real-deps.js");
+    const { auth } = await REAL_DEPS.resolveAuth(dir);
+    expect(auth.kind).toBe("unlinked");
+  });
+});
+
 describe("findProjectDir", () => {
   it("finds the owner from a nested directory", () => {
     const dir = project({ port: 41234 });

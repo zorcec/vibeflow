@@ -227,6 +227,17 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
     s.on("close", (() => {
       onFail(s, "connection closed");
     }) as never);
+    // Frames coming DOWN from the board (`open` when a human clicks, `input` for
+    // a typed line, `close` when they leave). Without this listener a chat could
+    // be opened and the agent would never notice — the socket is the only channel.
+    s.on("message", ((data: unknown) => {
+      if (stopped || s !== socket) return; // a stale socket's traffic
+      try {
+        options.onMessage?.(JSON.parse(String(data)));
+      } catch {
+        /* not JSON — the board never sends prose, so drop it */
+      }
+    }) as never);
     // A connect that neither succeeds nor errors (black-holed network) must not
     // sit in CONNECTING forever — see CONNECT_TIMEOUT_MS.
     connectTimer = timers.setTimeout(() => {
