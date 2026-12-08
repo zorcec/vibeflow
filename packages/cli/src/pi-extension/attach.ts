@@ -84,6 +84,12 @@ export interface BoardAttachOptions {
   heartbeatMs?: number;
   /** Test seam: a controllable clock. Defaults to the real one. */
   timers?: BoardAttachTimers;
+  /**
+   * Frames coming DOWN from the board (`open`, `input`, `close`). Parsed here so
+   * the wiring receives a value, not a buffer: the socket is the decoding
+   * boundary, and a malformed frame is dropped instead of thrown.
+   */
+  onMessage?: (frame: unknown) => void;
   /** Diagnostics, never protocol; stderr only — stdout would corrupt pi's TUI. */
   log?: (line: string) => void;
 }

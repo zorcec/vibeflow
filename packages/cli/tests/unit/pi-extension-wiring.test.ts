@@ -1,0 +1,219 @@
+/**
+ * The wiring: which events attach, what reaches the socket, what never does.
+ * Every dependency is injected, so this test never opens a socket, never reads
+ * a file, and never starts a real timer it has to wait on.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { createVibeflowExtension, type ExtensionWiringDeps } from "../../src/pi-extension/index.js";
+import type { PiExtensionApi } from "../../src/pi-extension/pi-api.js";
+import type { BoardAttachOptions } from "../../src/pi-extension/attach.js";
+
+/** Everything the extension registered, addressable by event name. */
+type Handler = (event: unknown, ctx: unknown) => unknown;
+
+function harness(over: Partial<ExtensionWiringDeps> = {}, input: "on" | "off" = "off") {
+  const handlers = new Map<string, Handler>();
+  const sends: unknown[] = [];
+  const started: Array<{ options: BoardAttachOptions }> = [];
+  const stopped: string[] = [];
+  const sendUserMessage = vi.fn();
+
+  const api: PiExtensionApi = {
+    on: ((event: string, handler: Handler) => {
+      handlers.set(event, handler);
+    }) as PiExtensionApi["on"],
+    sendUserMessage,
+    isIdle: () => true,
+  };
+
+  const deps: ExtensionWiringDeps = {
+    findProjectDir: () => "/tmp/project",
+    readProject: () => ({ stream: { input }, port: 41234 }),
+    resolveAuth: async () => ({ auth: { kind: "local" }, token: null }),
+    attachFactory: ((options: BoardAttachOptions) => {
+      started.push({ options });
+      return {
+        start: () => started.push({ options }),
+        stop: () => stopped.push("stop"),
+        isOpen: () => true,
+        send: (frame) => sends.push(frame),
+      };
+    }) as unknown as typeof import("../../src/pi-extension/attach.js").createBoardAttach,
+    ...over,
+  };
+
+  const ctx = { cwd: "/tmp/project", mode: "tui", ui: { setStatus: vi.fn(), notify: vi.fn() } };
+  createVibeflowExtension(deps)(api);
+
+  return { handlers, sends, started, stopped, sendUserMessage, ctx };
+}
+
+/** `session_start` is fire-and-forget, so let its promise chain settle. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
+};
+
+const fire = (h: ReturnType<typeof harness>, event: string, payload: unknown): void => {
+  h.handlers.get(event)?.(payload, h.ctx);
+};
+
+describe("session_start — attach or explain", () => {
+  it("attaches to the local board, advertising stream only when view-only", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started[0].options.url).toBe("ws://127.0.0.1:41234/api/stream/agent");
+    expect(h.started[0].options.capabilities).toEqual(["stream"]);
+    expect(h.started[0].options.harness ?? "pi-extension").toBe("pi-extension");
+  });
+
+  it("advertises input when the project opted in", async () => {
+    const h = harness({}, "on");
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started[0].options.capabilities).toEqual(["stream", "input"]);
+  });
+
+  it("does not attach when the project opted out, and says why on stderr", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const h = harness({ readProject: () => ({ stream: { extension: false }, port: 41234 }) });
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started).toHaveLength(0);
+    expect(String(stderr.mock.calls.at(-1)?.[0])).toContain("pi extension inactive");
+    stderr.mockRestore();
+  });
+
+  it("does not attach outside a vibeflow project", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const h = harness({ findProjectDir: () => null });
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started).toHaveLength(0);
+    stderr.mockRestore();
+  });
+
+  it("survives a dependency that throws instead of taking the session down", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const h = harness({
+      resolveAuth: async () => {
+        throw new Error("auth exploded");
+      },
+    });
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started).toHaveLength(0);
+    expect(String(stderr.mock.calls.at(-1)?.[0])).toContain("failed to attach");
+    stderr.mockRestore();
+  });
+});
+
+describe("streaming a chat", () => {
+  it("sends nothing before a chat is opened", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    fire(h, "message_update", { text: "ignored" });
+    expect(h.sends).toHaveLength(0);
+  });
+
+  it("announces the chat, streams deltas, and completes the message", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    h.handlers.get("session_start");
+    fire(h, "message_update", { text: "Hel" });
+    // Opening the chat after the fact proves "nothing before open" and that a
+    // later delta still streams.
+    h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
+    fire(h, "message_update", { text: "Hello" });
+    fire(h, "message_update", { text: "Hello", done: true });
+    h.started[0].options.onMessage?.({ t: "close" });
+
+    const frames = h.sends.flatMap((batch) => (batch as { frames?: unknown[] }).frames ?? []);
+    expect(frames).toContainEqual({ kind: "status", role: "agent", text: "live" });
+    const deltas = frames.filter((f) => (f as { kind?: string }).kind === "delta");
+    expect(deltas.some((f) => (f as { text?: string }).text === "Hello")).toBe(true);
+    expect(frames.some((f) => (f as { kind?: string }).kind === "message")).toBe(true);
+  });
+
+  it("translates tool and approval events into frames", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
+    fire(h, "tool_call", { toolName: "read" });
+    fire(h, "tool_result", { toolName: "read", result: { error: "ENOENT" } });
+    fire(h, "ui_prompt_start", { kind: "confirm" });
+    fire(h, "ui_prompt_end", { kind: "confirm" });
+    fire(h, "agent_settled", {});
+    h.started[0].options.onMessage?.({ t: "close" });
+
+    const frames = h.sends.flatMap((batch) => (batch as { frames?: unknown[] }).frames ?? []);
+    expect(frames).toContainEqual({
+      kind: "status",
+      role: "agent",
+      text: "waiting for local approval (confirm)",
+      meta: { awaitingApproval: true },
+    });
+    expect(frames.some((f) => (f as { tool?: { status?: string } }).tool?.status === "error")).toBe(true);
+    expect(frames).toContainEqual({ kind: "status", role: "agent", text: "idle" });
+  });
+
+  it("closing a chat stops streaming without touching the session", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
+    h.started[0].options.onMessage?.({ t: "close" });
+    fire(h, "message_update", { text: "after close" });
+    expect(h.sendUserMessage).not.toHaveBeenCalled();
+    expect(h.sends.flatMap((b) => (b as { frames?: unknown[] }).frames ?? [])).not.toContainEqual(
+      expect.objectContaining({ text: "after close" }),
+    );
+  });
+});
+
+describe("input from the board", () => {
+  it("refuses with a code when the project is view-only", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
+    h.started[0].options.onMessage?.({ t: "input", text: "hello" });
+    h.started[0].options.onMessage?.({ t: "close" });
+    expect(h.sendUserMessage).not.toHaveBeenCalled();
+    const frames = h.sends.flatMap((b) => (b as { frames?: unknown[] }).frames ?? []);
+    expect(frames).toContainEqual({
+      kind: "status",
+      role: "agent",
+      text: "STREAM_CHAT_VIEW_ONLY",
+      meta: { refusal: "STREAM_CHAT_VIEW_ONLY" },
+    });
+  });
+
+  it("delivers to the live session when the project opted in", async () => {
+    const h = harness({}, "on");
+    fire(h, "session_start", {});
+    await settle();
+    h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
+    h.started[0].options.onMessage?.({ t: "input", text: "please continue" });
+    expect(h.sendUserMessage).toHaveBeenCalledWith("please continue", {
+      expandPromptTemplates: false,
+    });
+  });
+});
+
+describe("shutdown", () => {
+  it("stops the attach and clears state, twice without throwing", async () => {
+    const h = harness();
+    fire(h, "session_start", {});
+    await settle();
+    fire(h, "session_shutdown", {});
+    fire(h, "session_shutdown", {});
+    expect(h.stopped).toHaveLength(1);
+    // After shutdown a chat open must be inert.
+    h.started[0].options.onMessage?.({ t: "open", chatId: "late" });
+    expect(h.sends).toHaveLength(0);
+  });
+});

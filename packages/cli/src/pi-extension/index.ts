@@ -1,0 +1,226 @@
+/**
+ * The vibeflow pi extension: a running pi session is streamable from the board
+ * without anyone starting a second process (ticket as8xt0al3ek7i9cf2obt5z11).
+ *
+ * THE ONE IDEA: a chat is bound to the session pi ALREADY has. Board input goes
+ * in through `pi.sendUserMessage`; pi's events come out as frames. No nested
+ * pi, one context, one bill — that is what makes this different from the
+ * `agents chat` adapter, which spawns a fresh `pi --mode rpc` on click.
+ *
+ * THE RULES THIS FILE KEEPS (each one is a bug we would otherwise ship):
+ * - **Nothing starts in the factory.** pi calls the factory in invocations that
+ *   never open a session and recreates the instance on `/new`, `/reload`
+ *   (`docs/extensions.md`), so a socket or timer created here leaks one per
+ *   reload. Everything hangs off `session_start` / `session_shutdown`.
+ * - **Nothing throws into pi.** Every entry point is wrapped: a board that is
+ *   down, a resolver that throws, a session that refuses input must all be
+ *   invisible to the human using pi.
+ * - **`session_start` is awaited by pi before startup**, so the resolve+attach
+ *   is started fire-and-forget — awaiting it would make an unreachable board
+ *   feel like a slow boot.
+ * - **Closing a chat never touches the session.** The human's pi session is not
+ *   the board's to end; `close` only stops streaming.
+ * - **No dialogs.** A blocking `ctx.ui.confirm` from an extension in RPC mode
+ *   exits pi in ~7 ms (verified while planning), so approval is *reported* as a
+ *   status frame and never requested from inside this extension.
+ */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { resolveProjectAuth } from "../auth/project-auth.js";
+import { readConfig } from "../core/config.js";
+import { PROTO_DIR } from "../core/types.js";
+import { createBoardAttach, type BoardAttach } from "./attach.js";
+import {
+  approvalResolvedFrame,
+  awaitingApprovalFrame,
+  callFrame,
+  createFrameBatcher,
+  messageFrame,
+  nextDelta,
+  resultFrame,
+  settledFrame,
+  statusFrame,
+  type FrameDraft,
+} from "./frames.js";
+import { deliverInput, inputRefusalCode } from "./input.js";
+import type { ExtensionContext, PiExtensionApi } from "./pi-api.js";
+import { resolveExtensionTarget, type ProjectAuth, type StreamConfig } from "./target.js";
+
+/** What the wiring needs from the outside world (injectable for tests). */
+export interface ExtensionWiringDeps {
+  /** Walk up from cwd for the `.vibeflow` owner; `null` when there is none. */
+  findProjectDir(cwd: string): string | null;
+  /** The project's own config: the opt-out switch and the local board port. */
+  readProject(projectDir: string): { stream: StreamConfig; port: number };
+  /** This project's board credential. Async because the CLI's reader is. */
+  resolveAuth(projectDir: string): Promise<{ auth: ProjectAuth; token: string | null }>;
+  /** Socket factory seam (tests pass a double). */
+  attachFactory?: typeof createBoardAttach;
+}
+
+/** The subset of the board's agent-bound traffic this extension answers. */
+interface BoardInbound {
+  t: string;
+  chatId?: string;
+  text?: string;
+}
+
+/**
+ * Build the extension factory around injected dependencies. The default export
+ * below is this wired to the real project/auth readers.
+ */
+export function createVibeflowExtension(deps: ExtensionWiringDeps) {
+  return function vibeflowExtension(pi: PiExtensionApi): void {
+    /** Per-session state, closure only — see "nothing starts in the factory". */
+    let attach: BoardAttach | null = null;
+    let chatId: string | null = null;
+    let previousText = "";
+    let inputMode: "on" | "off" = "off";
+    const batcher = createFrameBatcher();
+
+    const emit = (frames: FrameDraft[]): void => {
+      if (attach === null || chatId === null || frames.length === 0) return;
+      attach.send({ t: "frames", chatId, frames });
+    };
+
+    /** Queue a frame for the open chat; a closed chat has nowhere to put it. */
+    const queue = (frame: FrameDraft): void => {
+      if (chatId === null) return;
+      batcher.push(frame, emit);
+    };
+
+    const handleInbound = (raw: unknown): void => {
+      if (typeof raw !== "object" || raw === null) return;
+      const msg = raw as BoardInbound;
+      if (msg.t === "open" && msg.chatId !== undefined) {
+        chatId = msg.chatId;
+        previousText = "";
+        queue(statusFrame("live"));
+        return;
+      }
+      if (msg.t === "close") {
+        // The human left the panel: flush what is pending, stop streaming,
+        // leave the session alone.
+        batcher.drain(emit);
+        chatId = null;
+        return;
+      }
+      if (msg.t === "input") {
+        const outcome = deliverInput(pi, {
+          text: msg.text,
+          inputMode,
+          idle: pi.isIdle?.(),
+        });
+        const code = inputRefusalCode(outcome);
+        // A refusal is answered with a code the panel can render, never silent.
+        if (code !== null) queue(statusFrame(code, { refusal: code }));
+      }
+    };
+
+    const start = async (ctx: ExtensionContext): Promise<void> => {
+      try {
+        const projectDir = deps.findProjectDir(ctx.cwd);
+        const project = projectDir === null ? null : deps.readProject(projectDir);
+        const resolved =
+          projectDir === null ? { auth: { kind: "local" as const }, token: null } : await deps.resolveAuth(projectDir);
+        const target = resolveExtensionTarget({
+          projectDir,
+          mode: ctx.mode,
+          env: process.env,
+          stream: project?.stream,
+          auth: resolved.auth,
+          localPort: project?.port,
+        });
+        if (!target.ok) {
+          // A named reason beats silence: somebody reading stderr can act on it.
+          process.stderr.write(`[vibeflow] pi extension inactive: ${target.detail}\n`);
+          return;
+        }
+        inputMode = target.input;
+        const factory = deps.attachFactory ?? createBoardAttach;
+        attach = factory({
+          url: target.socketUrl,
+          token: resolved.token ?? "",
+          // `input` is advertised only when the project opted in, so the board
+          // can grey out its composer instead of taking keystrokes that die.
+          capabilities: inputMode === "on" ? ["stream", "input"] : ["stream"],
+          onMessage: handleInbound,
+          log: (line) => process.stderr.write(`[vibeflow] ${line}\n`),
+        });
+        attach.start();
+      } catch (err) {
+        process.stderr.write(
+          `[vibeflow] pi extension failed to attach: ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+      }
+    };
+
+    const stop = (): void => {
+      try {
+        batcher.drain(emit);
+        attach?.stop();
+      } catch {
+        /* teardown must never throw during shutdown */
+      } finally {
+        attach = null;
+        chatId = null;
+      }
+    };
+
+    // Fire-and-forget on purpose: pi awaits this event before startup.
+    pi.on("session_start", (_event, ctx) => {
+      void start(ctx);
+    });
+    pi.on("session_shutdown", () => stop());
+
+    pi.on("message_update", (event) => {
+      if (chatId === null) return;
+      const step = nextDelta(previousText, event);
+      previousText = step.previous;
+      if (step.frame !== undefined) queue(step.frame);
+      if (event.done === true) queue(messageFrame(step.previous));
+    });
+
+    pi.on("tool_call", (event) => queue(callFrame(event)));
+    pi.on("tool_result", (event) => queue(resultFrame(event)));
+    pi.on("agent_settled", () => queue(settledFrame()));
+    pi.on("ui_prompt_start", (event) => queue(awaitingApprovalFrame(event.kind)));
+    pi.on("ui_prompt_end", () => queue(approvalResolvedFrame()));
+  };
+}
+
+/** The real dependencies: a `.vibeflow` walk-up and the CLI's own readers. */
+export const REAL_DEPS: ExtensionWiringDeps = {
+  findProjectDir(cwd: string): string | null {
+    let dir = cwd;
+    for (;;) {
+      if (existsSync(join(dir, PROTO_DIR, "config.json"))) return dir;
+      const parent = join(dir, "..");
+      if (parent === dir) return null;
+      dir = parent;
+    }
+  },
+  readProject(projectDir: string) {
+    const config = readConfig(projectDir);
+    return { stream: config.stream as StreamConfig, port: config.port };
+  },
+  async resolveAuth(projectDir: string) {
+    const auth = await resolveProjectAuth(projectDir);
+    if (auth.unlinked) return { auth: { kind: "unlinked" } as ProjectAuth, token: null };
+    if (auth.mode === "saas") {
+      return {
+        auth: { kind: "saas", apiUrl: auth.apiUrl, workspaceId: auth.workspaceId ?? "" } as ProjectAuth,
+        token: auth.token,
+      };
+    }
+    return { auth: { kind: "local" } as ProjectAuth, token: null };
+  },
+};
+
+/**
+ * What pi loads: `pi.extensions` points at this file and pi calls the default
+ * export once per instance. It touches no I/O until a session starts.
+ */
+export default function vibeflowPiExtension(pi: PiExtensionApi): void {
+  createVibeflowExtension(REAL_DEPS)(pi);
+}
