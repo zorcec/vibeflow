@@ -1,0 +1,94 @@
+/**
+ * The slice of pi's extension API this package compiles against.
+ *
+ * WHY A LOCAL SUBSET AND NOT THE REAL PACKAGE (decision D3): the published
+ * `@earendil-works/pi-coding-agent` is a ~158 MB devDependency, and an
+ * extension only ever touches a handful of members — `pi.on`, a send into the
+ * session, and a little `ctx.ui`. Vendoring the surface keeps installs small
+ * and keeps this package free of a build-order dependency on pi itself.
+ *
+ * THE COST OF DOING IT THIS WAY: these types can drift from pi's real ones
+ * without a compile error. The drift alarm is the e2e leg that loads the built
+ * extension into a real `pi` process (child D) — not a unit test, because a
+ * unit test would be asserting against these same definitions.
+ *
+ * Field shapes are quoted from `@earendil-works/pi-coding-agent/docs/extensions.md`
+ * and the installed `dist/core/agent-session.js` (verified while planning).
+ */
+
+/** What an extension may ask the running session to accept. */
+export type SendUserMessageOptions = {
+  /**
+   * Required whenever the agent is NOT idle: without it `sendUserMessage`
+   * throws and the line is lost (verified: `agent-session.js` throws for a
+   * non-idle session and returns void either way, so a caller must pre-check).
+   */
+  deliverAs?: "followUp" | "steer";
+  /** Never enabled here: a chat line is prose, not a slash command. */
+  expandPromptTemplates?: boolean;
+};
+
+export interface ExtensionUi {
+  /** Footer status — one line, replaced by id. Used for the approval stall. */
+  setStatus(id: string, text: string | undefined): void;
+  /** A transient toast; never used for anything a person must read. */
+  notify(message: string, level?: "info" | "warn" | "error"): void;
+}
+
+/** The context handed to every handler. */
+export interface ExtensionContext {
+  /** The directory pi was started in — the anchor for `.vibeflow` lookup. */
+  cwd: string;
+  /** `"tui" | "rpc" | "json" | "print"`; only an interactive session attaches. */
+  mode: string;
+  ui: ExtensionUi;
+}
+
+/** The factory argument: register handlers, send into the session, nothing else. */
+export interface PiExtensionApi {
+  on<E extends PiEventName>(
+    event: E,
+    handler: (event: PiEventMap[E], ctx: ExtensionContext) => unknown,
+  ): void;
+  /** Inject a user message into THIS session (no new process, no new context). */
+  sendUserMessage(text: string, options?: SendUserMessageOptions): void;
+  /** True while the agent is running; the input path pre-checks this. */
+  isIdle?(): boolean;
+}
+
+/** A text delta from the model's stream. */
+export interface MessageUpdateEvent {
+  /** Concatenated assistant text so far; the delta is derived by diffing. */
+  text?: string;
+  /** Stream is complete for this message. */
+  done?: boolean;
+}
+
+export interface ToolCallEvent {
+  toolName: string;
+  args?: unknown;
+  result?: unknown;
+}
+
+export interface UiPromptEvent {
+  /** Which local prompt blocked the session: confirm, select, input, editor. */
+  kind?: string;
+}
+
+/**
+ * The events this extension subscribes to. A closed union on purpose: a
+ * misspelt event is a compile error rather than a handler that never fires
+ * (which would look exactly like "streaming is broken").
+ */
+export interface PiEventMap {
+  session_start: { cwd?: string };
+  session_shutdown: Record<string, never>;
+  message_update: MessageUpdateEvent;
+  tool_call: ToolCallEvent;
+  tool_result: ToolCallEvent;
+  agent_settled: Record<string, never>;
+  ui_prompt_start: UiPromptEvent;
+  ui_prompt_end: UiPromptEvent;
+}
+
+export type PiEventName = keyof PiEventMap;
