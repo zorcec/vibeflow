@@ -43,7 +43,13 @@ export const ASSET_WARN_BYTES = 2_097_152;
 // build: no .map/media in the tarball, top chunk 4.86 MiB still under the 5 MiB single-file cap,
 // shipped 0.28.1 already measured 10,643,572 B. Impact: the gate still fails MB-scale junk dumps
 // while no longer lagging real releases.
-export const PACK_UNPACKED_BUDGET_BYTES = 10.5 * 1024 * 1024;
+// Budget raise 10.5 -> 10.75 MiB (2026-12-08, during the pi-extension release): the shipped
+// pi extension is a genuine new artefact in the tarball. Measured after minifying it
+// (148.6 KB -> 57.8 KB, it is loaded by pi and never read by a human): 10.53 MiB unpacked,
+// +34 KB over the old cap. Top chunk unchanged at 4.94 MiB (still under the single-file cap),
+// no media, no .map. The gate still fails MB-scale junk dumps; it no longer blocks a
+// deliberate, measured feature by 34 KB.
+export const PACK_UNPACKED_BUDGET_BYTES = 10.75 * 1024 * 1024;
 /** Shared client/CLI chunk currently measures ~4.1 MiB; 5 MiB still catches accidental bundle growth. */
 export const PACK_SINGLE_FILE_BUDGET_BYTES = 5 * 1024 * 1024;
 /** Media in the tarball is always a mistake — the README links the deployed copies. */
