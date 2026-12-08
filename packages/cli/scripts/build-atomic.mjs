@@ -167,6 +167,10 @@ sh(
 );
 sh(`"${tsupBin}"`, stagingEnv);
 sh(`"${tsupBin}" --config tsup.cli.config.ts`, stagingEnv);
+// pi extension (ticket as8xt0al3ek7i9cf2obt5z11): one self-contained file that
+// the `pi.extensions` manifest points at. Separate config because the CLI
+// bundle is a chunk graph and pi loads a path.
+sh(`"${tsupBin}" --config tsup.pi-extension.config.ts`, stagingEnv);
 
 // Stage 1.5 (ADR-0006): the module-hook loader ships UNBUNDLED next to BOTH
 // CLI entries, so the runner resolves it from the executing bundle's own

@@ -24,11 +24,11 @@
  *   exits pi in ~7 ms (verified while planning), so approval is *reported* as a
  *   status frame and never requested from inside this extension.
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { resolveProjectAuth } from "../auth/project-auth.js";
-import { readConfig } from "../core/config.js";
-import { PROTO_DIR } from "../core/types.js";
+// The real readers live in `real-deps.ts` and import NOTHING from `core/`:
+// `core/types.ts` pulls zod through api-core, which took this bundle from
+// ~130 KB to 1.24 MB (measured). `real-deps.ts` explains the trade and its
+// parity test guards it.
+import { REAL_DEPS } from "./real-deps.js";
 import { createBoardAttach, type BoardAttach } from "./attach.js";
 import {
   approvalResolvedFrame,
@@ -189,38 +189,12 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
   };
 }
 
-/** The real dependencies: a `.vibeflow` walk-up and the CLI's own readers. */
-export const REAL_DEPS: ExtensionWiringDeps = {
-  findProjectDir(cwd: string): string | null {
-    let dir = cwd;
-    for (;;) {
-      if (existsSync(join(dir, PROTO_DIR, "config.json"))) return dir;
-      const parent = join(dir, "..");
-      if (parent === dir) return null;
-      dir = parent;
-    }
-  },
-  readProject(projectDir: string) {
-    const config = readConfig(projectDir);
-    return { stream: config.stream as StreamConfig, port: config.port };
-  },
-  async resolveAuth(projectDir: string) {
-    const auth = await resolveProjectAuth(projectDir);
-    if (auth.unlinked) return { auth: { kind: "unlinked" } as ProjectAuth, token: null };
-    if (auth.mode === "saas") {
-      return {
-        auth: { kind: "saas", apiUrl: auth.apiUrl, workspaceId: auth.workspaceId ?? "" } as ProjectAuth,
-        token: auth.token,
-      };
-    }
-    return { auth: { kind: "local" } as ProjectAuth, token: null };
-  },
-};
-
 /**
  * What pi loads: `pi.extensions` points at this file and pi calls the default
  * export once per instance. It touches no I/O until a session starts.
  */
+export { REAL_DEPS };
+
 export default function vibeflowPiExtension(pi: PiExtensionApi): void {
   createVibeflowExtension(REAL_DEPS)(pi);
 }
