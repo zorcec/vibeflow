@@ -507,7 +507,7 @@ stream itself instead, with no second process:
 ```jsonc
 // ~/.pi/agent/settings.json
 {
-  "extensions": ["npm:@vibeflow-tools/cli@0.30"]
+  "extensions": ["npm:@vibeflow-tools/cli@latest"]
 }
 ```
 
