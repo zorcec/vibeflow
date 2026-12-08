@@ -499,6 +499,44 @@ Vibeflow tasks are formatted for AI agents with full context:
 
 Agents can also run directly from the Kanban board via `POST /api/agent/run`, which spawns [opencode](https://github.com/opencode-ai/opencode) with full task context.
 
+### Stream a running pi session
+
+`vibeflow agents chat` streams an agent that the CLI starts. A **pi** session can
+stream itself instead, with no second process:
+
+```jsonc
+// ~/.pi/agent/settings.json
+{
+  "extensions": ["npm:@vibeflow-tools/cli@0.30"]
+}
+```
+
+or, for a globally installed CLI, the built file:
+
+```jsonc
+{ "extensions": ["/usr/lib/node_modules/@vibeflow-tools/cli/dist/extensions/vibeflow-pi.js"] }
+```
+
+When pi starts inside a directory with a `.vibeflow/`, the session registers on
+the board's **Watching** list, and clicking it opens a chat bound to that
+session — input goes into the session you already have, not into a new one.
+
+Defaults, all opt-*out*:
+
+| Setting (`.vibeflow/config.json`) | Default | Meaning |
+| --- | --- | --- |
+| `stream` | on | `"stream": false` disables the extension for this project |
+| `stream.extension` | on | object form of the same switch |
+| `stream.input` | `"off"` | `"on"` lets board members type into the session |
+
+`VIBEFLOW_PI_EXTENSION=off` disables it for a single run without editing files.
+A session started with `pi --mode json` or `--mode print` never attaches. The
+extension does nothing at all when the project has no `.vibeflow/`, when the
+board is unreachable, or when the project is linked to a board this CLI is not
+pointed at — pi keeps working in every one of those cases.
+
+Verified against `@earendil-works/pi-coding-agent` 1.5.0.
+
 ## Agent hooks
 
 One hook file per TOOL (`tasks.after.mjs`, `kanban.after.mjs`,
