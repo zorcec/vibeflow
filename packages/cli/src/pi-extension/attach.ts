@@ -42,6 +42,17 @@ export const HEARTBEAT_MS = 30_000;
 export const RETRY_BASE_DELAY_MS = 1_000;
 /** Backoff cap: never wait longer than this between attempts. */
 export const RETRY_MAX_DELAY_MS = 30_000;
+/**
+ * How long a connect may sit in CONNECTING before we call it failed.
+ *
+ * WHY THIS EXISTS (found by the e2e, not theorised): on a black-holed network a
+ * TCP connect does not fail — it hangs, `ws` never emits `error`, and without
+ * this timer the attach would sit silently in CONNECTING forever: no log, no
+ * retry, no registration, and a viewer wondering why their agent never appears.
+ * 10 s is generous for a WebSocket handshake and short enough that a person who
+ * started a session sees a diagnosis.
+ */
+export const CONNECT_TIMEOUT_MS = 10_000;
 
 /** The closed set shared's hello schema accepts for `capabilities`. */
 export type BoardAttachCapability = "stream" | "input";
@@ -82,6 +93,8 @@ export interface BoardAttachOptions {
   socketFactory?: (url: string) => AdapterSocket;
   /** Defaults to `HEARTBEAT_MS`. */
   heartbeatMs?: number;
+  /** Defaults to `CONNECT_TIMEOUT_MS`; a test can shrink it without waiting. */
+  connectTimeoutMs?: number;
   /** Test seam: a controllable clock. Defaults to the real one. */
   timers?: BoardAttachTimers;
   /**
@@ -130,6 +143,7 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
   let failureLogged = false;
   let heartbeatTimer: NodeJS.Timeout | null = null;
   let retryTimer: NodeJS.Timeout | null = null;
+  let connectTimer: NodeJS.Timeout | null = null;
 
   /** Best-effort: a timer must never keep pi alive after the session ends (§6.4). */
   const unref = (handle: NodeJS.Timeout): void => {
@@ -140,6 +154,12 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
     if (heartbeatTimer === null) return;
     timers.clearInterval(heartbeatTimer);
     heartbeatTimer = null;
+  };
+
+  const clearConnectTimer = (): void => {
+    if (connectTimer === null) return;
+    timers.clearTimeout(connectTimer);
+    connectTimer = null;
   };
 
   /** Fire-and-forget write on the current socket; drops whatever is in the way. */
@@ -207,10 +227,18 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
     s.on("close", (() => {
       onFail(s, "connection closed");
     }) as never);
+    // A connect that neither succeeds nor errors (black-holed network) must not
+    // sit in CONNECTING forever — see CONNECT_TIMEOUT_MS.
+    connectTimer = timers.setTimeout(() => {
+      connectTimer = null;
+      if (!open) onFail(s, `connect timeout after ${options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS}ms`);
+    }, options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
+    unref(connectTimer);
   };
 
   const onOpen = (s: AdapterSocket): void => {
     if (stopped || s !== socket) return;
+    clearConnectTimer();
     open = true;
     attempt = 0;
     failureLogged = false;
@@ -241,6 +269,7 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
     }
     open = false;
     clearHeartbeat();
+    clearConnectTimer();
     scheduleRetry(detail);
   };
 
@@ -254,6 +283,7 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
       if (stopped) return;
       stopped = true;
       clearHeartbeat();
+      clearConnectTimer();
       if (retryTimer !== null) {
         timers.clearTimeout(retryTimer);
         retryTimer = null;

@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { parseStreamAgentHello } from "@vibeflow-tools/shared";
 import {
+  CONNECT_TIMEOUT_MS,
   HEARTBEAT_MS,
   RETRY_BASE_DELAY_MS,
   RETRY_MAX_DELAY_MS,
@@ -148,7 +149,10 @@ describe("pi-extension attach", () => {
     attach.start();
     attach.start();
     expect(sockets).toHaveLength(1);
-    expect(timers.liveCount).toBe(0); // no heartbeat until open, no retry until failure
+    // Exactly ONE timer: the connect timeout. No heartbeat until open, no retry
+    // until a failure — and a connect that neither opens nor errors must not
+    // hang forever (CONNECT_TIMEOUT_MS).
+    expect(timers.liveCount).toBe(1);
     attach.stop();
   });
 
@@ -181,12 +185,15 @@ describe("pi-extension attach", () => {
     sockets[0]!.refuse();
     expect(attach.isOpen()).toBe(false);
 
-    const delays: number[] = [timers.timeoutDelays[0]!];
+    // Connect-timeout entries share the same clock; only backoff delays are
+    // under test here.
+    const backoffs = (): number[] => timers.timeoutDelays.filter((d) => d !== CONNECT_TIMEOUT_MS);
+    const delays: number[] = [backoffs()[0]!];
     for (let i = 1; i < 7; i += 1) {
       expect(timers.runNextTimeout()).toBe(true);
       expect(sockets).toHaveLength(i + 1);
       sockets[i]!.refuse();
-      delays.push(timers.timeoutDelays[i]!);
+      delays.push(backoffs().at(-1)!);
     }
     expect(delays.slice(0, 5)).toEqual([1_000, 2_000, 4_000, 8_000, 16_000]);
     expect(delays[0]).toBe(RETRY_BASE_DELAY_MS);
@@ -201,7 +208,7 @@ describe("pi-extension attach", () => {
     expect(attach.isOpen()).toBe(true);
     expect(logs).toHaveLength(2);
     sockets[7]!.refuse();
-    expect(timers.timeoutDelays.at(-1)).toBe(RETRY_BASE_DELAY_MS);
+    expect(backoffs().at(-1)).toBe(RETRY_BASE_DELAY_MS);
     expect(logs).toHaveLength(3);
     attach.stop();
     expect(timers.liveCount).toBe(0);
@@ -302,9 +309,9 @@ describe("pi-extension attach", () => {
     });
     const before = vi.getTimerCount();
     attach.start();
-    expect(vi.getTimerCount()).toBe(before); // no timer until open
+    expect(vi.getTimerCount()).toBe(before + 1); // the connect timeout only
     socket.open();
-    expect(vi.getTimerCount()).toBe(before + 1); // the heartbeat
+    expect(vi.getTimerCount()).toBe(before + 1); // the heartbeat replaced it
     attach.stop();
     expect(vi.getTimerCount()).toBe(before); // cleared — no ghost per session
   });
@@ -328,3 +335,35 @@ describe("pi-extension attach", () => {
 
 /** Options type is exported from attach.ts — this keeps the import honest. */
 export type { BoardAttachOptions };
+
+describe("connect timeout — a black-holed board must not hang the attach", () => {
+  it("declares failure when a connect neither opens nor errors", () => {
+    const h = makeAttach();
+    h.attach.start();
+    // The socket stays in CONNECTING: no `open`, no `error`.
+    expect(h.sockets).toHaveLength(1);
+    expect(h.timers.timeoutDelays).toContain(CONNECT_TIMEOUT_MS);
+    // Fire the connect timer (the first pending one-shot is the timeout).
+    expect(h.timers.runNextTimeout()).toBe(true);
+    expect(h.logs.join("\n")).toContain("connect timeout");
+    // And a retry is scheduled with the first backoff step.
+    expect(h.timers.timeoutDelays).toContain(RETRY_BASE_DELAY_MS);
+  });
+
+  it("does not fire the timeout once the socket opens", () => {
+    const h = makeAttach();
+    h.attach.start();
+    h.sockets[0].open();
+    // Opening clears the timer, so firing the next pending one-shot must be the
+    // heartbeat-free case: nothing pending at all.
+    expect(h.timers.runNextTimeout()).toBe(false);
+    expect(h.logs.join("\n")).not.toContain("connect timeout");
+  });
+
+  it("clears the connect timer on stop, leaving no live timer behind", () => {
+    const h = makeAttach();
+    h.attach.start();
+    h.attach.stop();
+    expect(h.timers.liveCount).toBe(0);
+  });
+});
