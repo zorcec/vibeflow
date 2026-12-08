@@ -111,6 +111,12 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           inputMode,
           idle: pi.isIdle?.(),
         });
+        // Diagnostics: "my typing vanished" is otherwise indistinguishable from
+        // "my typing was refused" — one line names the outcome.
+        process.stderr.write(
+          `[vibeflow] input ${outcome.delivered ? `delivered:${outcome.mode}` : `refused:${outcome.refusal}`}` +
+            ` chat=${chatId ?? "none"}\n`,
+        );
         const code = inputRefusalCode(outcome);
         // A refusal is answered with a code the panel can render, never silent.
         if (code !== null) queue(statusFrame(code, { refusal: code }));

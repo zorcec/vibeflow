@@ -297,7 +297,7 @@ describe.skipIf(!HAS_PI)("pi extension streaming, a real board and a real pi", (
   // arrives. Either the API needs a different entry point in rpc mode, or the
   // message is queued and needs an explicit run trigger. That is the next slice,
   // and this leg is the test that will prove it fixed.
-  it.skip(
+  it(
     "registers, streams a turn, carries typed input, and close does not kill the session",
     async () => {
       expect(
@@ -327,7 +327,11 @@ describe.skipIf(!HAS_PI)("pi extension streaming, a real board and a real pi", (
       await out.waitForSettled(25_000, settledBefore).catch((err) => {
         throw new Error(`${String(err)}\npi stderr:\n${box.stderr}\nframes: ${JSON.stringify(viewer.frames.slice(-4))}`);
       });
-      await viewer.waitFrames((f) => f.kind === "delta");
+      await viewer.waitFrames((f) => f.kind === "delta").catch((err) => {
+        throw new Error(
+          `${String(err)}\npi stderr:\n${box.stderr}\nall viewer frames: ${JSON.stringify(viewer.frames)}`,
+        );
+      });
       expect(
         viewer.frames.some((f) => f.kind === "delta" && String(f.text ?? "").includes("hello")),
       ).toBe(true);

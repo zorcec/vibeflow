@@ -56,10 +56,20 @@ export interface PiExtensionApi {
   isIdle?(): boolean;
 }
 
-/** A text delta from the model's stream. */
+/**
+ * A text delta from the model's stream.
+ *
+ * TWO SHAPES EXIST and both must be honoured: pi's RPC stdout emits
+ * `assistantMessageEvent: { type: "text_delta", delta }` (an INCREMENT), while
+ * some harness builds expose cumulative `text`. Treating an increment as
+ * cumulative silently produced zero frames — the panel went live and then
+ * nothing arrived, which is exactly how this was found.
+ */
 export interface MessageUpdateEvent {
-  /** Concatenated assistant text so far; the delta is derived by diffing. */
+  /** Cumulative assistant text so far (see `assistantMessageEvent` for the alternative). */
   text?: string;
+  /** The incremental form pi actually emits. */
+  assistantMessageEvent?: { type?: string; delta?: string };
   /** Stream is complete for this message. */
   done?: boolean;
 }

@@ -58,7 +58,17 @@ export function statusFrame(
  * than a nonsense suffix sliced out of the middle of two different messages.
  */
 export function nextDelta(previous: string, event: MessageUpdateEvent): { previous: string; frame?: FrameDraft } {
-  const full = event.text ?? "";
+  // Incremental form first: pi emits `assistantMessageEvent.delta` chunks. They
+  // are appended, never diffed — see MessageUpdateEvent for why.
+  const chunk = event.assistantMessageEvent?.delta;
+  if (typeof chunk === "string" && chunk.length > 0) {
+    return { previous: previous + chunk, frame: deltaFrame(chunk) };
+  }
+
+  // No cumulative text at all (a tool event, a status update): nothing to diff.
+  if (event.text === undefined) return { previous };
+
+  const full = event.text;
   if (full === previous) return { previous };
   if (!full.startsWith(previous)) {
     return { previous: full, frame: deltaFrame(full) };

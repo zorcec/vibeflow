@@ -204,3 +204,21 @@ describe("createFrameBatcher — coalescing rules", () => {
     expect(FLUSH_INTERVAL_MS).toBe(100);
   });
 });
+
+describe("nextDelta — the incremental shape pi actually emits", () => {
+  it("appends a text_delta chunk and streams it as-is", () => {
+    const first = nextDelta("", { assistantMessageEvent: { type: "text_delta", delta: "hello " } });
+    expect(first.frame?.text).toBe("hello ");
+    expect(first.previous).toBe("hello ");
+    const second = nextDelta(first.previous, {
+      assistantMessageEvent: { type: "text_delta", delta: "world" },
+    });
+    expect(second.frame?.text).toBe("world");
+    expect(second.previous).toBe("hello world");
+  });
+
+  it("emits nothing for a non-text event or an empty chunk", () => {
+    expect(nextDelta("x", { assistantMessageEvent: { type: "tool_delta" } }).frame).toBeUndefined();
+    expect(nextDelta("x", { assistantMessageEvent: { type: "text_delta", delta: "" } }).frame).toBeUndefined();
+  });
+});
