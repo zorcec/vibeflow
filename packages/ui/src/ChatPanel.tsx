@@ -52,7 +52,10 @@ export type ChatPanelStatus =
   | "error"
   | "unavailable"
   | "no-pi"
-  | "no-auth";
+  | "no-auth"
+  /** The host's session ended — composer locked, statusMessage says why
+   *  (dag86qw8bk9wp0owwesd2s1i). */
+  | "closed";
 
 export interface PastedImage {
   id: string;
@@ -79,6 +82,19 @@ export interface ChatPanelProps {
    * infers this — the host owns the session and decides.
    */
   thinking?: boolean;
+  /**
+   * Host-owned id for the composer textarea. The board pins
+   * `#agent-stream-input` in Playwright when it adopts this panel
+   * (dag86qw8bk9wp0owwesd2s1i); a host passes its id here instead of
+   * ChatPanel inventing one.
+   */
+  inputId?: string;
+  /**
+   * Hide ChatPanel's own header (title + stop + close). The board shell keeps
+   * ITS agent header and its single close button (dag86qw8bk9wp0owwesd2s1i) —
+   * without this the chat would ship two headers and two close buttons.
+   */
+  hideHeader?: boolean;
 }
 
 /**
@@ -144,12 +160,24 @@ export function ChatPanel({
   onClose,
   disabled,
   thinking,
+  inputId,
+  hideHeader,
 }: ChatPanelProps) {
   const [draft, setDraft] = React.useState("");
   const [images, setImages] = React.useState<PastedImage[]>([]);
   const listRef = React.useRef<HTMLDivElement>(null);
   const busy = status === "busy";
   const inputDisabled = disabled === true || status === "connecting";
+  const degraded =
+    status === "unavailable" ||
+    status === "no-pi" ||
+    status === "no-auth" ||
+    status === "error";
+  // A closed session is not an error, but it IS terminal: the banner carries
+  // the reason (statusMessage) and the composer locks — the board's stream
+  // panel maps its close event onto status "closed" (dag86qw8bk9wp0owwesd2s1i).
+  const closed = status === "closed";
+  const locked = degraded || closed;
 
   React.useEffect(() => {
     const el = listRef.current;
@@ -170,7 +198,7 @@ export function ChatPanel({
   const send = () => {
     const text = draft.trim();
     if (text.length === 0 && images.length === 0) return;
-    if (inputDisabled) return;
+    if (inputDisabled || locked) return;
     onSend(text, images.map((i) => i.file));
     setDraft("");
     for (const img of images) URL.revokeObjectURL(img.previewUrl);
@@ -198,45 +226,41 @@ export function ChatPanel({
     ]);
   };
 
-  const degraded =
-    status === "unavailable" ||
-    status === "no-pi" ||
-    status === "no-auth" ||
-    status === "error";
-
   return (
     <div data-testid="chat-panel" className="vf-chat-panel" role="dialog" aria-label="Agent chat">
       {thinking === true && <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>}
-      <div className="vf-chat-head">
-        <Bot size={16} aria-hidden="true" />
-        <span className="vf-chat-title">Agent</span>
-        {busy && (
+      {!hideHeader && (
+        <div className="vf-chat-head">
+          <Bot size={16} aria-hidden="true" />
+          <span className="vf-chat-title">Agent</span>
+          {busy && (
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              className="vf-chat-abort"
+              onClick={onAbort}
+              aria-label="Stop the agent"
+              data-testid="chat-abort"
+            >
+              <Square size={12} aria-hidden="true" /> Stop
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
             type="button"
-            className="vf-chat-abort"
-            onClick={onAbort}
-            aria-label="Stop the agent"
-            data-testid="chat-abort"
+            className="vf-chat-close"
+            onClick={onClose}
+            aria-label="Close chat"
+            data-testid="chat-close"
           >
-            <Square size={12} aria-hidden="true" /> Stop
+            <X size={16} aria-hidden="true" />
           </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          type="button"
-          className="vf-chat-close"
-          onClick={onClose}
-          aria-label="Close chat"
-          data-testid="chat-close"
-        >
-          <X size={16} aria-hidden="true" />
-        </Button>
-      </div>
+        </div>
+      )}
 
-      {degraded && (
+      {locked && (
         <div className="vf-chat-degraded" data-testid="chat-degraded" data-status={status}>
           <AlertTriangle size={14} aria-hidden="true" />
           <span>
@@ -247,6 +271,7 @@ export function ChatPanel({
             {status === "unavailable" &&
               "Agent chat is off for this server."}
             {status === "error" && (statusMessage ?? "Chat hit an error — retry below.")}
+            {closed && (statusMessage ?? "Chat closed.")}
           </span>
         </div>
       )}
@@ -385,11 +410,18 @@ export function ChatPanel({
         </span>
         <textarea
           data-testid="chat-input"
+          id={inputId}
           value={draft}
-          disabled={inputDisabled || degraded}
+          disabled={inputDisabled || locked}
           placeholder={
-            degraded ? "Chat unavailable" : "Ask the agent… (paste images to attach)"
+            closed
+              ? "Chat closed"
+              : degraded
+                ? "Chat unavailable"
+                : "Ask the agent… (paste images to attach)"
           }
+          // The board's e2e pins this accessible name (dag86qw8bk9wp0owwesd2s1i).
+          aria-label="Message the agent"
           rows={1}
           onChange={(e) => setDraft(e.target.value)}
           onPaste={onPaste}
@@ -421,10 +453,16 @@ export function ChatPanel({
           <Button
             variant="ghost"
             size="sm"
-            type="button"
+            // type="submit" is the selector the board's Playwright pins
+            // (#agent-stream-panel button[type="submit"], dag86qw8bk9wp0owwesd2s1i).
+            // The button is NOT inside a form, so onClick stays the one send
+            // path — no submit event fires, no double-send.
+            type="submit"
             data-testid="chat-send"
             onClick={send}
-            disabled={inputDisabled || degraded || (draft.trim().length === 0 && images.length === 0)}
+            disabled={
+              inputDisabled || locked || (draft.trim().length === 0 && images.length === 0)
+            }
             aria-label="Send message"
           >
             <Send size={15} aria-hidden="true" />

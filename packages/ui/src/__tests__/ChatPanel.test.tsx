@@ -197,6 +197,33 @@ describe("ChatPanel", () => {
     expect(container.textContent).toContain('<img src=x onerror="alert(1)">');
   });
 
+  it("wires host chrome: composer id, accessible name, submit send, hidden header (dag86qw8bk9wp0owwesd2s1i)", () => {
+    renderPanel(baseProps({ inputId: "agent-stream-input", hideHeader: true }));
+    // The board's Playwright pins these three; hideHeader keeps the shell's
+    // own header + single close button the only ones on screen.
+    const input = screen.getByLabelText("Message the agent") as HTMLTextAreaElement;
+    expect(input).toHaveAttribute("id", "agent-stream-input");
+    expect(screen.getByTestId("chat-send")).toHaveAttribute("type", "submit");
+    expect(screen.queryByTestId("chat-close")).not.toBeInTheDocument();
+    // Default render keeps its own header — hideHeader is opt-in.
+    cleanup();
+    renderPanel(baseProps({}));
+    expect(screen.getByTestId("chat-close")).toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Message the agent") as HTMLTextAreaElement).id,
+    ).toBe("");
+  });
+
+  it("locks the composer and shows the reason for a closed session (dag86qw8bk9wp0owwesd2s1i)", () => {
+    renderPanel(baseProps({ status: "closed", statusMessage: "closed · viewer-gone" }));
+    expect(screen.getByTestId("chat-degraded")).toHaveAttribute("data-status", "closed");
+    expect(screen.getByTestId("chat-degraded")).toHaveTextContent("closed · viewer-gone");
+    const input = screen.getByTestId("chat-input") as HTMLTextAreaElement;
+    expect(input).toBeDisabled();
+    expect(input.placeholder).toBe("Chat closed");
+    expect(screen.getByTestId("chat-send")).toBeDisabled();
+  });
+
   it("collects pasted images into previews and sends them as Files", () => {
     // jsdom has no object URLs at all — define the pair the panel uses.
     URL.createObjectURL = vi.fn(() => "blob:preview");
