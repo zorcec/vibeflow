@@ -468,6 +468,125 @@ export function normalizeResponse(
       }
       return out;
     }
+    case "notification-feed": {
+      // GET /api/v0/notifications (contracted, ticket 0045949e): envelope
+      // keys fail closed; events allowlist the NotificationEvent vocabulary
+      // (core/notifications.ts) so an unlisted field is a test failure, not
+      // a silent pass.
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        throw new NormalizeError(`expected notification-feed object in ${where}`);
+      }
+      const rec = body as Record<string, unknown>;
+      const top = new Set([
+        "notifications",
+        "nextTs",
+        "earliestTs",
+        "gap",
+        "truncated",
+        "count",
+        "filteredCount",
+        "current",
+        "wait",
+      ]);
+      for (const key of Object.keys(rec)) {
+        if (!top.has(key)) {
+          throw new NormalizeError(
+            `notification-feed field ${JSON.stringify(key)} in ${where} is not allowlisted`,
+          );
+        }
+      }
+      if (!Array.isArray(rec["notifications"])) {
+        throw new NormalizeError(`notification-feed in ${where} needs an events array`);
+      }
+      const eventKeys = new Set([
+        "id",
+        "ts",
+        "type",
+        "taskId",
+        "actor",
+        "agent",
+        "changed",
+        "to",
+        "mentions",
+      ]);
+      const events = (rec["notifications"] as unknown[]).map((e, i) => {
+        if (typeof e !== "object" || e === null || Array.isArray(e)) {
+          throw new NormalizeError(`event ${i} in ${where} is not an object`);
+        }
+        for (const key of Object.keys(e as Record<string, unknown>)) {
+          if (!eventKeys.has(key)) {
+            throw new NormalizeError(
+              `notification event field ${JSON.stringify(key)} in ${where} is not allowlisted`,
+            );
+          }
+        }
+        return scrubUrl(e);
+      });
+      const out: Record<string, JsonValue> = { notifications: events };
+      for (const key of [
+        "nextTs",
+        "earliestTs",
+        "gap",
+        "truncated",
+        "count",
+        "filteredCount",
+        "current",
+        "wait",
+      ]) {
+        if (rec[key] !== undefined) out[key] = scrubUrl(rec[key]);
+      }
+      return out;
+    }
+    case "subscriber-list": {
+      // GET /api/v0/notifications/subscribers: the Watching roster contract.
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        throw new NormalizeError(`expected subscriber-list object in ${where}`);
+      }
+      const rec = body as Record<string, unknown>;
+      const top = new Set(["total", "byUser", "byAgent", "subscribers"]);
+      for (const key of Object.keys(rec)) {
+        if (!top.has(key)) {
+          throw new NormalizeError(
+            `subscriber-list field ${JSON.stringify(key)} in ${where} is not allowlisted`,
+          );
+        }
+      }
+      if (typeof rec["total"] !== "number" || !Array.isArray(rec["subscribers"])) {
+        throw new NormalizeError(
+          `subscriber-list in ${where} needs total:number and subscribers:array`,
+        );
+      }
+      const rowKeys = new Set([
+        "subscriberId",
+        "user",
+        "agent",
+        "registeredAt",
+        "lastSeenAt",
+        "activity",
+        "current",
+        "status",
+        "streaming",
+      ]);
+      const rows = (rec["subscribers"] as unknown[]).map((row, i) => {
+        if (typeof row !== "object" || row === null || Array.isArray(row)) {
+          throw new NormalizeError(`subscriber row ${i} in ${where} is not an object`);
+        }
+        for (const key of Object.keys(row as Record<string, unknown>)) {
+          if (!rowKeys.has(key)) {
+            throw new NormalizeError(
+              `subscriber field ${JSON.stringify(key)} in ${where} is not allowlisted`,
+            );
+          }
+        }
+        return scrubUrl(row);
+      });
+      return {
+        total: rec["total"],
+        byUser: scrubUrl(rec["byUser"]),
+        byAgent: scrubUrl(rec["byAgent"]),
+        subscribers: rows,
+      };
+    }
     case "raw-bytes":
       return "<bytes>";
     default:

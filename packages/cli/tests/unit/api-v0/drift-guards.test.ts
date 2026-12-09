@@ -121,6 +121,13 @@ function loadScannedHandlers(): { method: string; path: string }[] {
       text: readFileSync(join(SRC_ROOT, "server", "docs.ts"), "utf-8"),
     },
     {
+      // Owns POST /api/stream/agents/:agentId/chats — contracted as
+      // open-stream-chat's local handler (ticket 0045949e), so the scanner
+      // must see the file that registers it.
+      file: "server/stream-socket.ts",
+      text: readFileSync(join(SRC_ROOT, "server", "stream-socket.ts"), "utf-8"),
+    },
+    {
       file: "mcp/http.ts",
       text: readFileSync(join(SRC_ROOT, "mcp", "http.ts"), "utf-8"),
     },
@@ -240,14 +247,17 @@ describe("guard #1: v0 alias ⇄ registry agreement (one handler per resource)",
   });
 
   it("every scanned /api/v0 handler matches exactly one registry op", async () => {
-    const { V0_READ_IDS } = await import("../../../src/server/v0.js");
+    const { V0_READ_IDS, V0_WRITE_IDS } = await import("../../../src/server/v0.js");
     const contract = loadContract();
     const registry = contract.operations;
     const v0Handlers = loadScannedHandlers().filter((h) =>
       h.path.startsWith("/api/v0/"),
     );
     expect(v0Handlers.length).toBeGreaterThan(0);
-    const mounted = new Set<string>(V0_READ_IDS as readonly string[]);
+    const mounted = new Set<string>([
+      ...(V0_READ_IDS as readonly string[]),
+      ...(V0_WRITE_IDS as readonly string[]),
+    ]);
     for (const h of v0Handlers) {
       const matches = registry.filter(
         (op) => op.method === h.method && v0PathsAgree(op.v0Path, h.path),
@@ -258,21 +268,21 @@ describe("guard #1: v0 alias ⇄ registry agreement (one handler per resource)",
       ).toHaveLength(1);
       expect(
         mounted.has(matches[0].id),
-        `${opKey(h)} matches ${matches[0].id}, which is not a mounted P1 read`,
+        `${opKey(h)} matches ${matches[0].id}, which is not a mounted v0 alias`,
       ).toBe(true);
     }
   });
 
   it("every mounted P1 read op has exactly one scanned handler", async () => {
-    const { V0_READ_IDS } = await import("../../../src/server/v0.js");
+    const { V0_READ_IDS, V0_WRITE_IDS } = await import("../../../src/server/v0.js");
     const contract = loadContract();
     const byId = new Map(contract.operations.map((op) => [op.id, op]));
     const v0Handlers = loadScannedHandlers().filter((h) =>
       h.path.startsWith("/api/v0/"),
     );
-    for (const id of V0_READ_IDS as readonly string[]) {
+    for (const id of [...V0_READ_IDS, ...V0_WRITE_IDS] as readonly string[]) {
       const op = byId.get(id);
-      expect(op, `mounted read ${id} must be a registry op`).toBeDefined();
+      expect(op, `mounted alias ${id} must be a registry op`).toBeDefined();
       const handlers = v0Handlers.filter(
         (h) =>
           h.method === op?.method &&
@@ -280,7 +290,7 @@ describe("guard #1: v0 alias ⇄ registry agreement (one handler per resource)",
       );
       expect(
         handlers.map(opKey),
-        `P1 read ${id} must have exactly one handler (one handler per resource)`,
+        `mounted alias ${id} must have exactly one handler (one handler per resource)`,
       ).toHaveLength(1);
     }
   });
@@ -291,6 +301,18 @@ describe("guard #1 support: generated artifacts are fresh and canonical", () => 
     const out = execFileSync(
       process.execPath,
       [join(REPO_ROOT, "packages", "api-core", "scripts", "gen-api-artifacts.mjs"), "--check"],
+      { encoding: "utf-8" },
+    );
+    expect(out).toContain("fresh");
+  });
+
+  it("parity table is fresh (docs/api/parity.md equals generated output)", () => {
+    // The local ⇄ hosted table is generated from the contract so it cannot
+    // drift by hand (ticket 0045949e) — a stale file fails here exactly
+    // like a stale openapi artifact.
+    const out = execFileSync(
+      process.execPath,
+      [join(REPO_ROOT, "packages", "api-core", "scripts", "gen-parity-table.mjs"), "--check"],
       { encoding: "utf-8" },
     );
     expect(out).toContain("fresh");

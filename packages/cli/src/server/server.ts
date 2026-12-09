@@ -1004,7 +1004,18 @@ function registerTaskApi(
   });
 
   // Reject invalid task IDs at the router level to prevent path traversal on all :id routes.
-  app.param("id", (_req, res, next, id: string) => {
+  app.param("id", (req, res, next, id: string) => {
+    // The ONE exception: the v0 alias mounts the contract's `{id}` — the
+    // hosted segment name — for remove-subscriber (ticket 0045949e), and a
+    // subscriber token is not a task id. The guard runs on the alias layer
+    // BEFORE the rewrite to the `:subscriberId` handler, so without this it
+    // would 400 every unsubscription (the same trap the legacy route avoids
+    // by naming its param `:subscriberId`). Every other :id route is a task
+    // route and keeps the guard — this skips only that one path.
+    if (req.route?.path === "/api/v0/notifications/subscribers/:id") {
+      next();
+      return;
+    }
     if (!isValidTaskId(id)) {
       refuse(res, 400, "INVALID_TASK_ID", "Invalid task id");
       return;

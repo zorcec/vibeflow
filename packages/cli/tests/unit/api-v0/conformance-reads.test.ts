@@ -171,9 +171,9 @@ describe("conformance manifest: local reads green, writes explicitly skipped", (
       report.failed,
       `conformance failures: ${report.failed.map((f) => `${f.entryId}/${f.caseName}: ${f.detail}`).join("; ")}`,
     ).toEqual([]);
-    // 9 runnable entries, 19 runnable cases — pinned so a silently
+    // 11 runnable entries, 21 runnable cases — pinned so a silently
     // deselected entry fails loudly instead of shrinking coverage.
-    expect(report.passed).toHaveLength(19);
+    expect(report.passed).toHaveLength(21);
     expect(report.skipped.length).toBeGreaterThan(0);
     const skippedIds = new Set(report.skipped.map((s) => s.entryId));
     for (const writeOp of [

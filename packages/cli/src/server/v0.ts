@@ -13,8 +13,10 @@
  *   inventing local auth is out of scope — the drift guard's
  *   bearer-allowlist is unchanged).
  *
- * Reads only: any other method+path under `/api/v0/*` gets a JSON 404, so
- * the alias adds no new capability. Writes land in Phase 3.
+ * Notification writes ride the same alias since phase 3 (ticket 0045949e);
+ * any other method+path under `/api/v0/*` still gets a JSON 404, so the
+ * alias adds no capability the legacy surface does not already serve. Task
+ * writes land in their own phase.
  *
  * Rollback is removing the `registerV0ReadAlias` call in server.ts — the
  * legacy routes are byte-for-byte untouched.
@@ -48,6 +50,20 @@ export const V0_READ_IDS = [
   "get-me",
   "get-settings",
   "get-changelog",
+  "list-notifications",
+  "list-subscribers",
+] as const;
+
+/**
+ * v0 WRITE ids mounted as thin delegating aliases (phase 3, ticket
+ * 0045949e): the same rewrite-to-legacy machinery as reads — no body
+ * parsing, no store access, no second implementation. Notification writes
+ * only; task writes stay unmounted until their phase.
+ */
+export const V0_WRITE_IDS = [
+  "register-subscriber",
+  "remove-subscriber",
+  "send-notification-message",
 ] as const;
 
 export interface V0ReadBinding {
@@ -67,21 +83,27 @@ export function v0TemplateToExpress(template: string): string {
 }
 
 /**
- * The P1 read bindings, derived from the generated registry (single
+ * Bindings for the given ids, derived from the generated registry (single
  * source) — a registry op the contract does not know cannot be mounted,
- * and a mounted op carries the contract's own scope.
+ * and a mounted op carries the contract's own scope. `expectGet` pins the
+ * read/write split: a read id that resolves to a write (or the reverse)
+ * is a contract bug, thrown at mount time.
  */
-export function getV0ReadBindings(): V0ReadBinding[] {
-  const wanted = new Set<string>(V0_READ_IDS);
+function deriveBindings(ids: readonly string[], expectGet: boolean): V0ReadBinding[] {
+  const wanted = new Set<string>(ids);
+  const kind = expectGet ? "read" : "write";
   return V0_OPERATIONS.filter((op) => wanted.has(op.id)).map((op) => {
-    if (op.method !== "GET") {
-      throw new Error(`v0 read alias: ${op.id} is not a GET (${op.method})`);
+    if (expectGet && op.method !== "GET") {
+      throw new Error(`v0 ${kind} alias: ${op.id} is not a GET (${op.method})`);
+    }
+    if (!expectGet && op.method === "GET") {
+      throw new Error(`v0 ${kind} alias: ${op.id} is a GET, not a write`);
     }
     let scope: ScopeName | null = null;
     if (op.scope !== null) {
       if (!isScopeName(op.scope)) {
         throw new Error(
-          `v0 read alias: ${op.id} has a non-gateable scope ${JSON.stringify(op.scope)}`,
+          `v0 ${kind} alias: ${op.id} has a non-gateable scope ${JSON.stringify(op.scope)}`,
         );
       }
       scope = op.scope;
@@ -94,6 +116,14 @@ export function getV0ReadBindings(): V0ReadBinding[] {
       scope,
     };
   });
+}
+
+export function getV0ReadBindings(): V0ReadBinding[] {
+  return deriveBindings(V0_READ_IDS, true);
+}
+
+export function getV0WriteBindings(): V0ReadBinding[] {
+  return deriveBindings(V0_WRITE_IDS, false);
 }
 
 /**
@@ -186,10 +216,12 @@ export function registerV0ReadAlias(
   options?: V0AliasOptions,
 ): void {
   const resolve = options?.resolvePrincipal ?? (() => resolveLocalPrincipal());
-  const byId = new Map(getV0ReadBindings().map((b) => [b.id, b]));
+  const byId = new Map(
+    [...getV0ReadBindings(), ...getV0WriteBindings()].map((b) => [b.id, b]),
+  );
   const handler = (id: string): ReturnType<typeof makeAliasHandler> => {
     const binding = byId.get(id);
-    if (!binding) throw new Error(`v0 read alias: unknown binding ${id}`);
+    if (!binding) throw new Error(`v0 alias: unknown binding ${id}`);
     return makeAliasHandler(binding, resolve);
   };
   app.get("/api/v0/tasks", handler("list-tasks"));
@@ -201,6 +233,16 @@ export function registerV0ReadAlias(
   app.get("/api/v0/me", handler("get-me"));
   app.get("/api/v0/settings", handler("get-settings"));
   app.get("/api/v0/changelog", handler("get-changelog"));
-  // Reads only: anything else under /api/v0/* is not mounted yet.
+  // Phase 3, ticket 0045949e: notification reads AND writes ride the same
+  // delegating alias — scope-gate, rewrite to the ONE legacy handler,
+  // next(). Bodies were already parsed by the json middleware before this
+  // layer, so the legacy handler reads them untouched; nothing here
+  // interprets a request.
+  app.get("/api/v0/notifications", handler("list-notifications"));
+  app.get("/api/v0/notifications/subscribers", handler("list-subscribers"));
+  app.post("/api/v0/notifications/subscribers", handler("register-subscriber"));
+  app.delete("/api/v0/notifications/subscribers/:id", handler("remove-subscriber"));
+  app.post("/api/v0/notifications/message", handler("send-notification-message"));
+  // Anything else under /api/v0/* is not mounted yet (task writes: their phase).
   app.use("/api/v0", v0NotFound);
 }

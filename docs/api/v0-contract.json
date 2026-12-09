@@ -1,7 +1,7 @@
 {
   "$schema": "https://vibeflow.tools/schemas/v0-contract.json",
   "title": "Vibeflow API v0 contract source (Phase 2)",
-  "description": "Single source of truth for the /api/v0 contract, derived from the local surface per plan api-v1-unification.md §1.1/§1.2. The OpenAPI document (docs/api/openapi.yaml + docs/api/openapi.json), the generated route registry (packages/api-core/src/route-registry.gen.ts) and the served spec embed (packages/cli/src/server/openapi.gen.ts) are all generated from THIS file by packages/api-core/scripts/gen-api-artifacts.mjs — never hand-edited. Plan section references below are to docs/plans/api-v1-unification.md in the private repo.",
+  "description": "Single source of truth for the /api/v0 contract, derived from the local surface per plan api-v1-unification.md §1.1/§1.2. The OpenAPI document (docs/api/openapi.yaml + docs/api/openapi.json), the generated route registry (packages/api-core/src/route-registry.gen.ts) and the served spec embed (packages/cli/src/server/openapi.gen.ts) are all generated from THIS file by packages/api-core/scripts/gen-api-artifacts.mjs — never hand-edited. Plan section references below are to docs/plans/api-v1-unification.md in the private repo. Per-op `parity: \"identical\"` marks the two hosts as answering the same status and bytes (docs/api/parity.md, generated); an op WITHOUT that field is an intentional difference whose reason is its `notes`.",
   "openapi": {
     "version": "3.1.0",
     "title": "Vibeflow API v0",
@@ -200,6 +200,7 @@
       "scope": "comments:read",
       "planRow": 11,
       "summary": "List comments",
+      "parity": "identical",
       "notes": "Direct match ({ comments: [...] })."
     },
     {
@@ -252,6 +253,7 @@
       "scope": "files:read",
       "planRow": 13,
       "summary": "List files",
+      "parity": "identical",
       "notes": "Direct match ({ files: [...] })."
     },
     {
@@ -278,6 +280,7 @@
       "scope": "files:read",
       "planRow": 14,
       "summary": "Download a file",
+      "parity": "identical",
       "notes": "Match."
     },
     {
@@ -291,6 +294,7 @@
       "scope": "files:write",
       "planRow": 14,
       "summary": "Delete a file",
+      "parity": "identical",
       "notes": "Match. Write — Phase 3."
     },
     {
@@ -382,6 +386,7 @@
       "scope": "profile:read",
       "planRow": 19,
       "summary": "Current principal",
+      "parity": "identical",
       "notes": "Match."
     },
     {
@@ -395,6 +400,7 @@
       "scope": "settings:read",
       "planRow": 20,
       "summary": "Read settings",
+      "parity": "identical",
       "notes": "Match."
     },
     {
@@ -421,6 +427,7 @@
       "scope": null,
       "planRow": 21,
       "summary": "CLI changelog (public read)",
+      "parity": "identical",
       "notes": "Public read, single implementation."
     },
     {
@@ -538,6 +545,87 @@
       "planRow": 23,
       "summary": "Hosted MCP call",
       "notes": "See mcp-get. Phase 4 for hosted."
+    },
+    {
+      "id": "list-notifications",
+      "method": "GET",
+      "v0Path": "/api/v0/notifications",
+      "local": {
+        "method": "GET",
+        "path": "/api/notifications"
+      },
+      "scope": "tasks:read",
+      "planRow": 0,
+      "summary": "Read the notification feed",
+      "notes": "Feed bodies are identical local vs hosted (plan phase 3). The ERROR envelope on a bad `since` still differs per host — ticket 0045949e phase 1."
+    },
+    {
+      "id": "list-subscribers",
+      "method": "GET",
+      "v0Path": "/api/v0/notifications/subscribers",
+      "local": {
+        "method": "GET",
+        "path": "/api/notifications/subscribers"
+      },
+      "scope": "tasks:read",
+      "planRow": 0,
+      "summary": "List Watching-badge subscriber rows",
+      "parity": "identical",
+      "notes": "Identical bodies across hosts; `streaming` is socket-backed on both surfaces (dtndhf173pcw5udosqcsxwse)."
+    },
+    {
+      "id": "register-subscriber",
+      "method": "POST",
+      "v0Path": "/api/v0/notifications/subscribers",
+      "local": {
+        "method": "POST",
+        "path": "/api/notifications/subscribers"
+      },
+      "scope": "tasks:read",
+      "planRow": 0,
+      "summary": "Register or heartbeat a subscriber (also carries optional status/activity/claim updates)",
+      "parity": "identical",
+      "notes": "Identical request and response across hosts; the heartbeat is the whole truth about a follower."
+    },
+    {
+      "id": "remove-subscriber",
+      "method": "DELETE",
+      "v0Path": "/api/v0/notifications/subscribers/{id}",
+      "local": {
+        "method": "DELETE",
+        "path": "/api/notifications/subscribers/:subscriberId"
+      },
+      "scope": "tasks:read",
+      "planRow": 0,
+      "summary": "Unsubscribe a subscriber (idempotent)",
+      "parity": "identical",
+      "notes": "Identical bodies across hosts: {removed, total}."
+    },
+    {
+      "id": "send-notification-message",
+      "method": "POST",
+      "v0Path": "/api/v0/notifications/message",
+      "local": {
+        "method": "POST",
+        "path": "/api/notifications/message"
+      },
+      "scope": "comments:write",
+      "planRow": 0,
+      "summary": "Send a task-scoped chat message to a live follower",
+      "notes": "Refusals share codes on both hosts. Success bodies DIVERGE by design of each host's comment convention: hosted answers the bare serialized comment, local answers {success, comment, agent} — known drift, ticket 0045949e phase 5."
+    },
+    {
+      "id": "open-stream-chat",
+      "method": "POST",
+      "v0Path": "/api/v0/stream/agents/{agentId}/chats",
+      "local": {
+        "method": "POST",
+        "path": "/api/stream/agents/:agentId/chats"
+      },
+      "scope": "tasks:read",
+      "planRow": 0,
+      "summary": "Open (idempotent) the 1-1 stream chat for an agent",
+      "notes": "Transport difference by design: the hosted surface is /api/v0/stream/*, the local board serves /api/stream/*, and the CLI/UI branch on mode. Refusals: 404 STREAM_AGENT_UNKNOWN, 409 STREAM_AGENT_OFFLINE on both."
     }
   ],
   "localOnly": [

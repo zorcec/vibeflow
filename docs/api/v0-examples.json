@@ -4,7 +4,10 @@
   "description": "Illustrative request/response examples for EVERY registry operation, keyed by operation id. Merged into the OpenAPI document by packages/api-core/scripts/gen-api-artifacts.mjs — never hand-edit the emitted examples. The §6.4 docs coverage guard fails if an operation id here does not match the registry exactly (both directions), or if an emitted operation lacks its example. Ids, tokens and timestamps below are illustrative, not fixtures.",
   "examples": {
     "list-tasks": {
-      "request": { "method": "GET", "path": "/api/v0/tasks?status=todo&limit=2" },
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tasks?status=todo&limit=2"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -24,7 +27,10 @@
       }
     },
     "get-task": {
-      "request": { "method": "GET", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90" },
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -47,7 +53,11 @@
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks",
-        "body": { "title": "Annotate the checkout button", "status": "todo", "priority": "high" }
+        "body": {
+          "title": "Annotate the checkout button",
+          "status": "todo",
+          "priority": "high"
+        }
       },
       "response": {
         "status": 201,
@@ -64,20 +74,43 @@
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/batch",
-        "body": { "items": [{ "title": "Migrate checkout step 1" }, { "title": "Migrate checkout step 2", "status": "todo" }] }
+        "body": {
+          "items": [
+            {
+              "title": "Migrate checkout step 1"
+            },
+            {
+              "title": "Migrate checkout step 2",
+              "status": "todo"
+            }
+          ]
+        }
       },
       "response": {
         "status": 200,
         "body": {
           "created": 2,
           "failed": 0,
-          "results": [{ "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }, { "id": "b2c3d4e5f60718293a4b5c6d7e8f90a1" }],
-          "quota": { "openRemaining": 498, "totalRemaining": 1998 }
+          "results": [
+            {
+              "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            },
+            {
+              "id": "b2c3d4e5f60718293a4b5c6d7e8f90a1"
+            }
+          ],
+          "quota": {
+            "openRemaining": 498,
+            "totalRemaining": 1998
+          }
         }
       }
     },
     "batch-preflight": {
-      "request": { "method": "GET", "path": "/api/v0/tasks/batch" },
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tasks/batch"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -96,7 +129,10 @@
       "request": {
         "method": "PATCH",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90",
-        "body": { "status": "in-progress", "priority": "high" }
+        "body": {
+          "status": "in-progress",
+          "priority": "high"
+        }
       },
       "response": {
         "status": 200,
@@ -109,7 +145,10 @@
       }
     },
     "delete-task": {
-      "request": { "method": "DELETE", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90" },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -121,7 +160,10 @@
       }
     },
     "mark-opened": {
-      "request": { "method": "POST", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/opened" },
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/opened"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -133,7 +175,10 @@
       }
     },
     "mark-expanded": {
-      "request": { "method": "POST", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/expanded" },
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/expanded"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -148,7 +193,10 @@
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/links",
-        "body": { "type": "blocks", "taskId": "b2c3d4e5f60718293a4b5c6d7e8f90a1" }
+        "body": {
+          "type": "blocks",
+          "taskId": "b2c3d4e5f60718293a4b5c6d7e8f90a1"
+        }
       },
       "response": {
         "status": 201,
@@ -161,7 +209,10 @@
       }
     },
     "remove-link": {
-      "request": { "method": "DELETE", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/links/blocks/b2c3d4e5f60718293a4b5c6d7e8f90a1" },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/links/blocks/b2c3d4e5f60718293a4b5c6d7e8f90a1"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -173,7 +224,13 @@
       }
     },
     "claim-next": {
-      "request": { "method": "POST", "path": "/api/v0/tasks/claim-next", "body": { "status": "todo" } },
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/tasks/claim-next",
+        "body": {
+          "status": "todo"
+        }
+      },
       "response": {
         "status": 200,
         "body": {
@@ -190,7 +247,10 @@
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/verify",
-        "body": { "verdict": "pass", "reason": "Checked against the baseline screenshot" }
+        "body": {
+          "verdict": "pass",
+          "reason": "Checked against the baseline screenshot"
+        }
       },
       "response": {
         "status": 200,
@@ -203,7 +263,10 @@
       }
     },
     "list-comments": {
-      "request": { "method": "GET", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/comments" },
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/comments"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -225,7 +288,10 @@
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/comments",
-        "body": { "author": "agent", "text": "Fix drafted, requesting review" }
+        "body": {
+          "author": "agent",
+          "text": "Fix drafted, requesting review"
+        }
       },
       "response": {
         "status": 200,
@@ -243,120 +309,276 @@
       "request": {
         "method": "PATCH",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/comments/c0ffee1234567890",
-        "body": { "text": "Fix drafted, requesting review (edited)" }
+        "body": {
+          "text": "Fix drafted, requesting review (edited)"
+        }
       },
       "response": {
         "status": 200,
-        "body": { "id": "c0ffee1234567890", "author": "agent", "text": "Fix drafted, requesting review (edited)" }
+        "body": {
+          "id": "c0ffee1234567890",
+          "author": "agent",
+          "text": "Fix drafted, requesting review (edited)"
+        }
       }
     },
     "delete-comment": {
-      "request": { "method": "DELETE", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/comments/c0ffee1234567890" },
-      "response": { "status": 200, "body": { "success": true } }
-    },
-    "list-files": {
-      "request": { "method": "GET", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files" },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/comments/c0ffee1234567890"
+      },
       "response": {
         "status": 200,
         "body": {
-          "items": [{ "name": "note.txt", "size": 42, "mimeType": "text/plain", "system": false }],
+          "success": true
+        }
+      }
+    },
+    "list-files": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "name": "note.txt",
+              "size": 42,
+              "mimeType": "text/plain",
+              "system": false
+            }
+          ],
           "nextCursor": null
         }
       }
     },
     "upload-file": {
-      "request": { "method": "POST", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files" },
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files"
+      },
       "response": {
         "status": 200,
-        "body": { "name": "note.txt", "size": 42, "mimeType": "text/plain", "system": false }
+        "body": {
+          "name": "note.txt",
+          "size": 42,
+          "mimeType": "text/plain",
+          "system": false
+        }
       }
     },
     "get-file": {
-      "request": { "method": "GET", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files/note.txt" },
-      "response": { "status": 200, "note": "Binary download (application/octet-stream) — no JSON body to example." }
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files/note.txt"
+      },
+      "response": {
+        "status": 200,
+        "note": "Binary download (application/octet-stream) — no JSON body to example."
+      }
     },
     "delete-file": {
-      "request": { "method": "DELETE", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files/note.txt" },
-      "response": { "status": 200, "body": { "success": true } }
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/files/note.txt"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true
+        }
+      }
     },
     "put-screenshot": {
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/screenshot",
-        "body": { "screenshot": "<base64 PNG bytes>" }
+        "body": {
+          "screenshot": "<base64 PNG bytes>"
+        }
       },
       "response": {
         "status": 200,
-        "body": { "success": true, "screenshot": "a1b2c3d4e5f60718293a4b5c6d7e8f90.png" }
+        "body": {
+          "success": true,
+          "screenshot": "a1b2c3d4e5f60718293a4b5c6d7e8f90.png"
+        }
       }
     },
     "delete-screenshot": {
-      "request": { "method": "DELETE", "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/screenshot" },
-      "response": { "status": 200, "body": { "success": true } }
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/screenshot"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true
+        }
+      }
     },
     "put-baseline": {
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/baseline",
-        "body": { "baseline": { "selector": "text=Checkout", "outerHTML": "<button>Checkout</button>" } }
+        "body": {
+          "baseline": {
+            "selector": "text=Checkout",
+            "outerHTML": "<button>Checkout</button>"
+          }
+        }
       },
-      "response": { "status": 200, "body": { "success": true } }
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true
+        }
+      }
     },
     "put-baseline-page": {
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/baseline-page",
-        "body": { "page": { "version": 1, "elements": {}, "capturedAt": "2026-10-10T09:00:00.000Z", "truncated": false } }
+        "body": {
+          "page": {
+            "version": 1,
+            "elements": {},
+            "capturedAt": "2026-10-10T09:00:00.000Z",
+            "truncated": false
+          }
+        }
       },
-      "response": { "status": 200, "body": { "success": true } }
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true
+        }
+      }
     },
     "put-auth-state": {
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/auth-state",
-        "body": { "authState": { "cookies": [] }, "taskAuthor": "alice@example.com" }
+        "body": {
+          "authState": {
+            "cookies": []
+          },
+          "taskAuthor": "alice@example.com"
+        }
       },
-      "response": { "status": 200, "body": { "success": true } }
-    },
-    "get-project": {
-      "request": { "method": "GET", "path": "/api/v0/project" },
       "response": {
         "status": 200,
-        "body": { "kind": "board", "name": "Acme checkout", "boardId": "board_01H", "workspaceId": "ws_01H" }
+        "body": {
+          "success": true
+        }
+      }
+    },
+    "get-project": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/project"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "kind": "board",
+          "name": "Acme checkout",
+          "boardId": "board_01H",
+          "workspaceId": "ws_01H"
+        }
       }
     },
     "get-me": {
-      "request": { "method": "GET", "path": "/api/v0/me" },
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/me"
+      },
       "response": {
         "status": 200,
-        "body": { "id": "user_01H", "name": "Ada", "email": "ada@example.com", "image": null }
+        "body": {
+          "id": "user_01H",
+          "name": "Ada",
+          "email": "ada@example.com",
+          "image": null
+        }
       }
     },
     "get-settings": {
-      "request": { "method": "GET", "path": "/api/v0/settings" },
-      "response": { "status": 200, "body": { "settings": { "viewMode": "kanban", "autoCommit": false } } }
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/settings"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "settings": {
+            "viewMode": "kanban",
+            "autoCommit": false
+          }
+        }
+      }
     },
     "patch-settings": {
-      "request": { "method": "PATCH", "path": "/api/v0/settings", "body": { "viewMode": "kanban" } },
-      "response": { "status": 200, "body": { "success": true, "settings": { "viewMode": "kanban", "autoCommit": false } } }
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v0/settings",
+        "body": {
+          "viewMode": "kanban"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "settings": {
+            "viewMode": "kanban",
+            "autoCommit": false
+          }
+        }
+      }
     },
     "get-changelog": {
-      "request": { "method": "GET", "path": "/api/v0/changelog" },
-      "response": { "status": 200, "body": { "version": "1.2.3", "sections": [{ "version": "1.2.3", "notes": ["Fixed checkout annotation"] }] } }
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/changelog"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "version": "1.2.3",
+          "sections": [
+            {
+              "version": "1.2.3",
+              "notes": [
+                "Fixed checkout annotation"
+              ]
+            }
+          ]
+        }
+      }
     },
     "export-prompt": {
       "request": {
         "method": "POST",
         "path": "/api/v0/tasks/a1b2c3d4e5f60718293a4b5c6d7e8f90/prompt",
-        "body": { "scope": "task" }
+        "body": {
+          "scope": "task"
+        }
       },
       "response": {
         "status": 200,
-        "body": { "prompt": "Implement: Annotate the checkout button (status todo) …" }
+        "body": {
+          "prompt": "Implement: Annotate the checkout button (status todo) …"
+        }
       }
     },
     "list-tokens": {
-      "request": { "method": "GET", "path": "/api/v0/tokens" },
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/tokens"
+      },
       "response": {
         "status": 200,
         "body": {
@@ -365,7 +587,10 @@
               "id": "tok_01H",
               "name": "CI runner",
               "prefix": "vbf_pat_9f2c",
-              "scopes": ["tasks:read", "tasks:write"],
+              "scopes": [
+                "tasks:read",
+                "tasks:write"
+              ],
               "createdAt": "2026-10-10T09:00:00.000Z"
             }
           ]
@@ -376,7 +601,13 @@
       "request": {
         "method": "POST",
         "path": "/api/v0/tokens",
-        "body": { "name": "CI runner", "scopes": ["tasks:read", "tasks:write"] }
+        "body": {
+          "name": "CI runner",
+          "scopes": [
+            "tasks:read",
+            "tasks:write"
+          ]
+        }
       },
       "response": {
         "status": 201,
@@ -385,51 +616,279 @@
           "id": "tok_01H",
           "name": "CI runner",
           "prefix": "vbf_pat_9f2c",
-          "scopes": ["tasks:read", "tasks:write"],
+          "scopes": [
+            "tasks:read",
+            "tasks:write"
+          ],
           "expiresAt": null
         }
       }
     },
     "revoke-token": {
-      "request": { "method": "DELETE", "path": "/api/v0/tokens/tok_01H" },
-      "response": { "status": 200, "body": { "success": true } }
-    },
-    "list-boards": {
-      "request": { "method": "GET", "path": "/api/v0/boards" },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/tokens/tok_01H"
+      },
       "response": {
         "status": 200,
-        "body": { "items": [{ "id": "board_01H", "name": "Acme checkout", "slug": "acme-checkout", "role": "owner" }], "nextCursor": null }
+        "body": {
+          "success": true
+        }
+      }
+    },
+    "list-boards": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/boards"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "board_01H",
+              "name": "Acme checkout",
+              "slug": "acme-checkout",
+              "role": "owner"
+            }
+          ],
+          "nextCursor": null
+        }
       }
     },
     "get-board": {
-      "request": { "method": "GET", "path": "/api/v0/boards/board_01H" },
-      "response": { "status": 200, "body": { "board": { "id": "board_01H", "name": "Acme checkout", "slug": "acme-checkout", "role": "owner" } } }
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/boards/board_01H"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "board": {
+            "id": "board_01H",
+            "name": "Acme checkout",
+            "slug": "acme-checkout",
+            "role": "owner"
+          }
+        }
+      }
     },
     "create-board": {
-      "request": { "method": "POST", "path": "/api/v0/boards", "body": { "name": "Acme checkout" } },
-      "response": { "status": 201, "body": { "board": { "id": "board_01H", "name": "Acme checkout", "slug": "acme-checkout", "role": "owner" } } }
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/boards",
+        "body": {
+          "name": "Acme checkout"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "board": {
+            "id": "board_01H",
+            "name": "Acme checkout",
+            "slug": "acme-checkout",
+            "role": "owner"
+          }
+        }
+      }
     },
     "patch-board": {
-      "request": { "method": "PATCH", "path": "/api/v0/boards/board_01H", "body": { "name": "Acme checkout v2" } },
-      "response": { "status": 200, "body": { "board": { "id": "board_01H", "name": "Acme checkout v2", "slug": "acme-checkout", "role": "owner" } } }
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v0/boards/board_01H",
+        "body": {
+          "name": "Acme checkout v2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "board": {
+            "id": "board_01H",
+            "name": "Acme checkout v2",
+            "slug": "acme-checkout",
+            "role": "owner"
+          }
+        }
+      }
     },
     "delete-board": {
-      "request": { "method": "DELETE", "path": "/api/v0/boards/board_01H" },
-      "response": { "status": 200, "body": { "success": true } }
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/boards/board_01H"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true
+        }
+      }
     },
     "mcp-get": {
-      "request": { "method": "GET", "path": "/mcp" },
-      "response": { "status": 200, "body": { "sessionId": "sess_01H", "protocolVersion": "2025-06-18" } }
+      "request": {
+        "method": "GET",
+        "path": "/mcp"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sessionId": "sess_01H",
+          "protocolVersion": "2025-06-18"
+        }
+      }
     },
     "mcp-post": {
       "request": {
         "method": "POST",
         "path": "/mcp",
-        "body": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "example", "version": "0.0.0" } } }
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "example",
+              "version": "0.0.0"
+            }
+          }
+        }
       },
       "response": {
         "status": 200,
-        "body": { "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": { "name": "vibeflow", "version": "1.0.0" } } }
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "serverInfo": {
+              "name": "vibeflow",
+              "version": "1.0.0"
+            }
+          }
+        }
+      }
+    },
+    "list-notifications": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/notifications"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "notifications": [],
+          "nextTs": "2026-12-09T11:00:00.000Z",
+          "earliestTs": null,
+          "gap": false,
+          "truncated": false,
+          "count": 0,
+          "filteredCount": 0,
+          "current": []
+        }
+      }
+    },
+    "list-subscribers": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/notifications/subscribers"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "total": 1,
+          "byUser": [
+            {
+              "user": "Alice Example",
+              "agents": 1
+            }
+          ],
+          "byAgent": [
+            {
+              "agent": "cli-12345",
+              "count": 1
+            }
+          ],
+          "subscribers": [
+            {
+              "subscriberId": "sub_1",
+              "user": "Alice Example",
+              "agent": "cli-12345",
+              "registeredAt": 1765290000000,
+              "lastSeenAt": 1765290030000,
+              "streaming": true
+            }
+          ]
+        }
+      }
+    },
+    "register-subscriber": {
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/notifications/subscribers",
+        "body": {
+          "subscriberId": "sub_1",
+          "agent": "cli-12345"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "subscriberId": "sub_1",
+          "total": 1
+        }
+      }
+    },
+    "remove-subscriber": {
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/notifications/subscribers/{id}"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "removed": true,
+          "total": 0
+        }
+      }
+    },
+    "send-notification-message": {
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/notifications/message",
+        "body": {
+          "taskId": "tsk_abc123",
+          "subscriberId": "sub_1",
+          "text": "hello"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "cmt_abc123",
+          "author": "cli-12345",
+          "text": "hello",
+          "createdAt": "2026-12-09T11:00:00.000Z",
+          "updatedAt": "2026-12-09T11:00:00.000Z"
+        }
+      }
+    },
+    "open-stream-chat": {
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/stream/agents/{agentId}/chats",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "chatId": "chat_ab12cd34ef56gh78ij90",
+          "since": 0,
+          "input": true
+        }
       }
     }
   }

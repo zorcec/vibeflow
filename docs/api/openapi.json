@@ -4459,6 +4459,571 @@
           "path": "/mcp"
         }
       }
+    },
+    "/api/v0/notifications": {
+      "get": {
+        "operationId": "list-notifications",
+        "summary": "Read the notification feed",
+        "description": "Feed bodies are identical local vs hosted (plan phase 3). The ERROR envelope on a bad `since` still differs per host — ticket 0045949e phase 1.",
+        "tags": [
+          "Tasks"
+        ],
+        "x-vibeflow-scope": "tasks:read",
+        "x-vibeflow-local": "GET /api/notifications",
+        "x-plan-row": 0,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read the notification feed — success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "documented": {
+                    "value": {
+                      "notifications": [],
+                      "nextTs": "2026-12-09T11:00:00.000Z",
+                      "earliestTs": null,
+                      "gap": false,
+                      "truncated": false,
+                      "count": 0,
+                      "filteredCount": 0,
+                      "current": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid principal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lacking scope or membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-vibeflow-example-request": {
+          "method": "GET",
+          "path": "/api/v0/notifications"
+        }
+      }
+    },
+    "/api/v0/notifications/subscribers": {
+      "get": {
+        "operationId": "list-subscribers",
+        "summary": "List Watching-badge subscriber rows",
+        "description": "Identical bodies across hosts; `streaming` is socket-backed on both surfaces (dtndhf173pcw5udosqcsxwse).",
+        "tags": [
+          "Tasks"
+        ],
+        "x-vibeflow-scope": "tasks:read",
+        "x-vibeflow-local": "GET /api/notifications/subscribers",
+        "x-plan-row": 0,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List Watching-badge subscriber rows — success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "documented": {
+                    "value": {
+                      "total": 1,
+                      "byUser": [
+                        {
+                          "user": "Alice Example",
+                          "agents": 1
+                        }
+                      ],
+                      "byAgent": [
+                        {
+                          "agent": "cli-12345",
+                          "count": 1
+                        }
+                      ],
+                      "subscribers": [
+                        {
+                          "subscriberId": "sub_1",
+                          "user": "Alice Example",
+                          "agent": "cli-12345",
+                          "registeredAt": 1765290000000,
+                          "lastSeenAt": 1765290030000,
+                          "streaming": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid principal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lacking scope or membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-vibeflow-example-request": {
+          "method": "GET",
+          "path": "/api/v0/notifications/subscribers"
+        }
+      },
+      "post": {
+        "operationId": "register-subscriber",
+        "summary": "Register or heartbeat a subscriber (also carries optional status/activity/claim updates)",
+        "description": "Identical request and response across hosts; the heartbeat is the whole truth about a follower.",
+        "tags": [
+          "Tasks"
+        ],
+        "x-vibeflow-scope": "tasks:read",
+        "x-vibeflow-local": "POST /api/notifications/subscribers",
+        "x-plan-row": 0,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Register or heartbeat a subscriber (also carries optional status/activity/claim updates) — success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "documented": {
+                    "value": {
+                      "subscriberId": "sub_1",
+                      "total": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request (includes invalid task/comment id form)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid principal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lacking scope or membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-vibeflow-example-request": {
+          "method": "POST",
+          "path": "/api/v0/notifications/subscribers"
+        }
+      }
+    },
+    "/api/v0/notifications/subscribers/{id}": {
+      "delete": {
+        "operationId": "remove-subscriber",
+        "summary": "Unsubscribe a subscriber (idempotent)",
+        "description": "Identical bodies across hosts: {removed, total}.",
+        "tags": [
+          "Tasks"
+        ],
+        "x-vibeflow-scope": "tasks:read",
+        "x-vibeflow-local": "DELETE /api/notifications/subscribers/:subscriberId",
+        "x-plan-row": 0,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unsubscribe a subscriber (idempotent) — success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "documented": {
+                    "value": {
+                      "removed": true,
+                      "total": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request (includes invalid task/comment id form)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid principal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lacking scope or membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-vibeflow-example-request": {
+          "method": "DELETE",
+          "path": "/api/v0/notifications/subscribers/{id}"
+        }
+      }
+    },
+    "/api/v0/notifications/message": {
+      "post": {
+        "operationId": "send-notification-message",
+        "summary": "Send a task-scoped chat message to a live follower",
+        "description": "Refusals share codes on both hosts. Success bodies DIVERGE by design of each host's comment convention: hosted answers the bare serialized comment, local answers {success, comment, agent} — known drift, ticket 0045949e phase 5.",
+        "tags": [
+          "Meta"
+        ],
+        "x-vibeflow-scope": "comments:write",
+        "x-vibeflow-local": "POST /api/notifications/message",
+        "x-plan-row": 0,
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Send a task-scoped chat message to a live follower — success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "documented": {
+                    "value": {
+                      "id": "cmt_abc123",
+                      "author": "cli-12345",
+                      "text": "hello",
+                      "createdAt": "2026-12-09T11:00:00.000Z",
+                      "updatedAt": "2026-12-09T11:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request (includes invalid task/comment id form)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid principal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lacking scope or membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-vibeflow-example-request": {
+          "method": "POST",
+          "path": "/api/v0/notifications/message"
+        }
+      }
+    },
+    "/api/v0/stream/agents/{agentId}/chats": {
+      "post": {
+        "operationId": "open-stream-chat",
+        "summary": "Open (idempotent) the 1-1 stream chat for an agent",
+        "description": "Transport difference by design: the hosted surface is /api/v0/stream/*, the local board serves /api/stream/*, and the CLI/UI branch on mode. Refusals: 404 STREAM_AGENT_UNKNOWN, 409 STREAM_AGENT_OFFLINE on both.",
+        "tags": [
+          "Tasks"
+        ],
+        "x-vibeflow-scope": "tasks:read",
+        "x-vibeflow-local": "POST /api/stream/agents/:agentId/chats",
+        "x-plan-row": 0,
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open (idempotent) the 1-1 stream chat for an agent — success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "documented": {
+                    "value": {
+                      "chatId": "chat_ab12cd34ef56gh78ij90",
+                      "since": 0,
+                      "input": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request (includes invalid task/comment id form)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid principal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lacking scope or membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-vibeflow-example-request": {
+          "method": "POST",
+          "path": "/api/v0/stream/agents/{agentId}/chats"
+        }
+      }
     }
   },
   "components": {
