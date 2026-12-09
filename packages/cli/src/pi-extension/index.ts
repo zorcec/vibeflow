@@ -52,6 +52,12 @@ import { apiBaseFromSocketUrl, startBoardWatcher, type BoardWatcher } from "./wa
 export interface ExtensionWiringDeps {
   /** Walk up from cwd for the `.vibeflow` owner; `null` when there is none. */
   findProjectDir(cwd: string): string | null;
+  /**
+   * The project's pinned board (`settings.json` → `workspace.id`, ADR-0005).
+   * `null` when the project points at no board — which is every local project,
+   * and the reason a local session names no board anywhere.
+   */
+  readBoard(projectDir: string): { apiUrl: string; id: string } | null;
   /** The project's own config: the opt-out switch and the local board port. */
   readProject(projectDir: string): { stream: StreamConfig; port: number };
   /** This project's board credential. Async because the CLI's reader is. */
@@ -152,6 +158,15 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         }
         inputMode = target.input;
         projectDirForLock = target.projectDir;
+        // A hosted board must be NAMED: the token the owner carries may cover
+        // several boards, and without a name the hosted side either refuses
+        // the request (422 SCOPE_REQUIRED, killing the Watching row) or picks
+        // an arbitrary membership for the agent socket. A local board has no
+        // pointer board and no scope, so nothing is named and the traffic is
+        // byte-identical to before (ticket wf0nutvj6bjo9zlm070i8plx).
+        const boardId =
+          target.target === "online" ? deps.readBoard(target.projectDir)?.id || undefined : undefined;
+        const named = boardId !== undefined ? { boardId } : {};
         const factory = deps.attachFactory ?? createBoardAttach;
         // One identity for both sockets and the popover row, so the board's
         // `streaming` match (agent name → subscriber) actually lines up.
@@ -163,6 +178,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           // `input` is advertised only when the project opted in, so the board
           // can grey out its composer instead of taking keystrokes that die.
           capabilities: inputMode === "on" ? ["stream", "input"] : ["stream"],
+          ...named,
           onMessage: handleInbound,
           log: (line) => process.stderr.write(`[vibeflow] ${line}\n`),
         });
@@ -175,6 +191,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           apiBase: apiBaseFromSocketUrl(target.socketUrl),
           subscriberId: `pi-ext-${process.pid}`,
           agent: agentName,
+          ...named,
         });
       } catch (err) {
         process.stderr.write(

@@ -110,7 +110,7 @@ interface Harness {
   logs: string[];
 }
 
-function makeAttach(): Harness {
+function makeAttach(over: Partial<BoardAttachOptions> = {}): Harness {
   const sockets: FakeSocket[] = [];
   const timers = new ManualTimers();
   const logs: string[] = [];
@@ -127,6 +127,7 @@ function makeAttach(): Harness {
     log: (line) => {
       logs.push(line);
     },
+    ...over,
   });
   return { attach, sockets, timers, logs };
 }
@@ -173,9 +174,25 @@ describe("pi-extension attach", () => {
       pid: process.pid,
       capabilities: ["stream", "input"],
     });
+    // No boardId key at all when none was given: a local project's hello is
+    // byte-identical to the one this test pinned before boardId existed.
+    expect(hello).not.toHaveProperty("boardId");
     // The real contract guard: the board would accept exactly this frame.
     expect(parseStreamAgentHello(hello).ok).toBe(true);
     expect(attach.isOpen()).toBe(true);
+    attach.stop();
+  });
+
+  it("names the board in hello only when one was given", () => {
+    // A multi-board token has no default board: the hosted side takes the
+    // name from this frame, so it must be here when the project pins one.
+    const { attach, sockets } = makeAttach({ boardId: "o9qu6m9yr2e6ubpriyhxbfak" });
+    attach.start();
+    const [socket] = sockets;
+    socket.open();
+    const hello = socket.sent[0]!;
+    expect(hello.boardId).toBe("o9qu6m9yr2e6ubpriyhxbfak");
+    expect(parseStreamAgentHello(hello).ok).toBe(true);
     attach.stop();
   });
 

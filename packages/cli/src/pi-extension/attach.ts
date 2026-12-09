@@ -89,6 +89,13 @@ export interface BoardAttachOptions {
   harness?: string;
   /** Defaults to `process.pid`. */
   pid?: number;
+  /**
+   * The board this session streams to, mirrored into `hello.boardId` — the
+   * ONLY way a multi-board token says which membership it means (the hosted
+   * board refuses a name it does not cover). Absent for a local board, so a
+   * local hello stays exactly what it was (ticket wf0nutvj6bjo9zlm070i8plx).
+   */
+  boardId?: string;
   /** Test seam; the default is the `ws` client every other adapter uses. */
   socketFactory?: (url: string) => AdapterSocket;
   /** Defaults to `HEARTBEAT_MS`. */
@@ -261,6 +268,10 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
       agent: options.agent ?? `pi-${process.pid}`,
       harness: options.harness ?? "pi-extension",
       pid: options.pid ?? process.pid,
+      // Spread, not a key: an undefined `boardId` must not appear in the JSON
+      // at all, so a project without a pointer board sends the same bytes
+      // it always did.
+      ...(options.boardId ? { boardId: options.boardId } : {}),
       capabilities: options.capabilities,
     } satisfies StreamAgentHello);
     startHeartbeat();

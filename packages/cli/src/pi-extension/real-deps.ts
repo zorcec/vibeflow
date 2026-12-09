@@ -115,6 +115,7 @@ export function findProjectDir(cwd: string): string | null {
 export const REAL_DEPS: ExtensionWiringDeps = {
   findProjectDir,
   readProject: readProjectConfig,
+  readBoard: readProjectBoard,
   async resolveAuth(projectDir: string): Promise<{ auth: ProjectAuth; token: string | null }> {
     const board = readProjectBoard(projectDir);
     if (board === null) {

@@ -43,6 +43,16 @@ export interface BoardWatcherOptions {
   subscriberId: string;
   /** The identity the agent socket registered, so `streaming` matches up. */
   agent: string;
+  /**
+   * The board to refresh on, sent as `X-Vibeflow-Scope` — THE board-addressing
+   * mechanism of the v0 contract (see `auth/board-scope.ts`, whose
+   * `scopeHeaderFor` spells the same literal; it is not imported here because
+   * it drags chalk and the auth graph into pi's extension bundle). A hosted
+   * token with 2+ memberships answers 422 SCOPE_REQUIRED without it, so no
+   * Watching row would ever appear. Absent for a local board, which has no
+   * scope concept (ticket wf0nutvj6bjo9zlm070i8plx).
+   */
+  boardId?: string;
   fetchImpl?: typeof fetch;
   timers?: WatchTimers<never>;
   refreshMs?: number;
@@ -70,6 +80,11 @@ export function startBoardWatcher<Handle = WatchHandle>(
   // return type, so both describe the same value; a caller may pass its own token.
   const timers: WatchTimers<Handle> = options.timers ?? (REAL_TIMERS as unknown as WatchTimers<Handle>);
   const subscribersUrl = `${options.apiBase}/notifications/subscribers`;
+  // One spelling, both verbs: the scope header is part of every request this
+  // watcher makes, and a DELETE that lost it would answer 422 like the POST.
+  const scopeHeaders: Record<string, string> = options.boardId
+    ? { "X-Vibeflow-Scope": options.boardId }
+    : {};
   let registered = false;
   let stopped = false;
 
@@ -78,7 +93,7 @@ export function startBoardWatcher<Handle = WatchHandle>(
     try {
       const res = await fetchImpl(subscribersUrl, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...scopeHeaders },
         body: JSON.stringify({ subscriberId: options.subscriberId, agent: options.agent }),
       });
       if (res.ok) registered = true;
@@ -98,7 +113,7 @@ export function startBoardWatcher<Handle = WatchHandle>(
       // Best-effort removal: the row also expires on its own, so a failed DELETE
       // costs a few seconds of a stale row, never a permanent ghost.
       const url = `${subscribersUrl}/${encodeURIComponent(options.subscriberId)}`;
-      void fetchImpl(url, { method: "DELETE" }).catch(() => {});
+      void fetchImpl(url, { method: "DELETE", headers: scopeHeaders }).catch(() => {});
     },
     registered: () => registered,
   };

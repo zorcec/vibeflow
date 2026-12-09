@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createVibeflowExtension, type ExtensionWiringDeps } from "../../src/pi-extension/index.js";
 import type { PiExtensionApi } from "../../src/pi-extension/pi-api.js";
 import type { BoardAttachOptions } from "../../src/pi-extension/attach.js";
+import type { BoardWatcherOptions } from "../../src/pi-extension/watcher.js";
 
 /** Everything the extension registered, addressable by event name. */
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -15,7 +16,9 @@ function harness(over: Partial<ExtensionWiringDeps> = {}, input: "on" | "off" = 
   const handlers = new Map<string, Handler>();
   const sends: unknown[] = [];
   const started: Array<{ options: BoardAttachOptions }> = [];
+  const watchers: Array<{ options: BoardWatcherOptions }> = [];
   const stopped: string[] = [];
+  const watcherStopped: string[] = [];
   const sendUserMessage = vi.fn();
 
   const api: PiExtensionApi = {
@@ -29,6 +32,7 @@ function harness(over: Partial<ExtensionWiringDeps> = {}, input: "on" | "off" = 
   const deps: ExtensionWiringDeps = {
     findProjectDir: () => "/tmp/project",
     readProject: () => ({ stream: { input }, port: 41234 }),
+    readBoard: () => null,
     resolveAuth: async () => ({ auth: { kind: "local" }, token: null }),
     attachFactory: ((options: BoardAttachOptions) => {
       started.push({ options });
@@ -39,13 +43,20 @@ function harness(over: Partial<ExtensionWiringDeps> = {}, input: "on" | "off" = 
         send: (frame) => sends.push(frame),
       };
     }) as unknown as typeof import("../../src/pi-extension/attach.js").createBoardAttach,
+    startWatcher: ((options: BoardWatcherOptions) => {
+      watchers.push({ options });
+      return {
+        stop: () => watcherStopped.push("stop"),
+        registered: () => true,
+      };
+    }) as unknown as typeof import("../../src/pi-extension/watcher.js").startBoardWatcher,
     ...over,
   };
 
   const ctx = { cwd: "/tmp/project", mode: "tui", ui: { setStatus: vi.fn(), notify: vi.fn() } };
   createVibeflowExtension(deps)(api);
 
-  return { handlers, sends, started, stopped, sendUserMessage, ctx };
+  return { handlers, sends, started, watchers, stopped, watcherStopped, sendUserMessage, ctx };
 }
 
 /** `session_start` is fire-and-forget, so let its promise chain settle. */
@@ -65,6 +76,35 @@ describe("session_start — attach or explain", () => {
     expect(h.started[0].options.url).toBe("ws://127.0.0.1:41234/api/stream/agent");
     expect(h.started[0].options.capabilities).toEqual(["stream"]);
     expect(h.started[0].options.harness ?? "pi-extension").toBe("pi-extension");
+  });
+
+  it("names the project's board on a hosted attach — hello and watcher both", async () => {
+    // A token with 2+ memberships has no default board: without a name the
+    // hosted watcher gets 422 SCOPE_REQUIRED and the hello lands on an
+    // arbitrary membership (ticket wf0nutvj6bjo9zlm070i8plx).
+    const boardId = "o9qu6m9yr2e6ubpriyhxbfak";
+    const h = harness({
+      readBoard: () => ({ apiUrl: "https://app.vibeflow.tools", id: boardId }),
+      resolveAuth: async () => ({
+        auth: { kind: "saas" as const, apiUrl: "https://app.vibeflow.tools", workspaceId: boardId },
+        token: "tok-1",
+      }),
+    });
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started[0].options.url).toBe("wss://app.vibeflow.tools/api/v0/stream/agent");
+    expect(h.started[0].options.boardId).toBe(boardId);
+    expect(h.watchers[0].options.boardId).toBe(boardId);
+  });
+
+  it("names no board on a local attach, whatever the reader returns", async () => {
+    // Local has no scope concept: neither the hello nor a request header may
+    // change for it, so the traffic stays byte-identical to before.
+    const h = harness({ readBoard: () => ({ apiUrl: "http://127.0.0.1:41234", id: "local-1" }) });
+    fire(h, "session_start", {});
+    await settle();
+    expect(h.started[0].options).not.toHaveProperty("boardId");
+    expect(h.watchers[0].options).not.toHaveProperty("boardId");
   });
 
   it("advertises input when the project opted in", async () => {

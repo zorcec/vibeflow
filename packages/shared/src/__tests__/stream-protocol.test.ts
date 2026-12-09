@@ -61,6 +61,20 @@ describe("stream protocol contract", () => {
     if (out.ok) expect(out.value.agent).toBe("pi-1479");
   });
 
+  it("accepts a hello that names its board, and one that does not", () => {
+    // Multi-board tokens: the agent MAY name the board it streams to.
+    const named = parseStreamAgentHello({ ...hello, boardId: "o9qu6m9yr2e6ubpriyhxbfak" });
+    expect(named.ok).toBe(true);
+    if (named.ok) expect(named.value.boardId).toBe("o9qu6m9yr2e6ubpriyhxbfak");
+    // …and a hello WITHOUT the field stays valid — older extensions and
+    // single-board tokens must keep parsing byte-identically (back-compat).
+    const unnamed = parseStreamAgentHello(hello);
+    expect(unnamed.ok).toBe(true);
+    if (unnamed.ok) expect(unnamed.value.boardId).toBeUndefined();
+    // An id that names nothing is not a board id.
+    expect(parseStreamAgentHello({ ...hello, boardId: "" }).ok).toBe(false);
+  });
+
   it("refuses a hello with no token, a wrong version, or an unknown capability", () => {
     expect(parseStreamAgentHello({ ...hello, token: "" }).ok).toBe(false);
     expect(parseStreamAgentHello({ ...hello, v: 2 }).ok).toBe(false);

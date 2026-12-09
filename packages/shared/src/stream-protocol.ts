@@ -106,6 +106,14 @@ export interface StreamAgentHello {
   harness: string;
   pid?: number;
   taskId?: string;
+  /**
+   * Which board this agent streams to. Optional on purpose: a token with
+   * exactly one membership does not need to say (the server reads it off the
+   * token), but a token covering 2+ boards has no unambiguous default — the
+   * agent names its board here, and the server refuses a name the token does
+   * not cover instead of guessing (ticket wf0nutvj6bjo9zlm070i8plx).
+   */
+  boardId?: string;
   capabilities?: Array<"stream" | "input">;
 }
 
@@ -230,6 +238,9 @@ export const streamAgentHelloSchema = z.object({
   harness: z.string().min(1).max(60),
   pid: z.number().int().positive().optional(),
   taskId: z.string().min(1).max(64).optional(),
+  // Optional keeps old hellos valid (back-compat is mandatory); bounds match
+  // taskId, and an empty id would name nothing so it never parses.
+  boardId: z.string().min(1).max(64).optional(),
   capabilities: z.array(z.enum(["stream", "input"])).optional(),
 });
 

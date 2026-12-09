@@ -64,6 +64,50 @@ describe("startBoardWatcher", () => {
     expect(body).toEqual({ subscriberId: "pi-ext-1", agent: "pi-1" });
   });
 
+  it("sends the board scope on every request when a board is named", async () => {
+    // A hosted token with 2+ memberships answers 422 SCOPE_REQUIRED without
+    // X-Vibeflow-Scope — no Watching row would ever appear
+    // (ticket wf0nutvj6bjo9zlm070i8plx).
+    const fetchImpl = vi.fn(async () => okResponse);
+    const clock = fakeTimers();
+    const watcher = startBoardWatcher({
+      apiBase: "https://app.vibeflow.tools/api/v0",
+      subscriberId: "pi-ext-1",
+      agent: "pi-1",
+      boardId: "o9qu6m9yr2e6ubpriyhxbfak",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      timers: clock.timers,
+    });
+    await Promise.resolve();
+    watcher.stop();
+    type Call = [string, { method?: string; headers?: Record<string, string> }];
+    const calls = fetchImpl.mock.calls as unknown as Call[];
+    const post = calls.find(([, init]) => init?.method === "POST");
+    const del = calls.find(([, init]) => init?.method === "DELETE");
+    expect(post?.[1].headers?.["X-Vibeflow-Scope"]).toBe("o9qu6m9yr2e6ubpriyhxbfak");
+    expect(del?.[1].headers?.["X-Vibeflow-Scope"]).toBe("o9qu6m9yr2e6ubpriyhxbfak");
+  });
+
+  it("sends no scope header at all when no board is named", async () => {
+    // A local board has no scope concept: its requests stay exactly as they were.
+    const fetchImpl = vi.fn(async () => okResponse);
+    const clock = fakeTimers();
+    const watcher = startBoardWatcher({
+      apiBase: "http://127.0.0.1:3700/api",
+      subscriberId: "pi-ext-1",
+      agent: "pi-1",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      timers: clock.timers,
+    });
+    await Promise.resolve();
+    watcher.stop();
+    type Call = [string, { method?: string; headers?: Record<string, string> }];
+    for (const [, init] of fetchImpl.mock.calls as unknown as Call[]) {
+      expect(init?.headers?.["X-Vibeflow-Scope"]).toBeUndefined();
+    }
+    expect(fetchImpl).toHaveBeenCalled();
+  });
+
   it("refreshes on the follower cadence — the board expires stale rows", () => {
     const fetchImpl = vi.fn(async () => okResponse);
     const clock = fakeTimers();
