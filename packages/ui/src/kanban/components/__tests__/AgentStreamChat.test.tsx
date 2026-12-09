@@ -1,16 +1,21 @@
 // @vitest-environment jsdom
 /**
- * Agent stream panel (child 5 of the streaming-chat feature).
+ * Agent stream panel (child 5 of the streaming-chat feature) — a thin host
+ * over ChatPanel (dag86qw8bk9wp0owwesd2s1i).
  *
- * What is pinned here is what the panel OWNS: order (by the server's `seq`),
- * dedupe on replay, the honest pre-first-frame state ("nothing is sent to the
- * agent until now"), the closed state with its reason, and that typing reaches
- * the transport only while the chat is open. The transport itself (ws local,
- * Socket.IO hosted) is injected, so nothing here pretends to be a socket.
+ * What is pinned here is what the HOST still owns: order (by the server's
+ * `seq`), dedupe on replay, the honest pre-first-frame state ("nothing is
+ * sent to the agent until now"), the closed state with its reason, and that
+ * typing reaches the transport only while the chat is open — plus the
+ * FRAME → PROP mapping (grouping → one streamingText value, the settled
+ * message printed once, thinking → the pulse prop, view-only → disabled).
+ * ChatPanel's own rendering is pinned in src/__tests__/ChatPanel.test.tsx;
+ * the transport itself (ws local, Socket.IO hosted) is injected, so nothing
+ * here pretends to be a socket.
  */
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { AgentStreamChat, type ChatTransport, type ChatFrame } from "../AgentStreamChat";
 
@@ -50,6 +55,11 @@ function frame(seq: number, text: string, kind: ChatFrame["kind"] = "message"): 
   return { seq, at: "2026-12-06T10:00:00.000Z", kind, role: "agent", text };
 }
 
+/** Every rendered transcript line, in DOM order (bubbles carry no frame attrs). */
+function transcriptTexts(): Array<string | null> {
+  return [...document.querySelectorAll(".vf-chat-text")].map((el) => el.textContent);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -71,10 +81,11 @@ describe("AgentStreamChat", () => {
     );
     t.push([frame(2, "second")]);
     t.push([frame(1, "first"), frame(2, "second")]); // reconnect replay overlaps
-    const lines = await screen.findAllByText(/first|second/);
-    expect(lines.map((el) => el.textContent)).toEqual(["first", "second"]);
-    const rendered = document.querySelectorAll("[data-frame-seq]");
-    expect([...rendered].map((el) => el.getAttribute("data-frame-seq"))).toEqual(["1", "2"]);
+    await screen.findByText("first");
+    // Frame attributes cannot ride on ChatPanel's shared bubbles, so order +
+    // dedupe are asserted on the rendered transcript instead: exactly these
+    // two lines, in seq order, "second" once.
+    expect(transcriptTexts()).toEqual(["first", "second"]);
   });
 
   it("sends a typed line to the transport and clears the field", () => {
@@ -82,11 +93,15 @@ describe("AgentStreamChat", () => {
     render(
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
     );
-    const input = screen.getByLabelText("Message the agent");
+    const input = screen.getByLabelText("Message the agent") as HTMLTextAreaElement;
+    // The id and the submit type are the selectors the board's Playwright pins.
+    expect(input.id).toBe("agent-stream-input");
     fireEvent.change(input, { target: { value: "run the tests" } });
-    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    const send = screen.getByRole("button", { name: "Send message" });
+    expect(send).toHaveAttribute("type", "submit");
+    fireEvent.click(send);
     expect(t.sent).toEqual(["run the tests"]);
-    expect((input as HTMLInputElement).value).toBe("");
+    expect(input.value).toBe("");
   });
 
   it("refuses to send after the stream closes, and prints the reason", async () => {
@@ -96,9 +111,12 @@ describe("AgentStreamChat", () => {
     );
     t.closeWith("agent-gone");
     expect(await screen.findByText(/closed · agent-gone/)).toBeInTheDocument();
-    const input = screen.getByLabelText("Message the agent") as HTMLInputElement;
+    const input = screen.getByLabelText("Message the agent") as HTMLTextAreaElement;
     expect(input).toBeDisabled();
     expect(input.placeholder).toBe("Chat closed");
+    // Even a forced Enter key must not reach the transport.
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(t.sent).toEqual([]);
   });
 
   it("closes the underlying transport when the reader closes the panel", () => {
@@ -110,6 +128,10 @@ describe("AgentStreamChat", () => {
     // The panel asks the HOST to close (which is what closes the socket);
     // the component never tears a shared connection down on its own.
     expect(t.isClosed()).toBe(false);
+    // Exactly ONE close button exists: the shell's — ChatPanel's own header
+    // (which carries a second close button) is hidden via hideHeader.
+    expect(document.querySelectorAll('[aria-label="Close chat"]')).toHaveLength(1);
+    expect(document.querySelector('[data-testid="chat-close"]')).toBeNull();
   });
 
   it("shows the agent name and the chat id it was opened with", () => {
@@ -135,9 +157,11 @@ describe("AgentStreamChat", () => {
         inputAllowed={false}
       />,
     );
-    const input = screen.getByLabelText("Message the agent") as HTMLInputElement;
+    const input = screen.getByLabelText("Message the agent") as HTMLTextAreaElement;
     expect(input).toBeDisabled();
-    expect(input.placeholder).toBe("This agent is view-only");
+    expect(screen.getByTestId("chat-view-only")).toHaveTextContent(
+      "view only — the agent accepts no input here",
+    );
     expect(t.sent).toEqual([]);
   });
 
@@ -148,9 +172,10 @@ describe("AgentStreamChat", () => {
     );
     t.push([frame(1, "hello ", "delta"), frame(2, "from", "delta"), frame(3, " the fake model", "delta")]);
     await screen.findByText("hello from the fake model");
-    const blocks = document.querySelectorAll('[data-frame-kind="delta"]');
-    expect(blocks).toHaveLength(1);
-    expect(blocks[0].textContent).toBe("hello from the fake model");
+    // One run → ONE streamingText value: a single streaming bubble, joined.
+    const streams = document.querySelectorAll('[data-testid="chat-streaming"]');
+    expect(streams).toHaveLength(1);
+    expect(streams[0].textContent).toBe("hello from the fake model");
   });
 
   it("splits the delta block at a status frame between them", async () => {
@@ -164,9 +189,12 @@ describe("AgentStreamChat", () => {
       frame(3, "second half", "delta"),
     ]);
     await screen.findByText("second half");
-    const blocks = [...document.querySelectorAll('[data-frame-kind="delta"]')];
-    expect(blocks).toHaveLength(2);
-    expect(blocks.map((block) => block.textContent)).toEqual(["first half", "second half"]);
+    // The status frame ends the run: "first half" settles into a message,
+    // "second half" streams — never one glued string.
+    expect(document.querySelector('[data-testid="chat-streaming"]')?.textContent).toBe(
+      "second half",
+    );
+    expect(transcriptTexts()).toEqual(["first half", "thinking", "second half"]);
   });
 
   it("shows a live thinking status as an animated indicator that settles once text follows", async () => {
@@ -175,21 +203,22 @@ describe("AgentStreamChat", () => {
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
     );
     t.push([frame(1, "thinking", "status")]);
-    await screen.findByText("thinking");
-    const live = document.querySelector('[data-thinking="true"]');
-    expect(live).not.toBeNull();
-    expect(live?.querySelector("[data-thinking-dots]")).not.toBeNull();
-    // The one injected <style> carries the keyframes the dots animate with.
-    expect(document.getElementById("agent-stream-thinking-style")?.textContent).toContain(
-      "@keyframes agent-stream-thinking",
+    const live = await screen.findByTestId("chat-thinking");
+    expect(live.querySelectorAll("span")).toHaveLength(3);
+    // The one injected <style> carries the keyframes the dots animate with
+    // (ChatPanel owns the pulse now — dag86qw8bk9wp0owwesd2s1i).
+    expect(document.getElementById("chat-panel-thinking-style")?.textContent).toContain(
+      "@keyframes chat-panel-thinking",
     );
+    // While newest, the thinking status is CONSUMED by the pulse — it is not
+    // yet a transcript line of its own.
+    expect(screen.queryByText("thinking")).toBeNull();
 
     // The reply starts → the indicator settles to a static line (ticket
     // lfet6oktymbs6hj1hpwb3w2h): no pulse, no dots, text still readable.
     t.push([frame(2, "Hi there", "delta")]);
     await screen.findByText("Hi there");
-    expect(document.querySelector('[data-thinking="true"]')).toBeNull();
-    expect(document.querySelector("[data-thinking-dots]")).toBeNull();
+    expect(screen.queryByTestId("chat-thinking")).toBeNull();
     expect(screen.getByText("thinking")).toBeInTheDocument();
   });
 
@@ -206,9 +235,10 @@ describe("AgentStreamChat", () => {
       frame(3, "Hi there.", "message"),
     ]);
     await screen.findByText("Hi there.");
-    expect(document.querySelectorAll('[data-frame-kind="delta"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-frame-kind="message"]')).toHaveLength(0);
+    // The settled message keeps the row, the run it repeats is dropped: one
+    // copy, and it is SETTLED (no streaming caret left behind).
     expect(screen.getAllByText("Hi there.")).toHaveLength(1);
+    expect(document.querySelector('[data-testid="chat-streaming"]')).toBeNull();
   });
 
   it("keeps the adapter's empty message frame as the turn boundary", async () => {
@@ -221,7 +251,22 @@ describe("AgentStreamChat", () => {
     // duplicate and must still render — both harnesses end up looking alike.
     t.push([frame(1, "Hi there.", "delta"), frame(2, "", "message")]);
     await screen.findByText("Hi there.");
-    expect(document.querySelectorAll('[data-frame-kind="delta"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-frame-kind="message"]')).toHaveLength(1);
+    const bubbles = document.querySelectorAll(".vf-chat-msg-assistant");
+    expect(bubbles).toHaveLength(2);
+    // Second bubble = the empty settled message (the boundary itself).
+    expect(bubbles[1].querySelector(".vf-chat-text")).toBeNull();
+    expect(document.querySelector('[data-testid="chat-streaming"]')).toBeNull();
+  });
+
+  it("folds a close frame from a batch into the panel's closed status", async () => {
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
+    );
+    t.push([frame(1, "bye", "message"), frame(2, "agent-gone", "close")]);
+    expect(await screen.findByText(/closed · agent-gone/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Message the agent")).toBeDisabled();
+    // The close frame is a status, not a transcript line.
+    expect(transcriptTexts()).toEqual(["bye"]);
   });
 });

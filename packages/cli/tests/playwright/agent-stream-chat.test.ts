@@ -66,9 +66,10 @@ describe("click an agent → live chat", () => {
     context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     page = await context.newPage();
     guard = guardContext(context, {
-      // The refusal test provokes a 404 ON PURPOSE: the panel must show the
-      // board's own words for "this agent is not streaming". Allow exactly that
-      // one request (and the console echo it produces), nothing else.
+      // The dead-agent row is disabled by design, so no request should fire;
+      // this allowance stays as belt-and-braces for the TOCTOU window (a click
+      // landing between the stale and fresh roster) — the board answering
+      // 404/409 there is still the board's own words, never a test failure.
       allowedFailedRequests: {
         streamRefusal: {
           // 404 (never attached) or 409 (registered, socket gone) — both are the
@@ -147,11 +148,21 @@ describe("click an agent → live chat", () => {
         ],
       }),
     );
-    await page.waitForSelector('[data-frame-kind="message"]', { timeout: 8000 });
-    const seqs = await page.$$eval("[data-frame-seq]", (els) =>
-      els.map((el) => el.getAttribute("data-frame-seq")),
+    // The agent's output appears in the panel — as ChatPanel bubbles now:
+    // a message carries id/role/text/toolCalls, NOT frame attributes, so the
+    // intent is asserted on rendered text: the reply appears EXACTLY once
+    // (the duplicate-settled-message drop) and the tool card follows.
+    await page.waitForFunction(
+      () => document.body.innerText.includes("reading the spec"),
+      undefined,
+      { timeout: 8000 },
     );
-    expect(seqs.length).toBeGreaterThanOrEqual(2);
+    const panelText = await page.innerText("#agent-stream-panel");
+    expect(panelText.split("reading the spec").length - 1).toBe(1);
+    await page.waitForSelector(
+      '[data-testid="chat-tool-card"][data-tool-name="bash"]',
+      { timeout: 8000 },
+    );
 
     // Typing reaches the agent socket.
     await page.fill("#agent-stream-input", "run the tests");
@@ -171,21 +182,46 @@ describe("click an agent → live chat", () => {
       .toBe(true);
   }, 60_000);
 
-  it("refuses a click for an agent that is not streaming, with the server's own words", async () => {
-    // Withdraw the agent, then clear the follower's registration so the row
-    // remains but no session can be started for it.
+  it("answers a dead agent with a not-streaming row, never an offer to click", async () => {
+    // Withdraw the agent and wait for the BOARD to see the socket gone — the
+    // socket-backed `streaming` flag is the honest signal (a fixed sleep raced
+    // the server's close processing under the pre-push load).
     agent.close();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect
+      .poll(
+        async () => {
+          const res = await fetch(`${BASE}/api/notifications/subscribers`);
+          const body = (await res.json()) as {
+            subscribers?: Array<{ agent: string; streaming?: boolean }>;
+          };
+          return (
+            body.subscribers?.find((row) => row.agent === AGENT)?.streaming ??
+            "missing"
+          );
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(false);
 
     await page.waitForSelector("#watching-badge", { timeout: 10_000 });
     await page.click("#watching-badge");
     await page.waitForSelector("#watching-popover", { state: "visible" });
-    const rows = await page.$$('[data-testid="watching-agent"]');
-    if (rows.length === 0) return; // row already expired with its last heartbeat
-    await rows[0].click();
-    await page.waitForSelector("#agent-stream-refusal", { timeout: 8000 });
-    const text = (await page.textContent("#agent-stream-refusal")) ?? "";
-    expect(text).toMatch(/not streaming|no such streaming agent|not connected/i);
+
+    // The row settles into its DISABLED form once the popover's fresh roster
+    // lands (it may render the stale clickable form for a few ms first — the
+    // race this replaces). Disabled means: no click handler, and the row says
+    // why (dtndhf173: never walk a human into a 404 the row could prevent —
+    // the board's own words now live in the tooltip, not in a toast).
+    const disabledRow = await page.waitForSelector(
+      '#watching-row-sub_pw_stream[title^="not streaming"]',
+      { timeout: 10_000 },
+    );
+    expect(await page.$('[data-testid="watching-agent"]')).toBeNull();
+
+    // Clicking the disabled row offers nothing at all: no panel, no toast.
+    await disabledRow.click();
+    await page.waitForTimeout(500);
     expect(await page.$("#agent-stream-panel")).toBeNull();
+    expect(await page.$("#agent-stream-refusal")).toBeNull();
   }, 60_000);
 });

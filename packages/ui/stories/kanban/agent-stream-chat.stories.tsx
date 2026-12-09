@@ -102,11 +102,13 @@ export const ToolRun: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // Two tool frames (running, then ok): the glyph is part of the same span,
-    // so match by shape and count rather than exact text.
+    // Two tool frames (running, then ok) → two ChatPanel tool cards. The
+    // glyph/name are part of the card, so match by shape and count rather
+    // than exact text (frame attributes cannot ride on shared chat DOM —
+    // dag86qw8bk9wp0owwesd2s1i).
     await expect(canvas.getAllByText(/bash/)).toHaveLength(2);
     await expect(canvas.getByText(/both pinned the removed behaviour/i)).toBeInTheDocument();
-    const rows = canvasElement.querySelectorAll("[data-frame-kind='tool']");
+    const rows = canvasElement.querySelectorAll('[data-testid="chat-tool-card"]');
     await expect(rows).toHaveLength(2);
     await expectNoA11yViolations(canvasElement);
   },

@@ -10,14 +10,29 @@
  * a per-chat ring that dies with the chat; nothing is persisted here; closing
  * the panel closes the stream (which is what makes the agent's session end).
  *
+ * A THIN HOST OVER ChatPanel (dag86qw8bk9wp0owwesd2s1i): this component keeps
+ * only what must not diverge between transports — ordering, dedupe by `seq`,
+ * the honest empty/closed states, input gating — and maps its frames onto
+ * ChatPanel props, so the board renders the SAME chat component and one visual
+ * language as the overlay. Markdown, streaming caret, thinking pulse and the
+ * composer come from ChatPanel for free; the frame→prop mapping lives in
+ * `mapFramesToChat` below.
+ *
  * TRANSPORT IS INJECTED. The local board hands in a `ws` transport
  * (`/api/stream/chats/:id?since=`), the hosted board hands in a Socket.IO one
  * (`stream:open` / `stream:frame` / `stream:close`). This component owns only
- * the part that must not diverge between them: ordering, dedupe by `seq`,
- * auto-scroll, input gating, and the honest empty/closed states.
+ * the part that must not diverge between them: ordering, dedupe by `seq`, the
+ * empty/closed states, and forwarding typed input to the transport.
  */
 import * as React from "react";
-import type { StreamFrame, StreamFrameKind } from "@vibeflow-tools/shared";
+import type { StreamFrame } from "@vibeflow-tools/shared";
+import {
+  ChatPanel,
+  type ChatApproval,
+  type ChatMessage,
+  type ChatPanelStatus,
+  type ChatToolCall,
+} from "../../ChatPanel";
 
 /** A frame as this panel renders it — the shared contract's shape, verbatim. */
 export type ChatFrame = StreamFrame;
@@ -49,49 +64,49 @@ export interface AgentStreamChatProps {
    * the reason — never a box that silently drops what a human types.
    */
   inputAllowed?: boolean;
-  /** Test seam: disables the auto-scroll effect's smooth behaviour. */
-  instantScroll?: boolean;
 }
 
-const KIND_STYLE: Record<
-  StreamFrameKind,
-  { label?: string; color: string; italic?: boolean }
-> = {
-  delta: { color: "var(--t-text-body)" },
-  message: { color: "var(--t-text)" },
-  tool: { label: "tool", color: "var(--t-text-muted)" },
-  status: { label: "status", color: "var(--t-text-faint)", italic: true },
-  user: { label: "you", color: "var(--t-accent)" },
-  system: { label: "system", color: "var(--t-text-faint)", italic: true },
-  close: { label: "closed", color: "var(--t-text-faint)", italic: true },
-};
+/** The honest states of a chat that has produced nothing yet, verbatim. */
+const EMPTY_WAITING = "Opening a fresh session — nothing is sent to the agent until now.";
+const EMPTY_SILENT = "No output yet.";
+const EMPTY_CLOSED = "The stream closed before the agent said anything.";
 
-/** A row the panel renders: a single frame, or one run of consecutive deltas. */
+/**
+ * No approval cards ever reach this surface (thin meta cannot carry them —
+ * approvals stay as today, out of scope), but ChatPanel's contract requires
+ * the callbacks; the panel only renders approvals when the array is non-empty.
+ */
+const APPROVALS: ChatApproval[] = [];
+/** Never called while APPROVALS is empty and the status is never "busy". */
+const noop = (): void => {};
+
+/** A row this panel maps: a single frame, or one run of consecutive deltas. */
 type FrameRow = { kind: "run"; frames: ChatFrame[] } | { kind: "single"; frame: ChatFrame };
 
 /**
  * Consecutive `delta` frames become ONE flowing block of text, not a line each
  * (ticket lfet6oktymbs6hj1hpwb3w2h): the extension batches at 100 ms, so a
- * sentence arrives as many small frames and a flex row per frame rendered the
- * reply as ~4-word lines. The comment this replaced claimed the SERVER
- * coalesced delta runs — nothing in `core/stream-store.ts` or the server does
- * for this path — so the merge happens HERE, as a pure function of the ordered
+ * sentence arrives as many small frames and a row per frame rendered the reply
+ * as ~4-word lines. The merge happens HERE, as a pure function of the ordered
  * frame list: every viewer computes the same rows from the same frames, so two
  * panels still agree about line breaks.
  *
  * Any non-delta frame ends the run. A `message` frame whose text equals the
- * run it follows is DROPPED: the pi extension settles a turn by sending the
- * whole accumulated reply (pi's `message_end`) and the viewer has already read
- * that text as deltas — rendering both showed the reply twice. The local
- * adapter path settles with an EMPTY `message` (pi-rpc.ts), which never equals
- * a non-empty run and still renders as the turn boundary, so both harnesses
- * look the same on screen.
+ * run it follows is a SETTLEMENT, not new content: the pi extension ends a
+ * turn by sending the whole accumulated reply (pi's `message_end`), which the
+ * viewer has already read as deltas. The message KEEPS the row and the run it
+ * repeats is dropped (dag86qw8bk9wp0owwesd2s1i — in ChatPanel's vocabulary
+ * the settled message is the persistent copy and the run was only ever the
+ * streaming one), so the reply still prints exactly once. The local adapter
+ * settles with an EMPTY `message` (pi-rpc.ts), which never equals a non-empty
+ * run and still renders as the turn boundary, so both harnesses look the same
+ * on screen.
  */
 function groupFrames(frames: ChatFrame[]): FrameRow[] {
   const rows: FrameRow[] = [];
   let run: ChatFrame[] = [];
-  const flush = (): void => {
-    if (run.length > 0) rows.push({ kind: "run", frames: run });
+  const flush = (dropRun: boolean): void => {
+    if (run.length > 0 && !dropRun) rows.push({ kind: "run", frames: run });
     run = [];
   };
   for (const frame of frames) {
@@ -99,100 +114,120 @@ function groupFrames(frames: ChatFrame[]): FrameRow[] {
       run.push(frame);
       continue;
     }
-    const runLength = run.length;
     const runText = run.map((delta) => delta.text ?? "").join("");
-    flush();
-    // The message still ENDS the run even when it is dropped as a duplicate.
-    if (frame.kind === "message" && runLength > 0 && frame.text === runText) continue;
+    const settlesRun =
+      frame.kind === "message" && run.length > 0 && frame.text === runText;
+    flush(settlesRun);
     rows.push({ kind: "single", frame });
   }
-  flush();
+  flush(false);
   return rows;
 }
 
-/**
- * The single <style> the thinking pulse needs — design-system rule: tokens
- * only, the keyframes move opacity and every colour is a `var(--t-*)`).
- */
-const THINKING_STYLE_ID = "agent-stream-thinking-style";
-const THINKING_KEYFRAMES =
-  "@keyframes agent-stream-thinking { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }";
+interface MappedChat {
+  messages: ChatMessage[];
+  streamingText: string;
+  thinking: boolean;
+  status: ChatPanelStatus;
+  statusMessage?: string;
+}
 
-function frameLine(frame: ChatFrame, index: number, thinkingPulses: boolean): React.ReactNode {
-  const style = KIND_STYLE[frame.kind];
-  // A "thinking" status renders as a clear animated indicator while it is the
-  // newest frame, and settles to a static line once anything — reply deltas
-  // first — follows it (ticket lfet6oktymbs6hj1hpwb3w2h).
-  const animate = thinkingPulses && frame.kind === "status" && frame.text === "thinking";
-  const prefix =
-    style.label !== undefined ? (
-      <span
-        style={{
-          flexShrink: 0,
-          fontSize: 10,
-          textTransform: "uppercase",
-          letterSpacing: "0.05em",
-          color: "var(--t-text-faint)",
-          paddingTop: 2,
-        }}
-      >
-        {style.label}
-      </span>
-    ) : null;
-  const tool =
-    frame.tool !== undefined ? (
-      <span style={{ color: "var(--t-text-faint)", fontSize: 11 }}>
-        {frame.tool.name}
-        {frame.tool.status === "running" ? " …" : frame.tool.status === "ok" ? " ✓" : " ✗"}
-      </span>
-    ) : null;
-  return (
-    <div
-      key={`${frame.seq}-${index}`}
-      data-frame-seq={frame.seq}
-      data-frame-kind={frame.kind}
-      {...(animate ? { "data-thinking": "true" } : {})}
-      style={{
-        display: "flex",
-        gap: 8,
-        alignItems: "baseline",
-        padding: "3px 0",
-        fontSize: 12,
-        lineHeight: 1.5,
-        color: style.color,
-        fontStyle: style.italic === true ? "italic" : undefined,
-        whiteSpace: "pre-wrap",
-        overflowWrap: "anywhere",
-      }}
-    >
-      {prefix}
-      {frame.text !== undefined && (
-        <span style={{ flex: 1, minWidth: 0 }}>
-          {frame.text}
-          {animate && (
-            <span aria-hidden="true" data-thinking-dots="" style={{ marginLeft: 6 }}>
-              {[0, 1, 2].map((dot) => (
-                <span
-                  key={dot}
-                  style={{
-                    display: "inline-block",
-                    width: 4,
-                    height: 4,
-                    marginRight: 3,
-                    borderRadius: "50%",
-                    background: "var(--t-text-faint)",
-                    animation: "agent-stream-thinking 1.4s ease-in-out infinite",
-                    animationDelay: `${dot * 0.2}s`,
-                  }}
-                />
-              ))}
-            </span>
-          )}
-        </span>
-      )}
-      {tool}
-    </div>
-  );
+/**
+ * FRAME → PROP mapping (dag86qw8bk9wp0owwesd2s1i) — every semantic of the old
+ * frame-log, in ChatPanel's vocabulary:
+ *   user frame → user message · settled message → assistant message ·
+ *   trailing delta run → streamingText (one joined value, caret attached) ·
+ *   earlier delta runs → assistant messages · tool frame → a tool card ·
+ *   status/system frame → system message, EXCEPT the newest "thinking" status
+ *   (consumed by ChatPanel's thinking pulse while it is newest) ·
+ *   close → status "closed" + statusMessage "closed · <reason>".
+ * The duplicate-final-message drop lives in groupFrames (above).
+ */
+function mapFramesToChat(
+  frames: ChatFrame[],
+  opts: { waiting: boolean; open: boolean; closedReason: string | null },
+): MappedChat {
+  const newest = frames.length > 0 ? frames[frames.length - 1] : undefined;
+  const thinking =
+    newest !== undefined && newest.kind === "status" && newest.text === "thinking";
+
+  // A close arrives two ways — the transport's onClose(reason) or a `close`
+  // frame inside a batch — and both end as the panel's closed status.
+  const closeFrame = [...frames].reverse().find((frame) => frame.kind === "close");
+  const isClosed = !opts.open || opts.closedReason !== null || closeFrame !== undefined;
+  const reason = opts.closedReason ?? closeFrame?.text;
+
+  const messages: ChatMessage[] = [];
+  let streamingText = "";
+
+  if (frames.length === 0) {
+    messages.push({
+      id: "empty",
+      role: "system",
+      text: opts.waiting
+        ? opts.closedReason !== null
+          ? EMPTY_CLOSED
+          : EMPTY_WAITING
+        : EMPTY_SILENT,
+    });
+  } else {
+    const rows = groupFrames(frames);
+    const last = rows.length - 1;
+    rows.forEach((row, index) => {
+      if (row.kind === "run") {
+        const text = row.frames.map((delta) => delta.text ?? "").join("");
+        if (index === last) {
+          streamingText = text;
+        } else {
+          messages.push({ id: `run-${row.frames[0].seq}`, role: "assistant", text });
+        }
+        return;
+      }
+      const frame = row.frame;
+      if (frame.kind === "close") return; // folded into status/statusMessage
+      if (frame === newest && thinking) return; // consumed by the pulse
+      messages.push(frameToMessage(frame));
+    });
+  }
+
+  return {
+    messages,
+    streamingText,
+    thinking,
+    status: isClosed ? "closed" : "ready",
+    statusMessage: isClosed
+      ? reason !== undefined && reason !== ""
+        ? `closed · ${reason}`
+        : "closed"
+      : undefined,
+  };
+}
+
+/** One frame → one ChatPanel message (the run rows are handled by the caller). */
+function frameToMessage(frame: ChatFrame): ChatMessage {
+  const id = `frame-${frame.seq}`;
+  if (frame.kind === "tool") {
+    const tool = frame.tool;
+    const toolCalls: ChatToolCall[] =
+      tool === undefined
+        ? []
+        : [
+            {
+              toolCallId: id,
+              toolName: tool.name,
+              // `detail` is the only payload a tool frame carries — it becomes
+              // the card's args preview (the mapping's argsSummary).
+              args: tool.detail ?? {},
+              done: tool.status !== "running",
+              isError: tool.status === "error",
+            },
+          ];
+    return { id, role: "assistant", text: "", toolCalls };
+  }
+  if (frame.kind === "user") return { id, role: "user", text: frame.text ?? "" };
+  if (frame.kind === "message") return { id, role: "assistant", text: frame.text ?? "" };
+  // status + system frames stay visible in the transcript as system lines.
+  return { id, role: "system", text: frame.text ?? "" };
 }
 
 export function AgentStreamChat({
@@ -200,19 +235,16 @@ export function AgentStreamChat({
   chatId,
   transport,
   onClose,
-  instantScroll = false,
   inputAllowed = true,
 }: AgentStreamChatProps) {
   // Order is the server's: `seq` is monotonic per chat, so the panel keeps a
   // map keyed by seq and appends whatever is new. A replay after reconnect
   // therefore cannot duplicate a line, and a gap cannot be silently papered
-  // over (the boot counter renders "…" until the first frame batch arrives).
+  // over (the empty state renders until the first frame batch arrives).
   const [frames, setFrames] = React.useState<ChatFrame[]>([]);
   const [open, setOpen] = React.useState(true);
   const [closedReason, setClosedReason] = React.useState<string | null>(null);
-  const [text, setText] = React.useState("");
   const [waiting, setWaiting] = React.useState(true);
-  const bodyRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     const unsubscribe = transport.subscribe({
@@ -235,15 +267,6 @@ export function AgentStreamChat({
     return unsubscribe;
   }, [transport]);
 
-  // Auto-scroll only while the reader is at the bottom: jumping to the newest
-  // line under someone who scrolled up to read is the classic chat bug.
-  React.useEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    if (nearBottom) el.scrollTop = el.scrollHeight;
-  }, [frames, instantScroll]);
-
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -252,21 +275,23 @@ export function AgentStreamChat({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = text.trim();
-    if (trimmed === "" || !open || !inputAllowed) return;
-    transport.send(trimmed);
-    setText("");
+  // Mapped once per state change: ChatPanel's auto-scroll effect keys on
+  // message identity, so a fresh array on every board re-render would yank
+  // the transcript to the bottom under someone reading up there.
+  const chat = React.useMemo(
+    () => mapFramesToChat(frames, { waiting, open, closedReason }),
+    [frames, waiting, open, closedReason],
+  );
+
+  const handleSend = (text: string) => {
+    // The stream transport is text-only (StreamViewerInput has no images):
+    // what ChatPanel collects as pasted images has no wire path here and is
+    // not sent — text always is.
+    if (text.length === 0 || !open || !inputAllowed) return;
+    transport.send(text);
   };
 
-  // The pulse means "thinking is happening right now": it runs only while the
-  // thinking status is the NEWEST frame, and settles to a static line the
-  // moment anything — reply deltas first — follows it.
-  const newest = frames[frames.length - 1];
-  const thinkingPulses =
-    newest !== undefined && newest.kind === "status" && newest.text === "thinking";
-  const rows = groupFrames(frames);
+  const isClosed = chat.status === "closed";
 
   return (
     <aside
@@ -285,7 +310,6 @@ export function AgentStreamChat({
         background: "var(--t-surface, var(--t-bg))",
       }}
     >
-      <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>
       <header
         style={{
           display: "flex",
@@ -298,14 +322,12 @@ export function AgentStreamChat({
         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--t-text)" }}>{agent}</span>
         <span
           id="agent-stream-state"
-          data-state={closedReason !== null ? "closed" : open ? "open" : "closed"}
+          data-state={isClosed ? "closed" : "open"}
           style={{ fontSize: 10, color: "var(--t-text-faint)" }}
         >
-          {closedReason !== null
-            ? `closed · ${closedReason}`
-            : open
-              ? "live"
-              : "closed"}
+          {/* The badge says WHICH state; the reason itself is ChatPanel's
+              statusMessage — one place shows it, not two (dag86qw8bk9wp0owwesd2s1i). */}
+          {isClosed ? "closed" : "live"}
         </span>
         <button
           type="button"
@@ -326,110 +348,26 @@ export function AgentStreamChat({
         </button>
       </header>
 
-      <div
-        ref={bodyRef}
-        id="agent-stream-frames"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: "auto",
-          padding: "8px 12px",
-          display: "flex",
-          flexDirection: "column-reverse",
-          justifyContent: "flex-end",
-        }}
-      >
-        {frames.length === 0 ? (
-          <p style={{ fontSize: 11, color: "var(--t-text-faint)", padding: "6px 0" }}>
-            {waiting
-              ? closedReason !== null
-                ? "The stream closed before the agent said anything."
-                : "Opening a fresh session — nothing is sent to the agent until now."
-              : "No output yet."}
-          </p>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {rows.map((row) =>
-              row.kind === "run" ? (
-                <div
-                  key={`${row.frames[0].seq}-run`}
-                  data-frame-seq={row.frames[0].seq}
-                  data-frame-kind="delta"
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "baseline",
-                    padding: "3px 0",
-                    fontSize: 12,
-                    lineHeight: 1.5,
-                    color: KIND_STYLE.delta.color,
-                    whiteSpace: "pre-wrap",
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    {row.frames.map((delta) => delta.text ?? "").join("")}
-                  </span>
-                </div>
-              ) : (
-                frameLine(row.frame, row.frame.seq, thinkingPulses)
-              ),
-            )}
-          </div>
-        )}
-      </div>
-
-      <form
-        onSubmit={submit}
-        style={{
-          display: "flex",
-          gap: 8,
-          padding: "10px 12px",
-          borderTop: "1px solid var(--t-border)",
-        }}
-      >
-        <input
-          id="agent-stream-input"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={
-            !open
-              ? "Chat closed"
-              : inputAllowed
-                ? "Type to this agent…"
-                : "This agent is view-only"
-          }
-          disabled={!open || !inputAllowed}
-          aria-label="Message the agent"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            fontSize: 12,
-            padding: "6px 8px",
-            borderRadius: 8,
-            border: "1px solid var(--t-border)",
-            background: "transparent",
-            color: "var(--t-text)",
-          }}
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <ChatPanel
+          messages={chat.messages}
+          streamingText={chat.streamingText}
+          approvals={APPROVALS}
+          status={chat.status}
+          statusMessage={chat.statusMessage}
+          onSend={handleSend}
+          onApprove={noop}
+          onDeny={noop}
+          onAbort={noop}
+          onClose={onClose}
+          disabled={!inputAllowed}
+          thinking={chat.thinking}
+          // The shell owns the header + the single close button above.
+          hideHeader
+          // The board's Playwright fills this id (dag86qw8bk9wp0owwesd2s1i).
+          inputId="agent-stream-input"
         />
-        <button
-          type="submit"
-          disabled={!open || !inputAllowed || text.trim() === ""}
-          style={{
-            fontSize: 11,
-            fontWeight: 600,
-            padding: "6px 12px",
-            borderRadius: 8,
-            border: "1px solid var(--t-border)",
-            background: "var(--t-accent)",
-            color: "#fff",
-            cursor: open && text.trim() !== "" ? "pointer" : "default",
-            opacity: open ? 1 : 0.5,
-          }}
-        >
-          Send
-        </button>
-      </form>
+      </div>
     </aside>
   );
 }
