@@ -2200,24 +2200,59 @@
   z-index: 2147483646;
   pointer-events: auto;
 }
+/* __CHAT_PANEL_RULES_BEGIN__ — generated from packages/ui/src/chat-panel.css (the shared ChatPanel stylesheet; ticket dag86qw8bk9wp0owwesd2s1i). DO NOT EDIT — run `node scripts/gen-overlay-css.mjs`. */
+/* ═══════════════════════════════════════════════════════════════════
+   ChatPanel stylesheet — the ONE source of the `.vf-chat-*` rules
+   (ticket dag86qw8bk9wp0owwesd2s1i; extracted from the overlay's
+   packages/cli/src/client/overlay.css so the board's adoption of ChatPanel
+   renders the same chat visual language on every surface).
+
+   Consumed by BOTH pipelines — never edited into either:
+     · overlay — scripts/gen-overlay-css.mjs splices these bytes into the
+       __CHAT_PANEL_RULES__ marker region of overlay.css;
+     · board   — scripts/gen-kanban-css.mjs concatenates this file into the
+       Tailwind input (kanban-css-source-hash.mjs fingerprints it).
+
+   TOKEN RULE: every colour below is var(--vibeflow-chat-*, var(--t-*)).
+   The raw legacy values live ONLY in the :host block right here — :host
+   matches nothing in the board's document stylesheet, so the overlay keeps
+   its exact pre-extraction computed styles while the board falls through to
+   its --t-* theme tokens. No raw colour below this block, ever.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Shadow-root-only raws: the overlay declares --vibeflow-* on :host and
+   these are the chat values that never had a token. */
+:host {
+  --vibeflow-chat-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --vibeflow-chat-warn-border: rgba(234, 179, 8, 0.35);
+  --vibeflow-chat-warn-bg: rgba(234, 179, 8, 0.08);
+  --vibeflow-chat-scrim: rgba(0, 0, 0, 0.2);
+  --vibeflow-chat-code-bg: rgba(0, 0, 0, 0.35);
+  --vibeflow-chat-input-bg: rgba(0, 0, 0, 0.25);
+  --vibeflow-chat-tool-ok: #22c55e;
+  --vibeflow-chat-approval-border: rgba(59, 130, 246, 0.4);
+  --vibeflow-chat-on-accent: #fff;
+  --vibeflow-chat-chip: #334155;
+}
+
 .vf-chat-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--vibeflow-surface-elevated);
-  border: 1px solid var(--vibeflow-border-strong);
+  background: var(--vibeflow-surface-elevated, var(--t-surface));
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
   border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--vibeflow-chat-shadow, var(--t-shadow-popover));
   overflow: hidden;
-  color: var(--vibeflow-text-primary);
+  color: var(--vibeflow-text-primary, var(--t-text));
 }
 .vf-chat-head {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--vibeflow-border-subtle);
-  color: var(--vibeflow-text-secondary);
+  border-bottom: 1px solid var(--vibeflow-border-subtle, var(--t-border-faint));
+  color: var(--vibeflow-text-secondary, var(--t-text-body));
 }
 .vf-chat-title {
   flex: 1;
@@ -2231,7 +2266,7 @@
   gap: 4px;
   border: 1px solid transparent;
   background: none;
-  color: var(--vibeflow-text-muted);
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
   cursor: pointer;
   border-radius: 6px;
   padding: 4px 6px;
@@ -2239,8 +2274,8 @@
 }
 .vf-chat-close:hover,
 .vf-chat-abort:hover {
-  color: var(--vibeflow-text-primary);
-  background: var(--vibeflow-surface-hover);
+  color: var(--vibeflow-text-primary, var(--t-text));
+  background: var(--vibeflow-surface-hover, var(--t-hover));
 }
 .vf-chat-degraded {
   display: flex;
@@ -2248,10 +2283,10 @@
   align-items: flex-start;
   margin: 10px 12px 0;
   padding: 8px 10px;
-  border: 1px solid rgba(234, 179, 8, 0.35);
+  border: 1px solid var(--vibeflow-chat-warn-border, color-mix(in srgb, var(--t-warning-subtle) 35%, transparent));
   border-radius: 8px;
-  background: rgba(234, 179, 8, 0.08);
-  color: var(--vibeflow-text-secondary);
+  background: var(--vibeflow-chat-warn-bg, color-mix(in srgb, var(--t-warning-subtle) 8%, transparent));
+  color: var(--vibeflow-text-secondary, var(--t-text-body));
   font-size: 12px;
 }
 .vf-chat-list {
@@ -2275,23 +2310,23 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--vibeflow-surface-hover);
+  background: var(--vibeflow-surface-hover, var(--t-hover));
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--vibeflow-text-muted);
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
 }
 .vf-chat-bubble {
   max-width: 85%;
-  background: var(--vibeflow-surface-hover);
+  background: var(--vibeflow-surface-hover, var(--t-hover));
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .vf-chat-msg-user .vf-chat-bubble {
-  background: var(--vibeflow-accent-soft);
-  border: 1px solid var(--vibeflow-accent-border);
+  background: var(--vibeflow-accent-soft, var(--t-accent-soft));
+  border: 1px solid var(--vibeflow-accent-border, var(--t-accent-soft-border));
 }
 .vf-chat-text {
   margin: 0;
@@ -2304,16 +2339,16 @@
 }
 .vf-chat-caret::after {
   content: "▍";
-  color: var(--vibeflow-accent-strong);
+  color: var(--vibeflow-accent-strong, var(--t-accent-strong));
 }
 @keyframes vf-chat-blink {
   50% { opacity: 0; }
 }
 .vf-chat-tool {
   margin-top: 6px;
-  border: 1px solid var(--vibeflow-border-subtle);
+  border: 1px solid var(--vibeflow-border-subtle, var(--t-border-faint));
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--vibeflow-chat-scrim, color-mix(in srgb, var(--t-bg) 20%, transparent));
 }
 .vf-chat-tool-head {
   display: flex;
@@ -2322,7 +2357,7 @@
   width: 100%;
   border: none;
   background: none;
-  color: var(--vibeflow-text-secondary);
+  color: var(--vibeflow-text-secondary, var(--t-text-body));
   font-size: 12px;
   padding: 6px 8px;
   cursor: pointer;
@@ -2332,11 +2367,11 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--vibeflow-accent-strong);
+  background: var(--vibeflow-accent-strong, var(--t-accent-strong));
   flex: none;
 }
 .vf-chat-tool[data-done="true"] .vf-chat-tool-dot {
-  background: #22c55e;
+  background: var(--vibeflow-chat-tool-ok, var(--t-chip-green-400));
 }
 .vf-chat-tool-name {
   font-family: monospace;
@@ -2346,7 +2381,7 @@
 }
 .vf-chat-tool-state {
   margin-left: auto;
-  color: var(--vibeflow-text-muted);
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
   font-size: 11px;
   flex: none;
 }
@@ -2354,21 +2389,21 @@
 .vf-chat-approval-args {
   margin: 0 8px 8px;
   padding: 6px 8px;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--vibeflow-chat-code-bg, color-mix(in srgb, var(--t-bg) 35%, transparent));
   border-radius: 6px;
   font-size: 11px;
   font-family: monospace;
   white-space: pre-wrap;
   word-break: break-all;
-  color: var(--vibeflow-text-secondary);
+  color: var(--vibeflow-text-secondary, var(--t-text-body));
 }
 .vf-chat-approval {
   display: flex;
   gap: 8px;
-  border: 1px solid rgba(59, 130, 246, 0.4);
+  border: 1px solid var(--vibeflow-chat-approval-border, color-mix(in srgb, var(--t-accent) 40%, transparent));
   border-radius: 10px;
   padding: 10px;
-  background: var(--vibeflow-accent-soft);
+  background: var(--vibeflow-accent-soft, var(--t-accent-soft));
 }
 .vf-chat-approval-body {
   flex: 1;
@@ -2380,7 +2415,7 @@
 }
 .vf-chat-approval-title code {
   font-family: monospace;
-  color: var(--vibeflow-accent-strong);
+  color: var(--vibeflow-accent-strong, var(--t-accent-strong));
 }
 .vf-chat-approval-actions {
   display: flex;
@@ -2395,14 +2430,14 @@
   padding: 5px 10px;
   font-size: 12px;
   cursor: pointer;
-  border: 1px solid var(--vibeflow-border-strong);
-  background: var(--vibeflow-surface-hover);
-  color: var(--vibeflow-text-primary);
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
+  background: var(--vibeflow-surface-hover, var(--t-hover));
+  color: var(--vibeflow-text-primary, var(--t-text));
 }
 .vf-chat-approval-actions button:first-child {
-  background: var(--vibeflow-accent-strong);
-  border-color: var(--vibeflow-accent-strong);
-  color: #fff;
+  background: var(--vibeflow-accent-strong, var(--t-accent-strong));
+  border-color: var(--vibeflow-accent-strong, var(--t-accent-strong));
+  color: var(--vibeflow-chat-on-accent, var(--t-on-accent));
 }
 .vf-chat-previews {
   display: flex;
@@ -2420,7 +2455,7 @@
   height: 100%;
   object-fit: cover;
   border-radius: 6px;
-  border: 1px solid var(--vibeflow-border-strong);
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
 }
 .vf-chat-preview button {
   position: absolute;
@@ -2430,8 +2465,8 @@
   height: 18px;
   border-radius: 50%;
   border: none;
-  background: #334155;
-  color: #fff;
+  background: var(--vibeflow-chat-chip, var(--t-control-surface));
+  color: var(--vibeflow-chat-on-accent, var(--t-on-accent));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -2443,20 +2478,20 @@
   align-items: flex-end;
   gap: 6px;
   padding: 10px 12px;
-  border-top: 1px solid var(--vibeflow-border-subtle);
+  border-top: 1px solid var(--vibeflow-border-subtle, var(--t-border-faint));
 }
 .vf-chat-clip {
-  color: var(--vibeflow-text-muted);
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
   padding: 6px 2px;
   flex: none;
 }
 .vf-chat-input-row textarea {
   flex: 1;
   resize: none;
-  border: 1px solid var(--vibeflow-border-strong);
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.25);
-  color: var(--vibeflow-text-primary);
+  background: var(--vibeflow-chat-input-bg, color-mix(in srgb, var(--t-bg) 25%, transparent));
+  color: var(--vibeflow-text-primary, var(--t-text));
   font-size: 13px;
   font-family: inherit;
   padding: 8px 10px;
@@ -2464,7 +2499,7 @@
   max-height: 120px;
 }
 .vf-chat-input-row textarea:focus {
-  border-color: var(--vibeflow-accent-border);
+  border-color: var(--vibeflow-accent-border, var(--t-accent-soft-border));
 }
 .vf-chat-input-row textarea:disabled {
   opacity: 0.5;
@@ -2475,8 +2510,8 @@
   height: 34px;
   border-radius: 8px;
   border: none;
-  background: var(--vibeflow-accent-strong);
-  color: #fff;
+  background: var(--vibeflow-accent-strong, var(--t-accent-strong));
+  color: var(--vibeflow-chat-on-accent, var(--t-on-accent));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -2486,3 +2521,4 @@
   opacity: 0.4;
   cursor: default;
 }
+/* __CHAT_PANEL_RULES_END__ */

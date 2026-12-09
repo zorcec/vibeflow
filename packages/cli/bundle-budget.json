@@ -12,9 +12,9 @@
   "allowancePercent": 2,
   "artifacts": {
     "packages/cli/dist/client/kanban.css": {
-      "bytes": 80344,
-      "budget": 82432,
-      "why": "board CSS inlined into the served HTML (server/kanban-css.gen.ts); +93 B from replacing the last hardcoded colours with color-mix() over tokens (2026-11-14); +984 B from the M1 phone narrow block (lane pills row, min-width 0 lane floor, view-toggle hide) — re-measured 80,344 B on 2026-11-21, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 79,360 → 82,432"
+      "bytes": 89084,
+      "budget": 91136,
+      "why": "board CSS inlined into the served HTML (server/kanban-css.gen.ts); +93 B from replacing the last hardcoded colours with color-mix() over tokens (2026-11-14); +984 B from the M1 phone narrow block (lane pills row, min-width 0 lane floor, view-toggle hide) — re-measured 80,344 B on 2026-11-21, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 79,360 → 82,432; +6,652 B from inlining the shared ChatPanel stylesheet (packages/ui/src/chat-panel.css) as the board adopts ChatPanel (ticket dag86qw8bk9wp0owwesd2s1i) — re-measured 89084 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 89084 → 91136"
     },
     "packages/cli/dist/client/kanban-browser.js": {
       "bytes": 1132955,
@@ -27,14 +27,14 @@
       "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019); +944 B from mock #5a/#5b (CardActivityLine + SendToAgentButton bundle in through the overlay's ui/kanban barrel import) — re-measured 1,996,543 B on 2026-11-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,995,599 → 2,036,736"
     },
     "packages/cli/src/client/overlay-css.gen.ts": {
-      "bytes": 69868,
-      "budget": 71265,
-      "why": "OVERLAY_CSS + OVERLAY_UTIL_CSS sources (P7.2 subset is part of this)"
+      "bytes": 73673,
+      "budget": 75264,
+      "why": "OVERLAY_CSS + OVERLAY_UTIL_CSS sources (P7.2 subset is part of this); +3,357 B from the chat region gaining its source header, :host raw declarations and var(--vibeflow-chat-*, var(--t-*)) spelling (the rules themselves were already here) — re-measured 73673 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 73673 → 75264"
     }
   },
   "overlayUtilitySubset": {
     "bytes": 15626,
     "budget": 15939,
-    "why": "P7.2 measured 4,910 B for the first subset; the constants are the ONLY styling inside the shadow root, so this number budgets the primitives added since (Select, Tabs, Input, Dialog, Popover, Tooltip) \u2014 a second design system inside the shadow root would be the regression"
+    "why": "P7.2 measured 4,910 B for the first subset; the constants are the ONLY styling inside the shadow root, so this number budgets the primitives added since (Select, Tabs, Input, Dialog, Popover, Tooltip) — a second design system inside the shadow root would be the regression"
   }
 }

@@ -55,6 +55,11 @@ const tmpInput = resolve(
 const themesContent = readFileSync(themesCss, "utf-8");
 const primitivesThemeContent = readFileSync(primitivesThemeCss, "utf-8");
 const uiKanbanContent = readFileSync(uiKanbanCss, "utf-8");
+// Shared ChatPanel stylesheet (ticket dag86qw8bk9wp0owwesd2s1i): the board
+// adopts ChatPanel, so its rules ride the same concatenation as the other
+// shared blocks. Fingerprinted in kanban-css-source-hash.mjs.
+const chatPanelCssPath = resolve(root, "../../packages/ui/src/chat-panel.css");
+const chatPanelContent = readFileSync(chatPanelCssPath, "utf-8");
 const cliKanbanContent = readFileSync(inputCss, "utf-8");
 // Explicit sources, resolved against the entry file so the temp input in
 // os.tmpdir() registers the real class origins (v4 auto-detection sees
@@ -77,6 +82,8 @@ wf(
   primitivesThemeContent +
   "\n" +
   uiKanbanContent +
+  "\n" +
+  chatPanelContent +
   "\n" +
   cliBody,
  "utf-8",

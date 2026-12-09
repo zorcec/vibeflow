@@ -26,6 +26,10 @@ export const KANBAN_CSS_SOURCES = [
   resolve(root, "../../packages/ui/src/kanban/themes.css"),
   resolve(root, "../../packages/ui/src/primitives/theme.css"),
   resolve(root, "../../packages/ui/src/kanban/kanban.css"),
+  // Shared ChatPanel stylesheet inlined by gen-kanban-css.mjs
+  // (ticket dag86qw8bk9wp0owwesd2s1i) — a change here must fail the
+  // fingerprint test, not silently serve a stale board stylesheet.
+  resolve(root, "../../packages/ui/src/chat-panel.css"),
 ];
 
 export function kanbanCssSourceHash() {

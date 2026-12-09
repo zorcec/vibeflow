@@ -33,6 +33,9 @@ const hostCssPath = resolve(root, "src/client/overlay-host.css");
 const BEGIN_MARKER =
   "/* __OVERLAY_HOST_TOKENS_BEGIN__ — generated from packages/ui/src/kanban/themes.css (:root dark defaults). DO NOT EDIT — run `node scripts/gen-overlay-css.mjs`. */";
 const END_MARKER = "/* __OVERLAY_HOST_TOKENS_END__ */";
+const CHAT_BEGIN_MARKER =
+  "/* __CHAT_PANEL_RULES_BEGIN__ — generated from packages/ui/src/chat-panel.css (the shared ChatPanel stylesheet; ticket dag86qw8bk9wp0owwesd2s1i). DO NOT EDIT — run `node scripts/gen-overlay-css.mjs`. */";
+const CHAT_END_MARKER = "/* __CHAT_PANEL_RULES_END__ */";
 
 /**
  * Extract the dark-default `:root { ... }` block from themes.css — the first
@@ -113,7 +116,7 @@ if (beginIdx === -1 || endIdx === -1 || endIdx < beginIdx) {
     `[gen-overlay-css] token markers missing in ${overlayCssPath} — expected ${"__OVERLAY_HOST_TOKENS_BEGIN__"}/${"__OVERLAY_HOST_TOKENS_END__"} inside the :host rule`,
   );
 }
-const refreshedOverlayCss =
+let refreshedOverlayCss =
   overlayCSS.slice(0, beginIdx) +
   generatedRegion +
   overlayCSS.slice(endIdx + END_MARKER.length);
@@ -125,6 +128,46 @@ if (refreshedOverlayCss !== overlayCSS) {
 } else {
   console.log(
     `[gen-overlay-css] :host token block in src/client/overlay.css already current (${tokens.length} tokens)`,
+  );
+}
+
+// Splice the shared ChatPanel stylesheet into its own marker region — the
+// ONE source both pipelines consume (board: gen-kanban-css.mjs concat),
+// ticket dag86qw8bk9wp0owwesd2s1i. Raw values live in the file's :host
+// block (shadow-root only; a document stylesheet drops the rule, so the
+// board falls through to its --t-* tokens).
+const chatPanelCssPath = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+  "packages",
+  "ui",
+  "src",
+  "chat-panel.css",
+);
+const chatPanelCss = readFileSync(chatPanelCssPath, "utf-8");
+const chatBeginIdx = refreshedOverlayCss.indexOf(CHAT_BEGIN_MARKER);
+const chatEndIdx = refreshedOverlayCss.indexOf(CHAT_END_MARKER);
+if (chatBeginIdx === -1 || chatEndIdx === -1 || chatEndIdx < chatBeginIdx) {
+  throw new Error(
+    `[gen-overlay-css] chat markers missing in ${overlayCssPath} — expected __CHAT_PANEL_RULES_BEGIN__/__CHAT_PANEL_RULES_END__`,
+  );
+}
+const withChatRegion =
+  refreshedOverlayCss.slice(0, chatBeginIdx) +
+  CHAT_BEGIN_MARKER +
+  "\n" +
+  chatPanelCss.trimEnd() +
+  "\n" +
+  CHAT_END_MARKER +
+  refreshedOverlayCss.slice(chatEndIdx + CHAT_END_MARKER.length);
+if (withChatRegion !== refreshedOverlayCss) {
+  writeFileSync(overlayCssPath, withChatRegion, "utf-8");
+  // Reassign BEFORE the template below embeds it — otherwise overlay-css.gen.ts
+  // would ship the pre-splice bytes and the freshness/hash tests would diverge
+  // from overlay.css on disk.
+  refreshedOverlayCss = withChatRegion;
+  console.log(
+    `[gen-overlay-css] Refreshed ChatPanel rule region in src/client/overlay.css (${chatPanelCss.length} bytes from packages/ui/src/chat-panel.css)`,
   );
 }
 
