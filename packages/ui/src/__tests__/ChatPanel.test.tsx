@@ -173,6 +173,30 @@ describe("ChatPanel", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("renders message and streaming text through the safe markdown parser", () => {
+    renderPanel(
+      baseProps({
+        messages: [{ id: "m1", role: "assistant", text: "use **bold** and `code`" }],
+        streamingText: "now *italic*",
+      }),
+    );
+    expect(screen.getByText("bold").tagName).toBe("STRONG");
+    expect(screen.getByText("code").tagName).toBe("CODE");
+    expect(screen.getByTestId("chat-streaming").querySelector("em")).toHaveTextContent(
+      "italic",
+    );
+  });
+
+  it("renders HTML-looking message text as literal text, never markup", () => {
+    const { container } = renderPanel(
+      baseProps({
+        messages: [{ id: "m1", role: "assistant", text: '<img src=x onerror="alert(1)">' }],
+      }),
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror="alert(1)">');
+  });
+
   it("collects pasted images into previews and sends them as Files", () => {
     // jsdom has no object URLs at all — define the pair the panel uses.
     URL.createObjectURL = vi.fn(() => "blob:preview");

@@ -18,6 +18,9 @@
 import React from "react";
 import { X, Send, Check, Ban, Square, Paperclip, Bot, User, AlertTriangle, ImageIcon } from "lucide-react";
 import { Button } from "./primitives";
+// SAFE markdown subset parsed to React elements — no HTML strings, ever
+// (ticket luxscyloiydtiq0wse2to97f).
+import { renderChatMarkdown } from "./chatMarkdown";
 
 export interface ChatToolCall {
   toolCallId: string;
@@ -255,7 +258,9 @@ export function ChatPanel({
               {m.role === "user" ? <User size={13} /> : <Bot size={13} />}
             </span>
             <div className="vf-chat-bubble">
-              {m.text.length > 0 && <p className="vf-chat-text">{m.text}</p>}
+              {m.text.length > 0 && (
+                <div className="vf-chat-text">{renderChatMarkdown(m.text)}</div>
+              )}
               {(m.toolCalls ?? []).map((c) => (
                 <ToolCard key={c.toolCallId} call={c} />
               ))}
@@ -269,10 +274,10 @@ export function ChatPanel({
             </span>
             <div className="vf-chat-bubble">
               {streamingText.length > 0 && (
-                <p className="vf-chat-text" data-testid="chat-streaming">
-                  {streamingText}
+                <div className="vf-chat-text" data-testid="chat-streaming">
+                  {renderChatMarkdown(streamingText)}
                   <span className="vf-chat-caret" aria-hidden="true" />
-                </p>
+                </div>
               )}
               {thinking === true && (
                 <span
