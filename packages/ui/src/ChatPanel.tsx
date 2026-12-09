@@ -70,7 +70,23 @@ export interface ChatPanelProps {
   onAbort: () => void;
   onClose: () => void;
   disabled?: boolean;
+  /**
+   * The host is waiting on the agent (ticket luxscyloiydtiq0wse2to97f).
+   * While true the streaming area pulses the thinking dots. ChatPanel never
+   * infers this — the host owns the session and decides.
+   */
+  thinking?: boolean;
 }
+
+/**
+ * The single <style> the thinking pulse needs — design-system rule: tokens
+ * only, the keyframes move opacity and every colour is a `var(--t-*)`).
+ * Stolen from AgentStreamChat (81ad792d); the id/animation name are unique so
+ * both panels can mount on one page without clobbering each other.
+ */
+const THINKING_STYLE_ID = "chat-panel-thinking-style";
+const THINKING_KEYFRAMES =
+  "@keyframes chat-panel-thinking { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }";
 
 function argsPreview(args: unknown): string {
   if (args === null || args === undefined) return "{}";
@@ -124,6 +140,7 @@ export function ChatPanel({
   onAbort,
   onClose,
   disabled,
+  thinking,
 }: ChatPanelProps) {
   const [draft, setDraft] = React.useState("");
   const [images, setImages] = React.useState<PastedImage[]>([]);
@@ -186,6 +203,7 @@ export function ChatPanel({
 
   return (
     <div data-testid="chat-panel" className="vf-chat-panel" role="dialog" aria-label="Agent chat">
+      {thinking === true && <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>}
       <div className="vf-chat-head">
         <Bot size={16} aria-hidden="true" />
         <span className="vf-chat-title">Agent</span>
@@ -244,16 +262,45 @@ export function ChatPanel({
             </div>
           </div>
         ))}
-        {streamingText.length > 0 && (
+        {(streamingText.length > 0 || thinking === true) && (
           <div className="vf-chat-msg vf-chat-msg-assistant">
             <span className="vf-chat-avatar" aria-hidden="true">
               <Bot size={13} />
             </span>
             <div className="vf-chat-bubble">
-              <p className="vf-chat-text" data-testid="chat-streaming">
-                {streamingText}
-                <span className="vf-chat-caret" aria-hidden="true" />
-              </p>
+              {streamingText.length > 0 && (
+                <p className="vf-chat-text" data-testid="chat-streaming">
+                  {streamingText}
+                  <span className="vf-chat-caret" aria-hidden="true" />
+                </p>
+              )}
+              {thinking === true && (
+                <span
+                  data-testid="chat-thinking"
+                  data-thinking-dots=""
+                  aria-hidden="true"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 3,
+                    padding: "3px 0",
+                  }}
+                >
+                  {[0, 1, 2].map((dot) => (
+                    <span
+                      key={dot}
+                      style={{
+                        width: 4,
+                        height: 4,
+                        borderRadius: "50%",
+                        background: "var(--t-text-faint)",
+                        animation: "chat-panel-thinking 1.4s ease-in-out infinite",
+                        animationDelay: `${dot * 0.2}s`,
+                      }}
+                    />
+                  ))}
+                </span>
+              )}
             </div>
           </div>
         )}

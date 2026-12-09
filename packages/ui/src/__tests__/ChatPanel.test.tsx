@@ -67,6 +67,33 @@ describe("ChatPanel", () => {
     expect(el).toHaveTextContent("partial…");
   });
 
+  it("shows the thinking pulse while thinking and settles when it stops", () => {
+    const { rerender } = renderPanel(baseProps({ thinking: true }));
+    const dots = screen.getByTestId("chat-thinking");
+    // decorative by design: the pulse is visual, the aria-hidden matches the
+    // AgentStreamChat indicator it was stolen from (81ad792d)
+    expect(dots).toHaveAttribute("aria-hidden", "true");
+    expect(dots.querySelectorAll("span")).toHaveLength(3);
+    // one <style> element, opacity-only keyframes, var(--t-*) colours only
+    const styles = document.querySelectorAll("#chat-panel-thinking-style");
+    expect(styles).toHaveLength(1);
+    expect(styles[0]?.textContent).toContain("@keyframes chat-panel-thinking");
+    expect(styles[0]?.textContent).not.toContain("color");
+    const firstDot = dots.querySelector("span");
+    expect(firstDot).toHaveStyle({ background: "var(--t-text-faint)" });
+    expect(firstDot).toHaveStyle({ animationDelay: "0s" });
+    // settles: no indicator, no style when the host drops the flag
+    rerender(<ChatPanel {...baseProps({ thinking: false })} />);
+    expect(screen.queryByTestId("chat-thinking")).not.toBeInTheDocument();
+    expect(document.querySelector("#chat-panel-thinking-style")).not.toBeInTheDocument();
+  });
+
+  it("keeps the streaming caret while thinking alongside streamed text", () => {
+    renderPanel(baseProps({ streamingText: "partial…", thinking: true }));
+    expect(screen.getByTestId("chat-streaming")).toHaveTextContent("partial…");
+    expect(screen.getByTestId("chat-thinking")).toBeInTheDocument();
+  });
+
   it("renders approval cards with working approve/deny", () => {
     const onApprove = vi.fn();
     const onDeny = vi.fn();
