@@ -504,18 +504,18 @@ Agents can also run directly from the Kanban board via `POST /api/agent/run`, wh
 `vibeflow agents chat` streams an agent that the CLI starts. A **pi** session can
 stream itself instead, with no second process:
 
-```jsonc
-// ~/.pi/agent/settings.json
-{
-  "extensions": ["npm:@vibeflow-tools/cli@latest"]
-}
+```sh
+vibeflow setup pi        # --force refreshes an older install
 ```
 
-or, for a globally installed CLI, the built file:
+That writes both halves of the integration into pi's auto-discovery
+directory (`~/.pi/agent/extensions/`, or `.pi/extensions/` with `--project`):
+the notifications follower **and** the streaming session file
+(`vibeflow-pi.js`). The follower alone only produces a Watching row with
+nothing behind it — a row the board correctly refuses to click.
 
-```jsonc
-{ "extensions": ["/usr/lib/node_modules/@vibeflow-tools/cli/dist/extensions/vibeflow-pi.js"] }
-```
+Alternatively, register just the streaming file by hand in
+`~/.pi/agent/settings.json`:
 
 When pi starts inside a directory with a `.vibeflow/`, the session registers on
 the board's **Watching** list, and clicking it opens a chat bound to that
@@ -535,8 +535,11 @@ While a pi session streams a project, `vibeflow agents chat` refuses with
 meant. Pass `--force` if it genuinely is.
 A session started with `pi --mode json` or `--mode print` never attaches. The
 extension does nothing at all when the project has no `.vibeflow/`, when the
-board is unreachable, or when the project is linked to a board this CLI is not
-pointed at — pi keeps working in every one of those cases.
+project has no board port yet (`vibeflow serve` publishes one into
+`.vibeflow/config.json`), when the board is unreachable, or when the project
+is linked to a board this CLI is not pointed at — pi keeps working in every
+one of those cases, and says which on stderr (`[vibeflow] pi extension
+inactive: …`).
 
 Verified against `@earendil-works/pi-coding-agent` 1.5.0.
 

@@ -184,3 +184,44 @@ describe("vibeflow setup (e2e)", () => {
     expect(second.stdout).not.toContain("restart:");
   });
 });
+
+describe("vibeflow setup pi — the streaming half (mitbx8exo7e7f1a4o1pbfnn1)", () => {
+  const streamPath = () =>
+    join(cliHome, ".pi", "agent", "extensions", "vibeflow-pi.js");
+
+  it("installs the streaming extension beside the follower, drifts when it vanishes, uninstall removes both", async () => {
+    // Fresh install writes BOTH halves — the follower alone is a Watching row
+    // with nothing behind it (the reported bug: "pi-577 is not clickable").
+    const install = await runCli(["setup", "pi", "--json"]);
+    expect(install.code, `stderr: ${install.stderr}`).toBe(0);
+    expect(existsSync(installedPath())).toBe(true);
+    expect(existsSync(streamPath())).toBe(true);
+    const installed = JSON.parse(install.stdout) as { version: string | null };
+    expect(readFileSync(streamPath(), "utf-8").split("\n")[0]).toBe(
+      `// vibeflow-cli: ${installed.version}`,
+    );
+
+    // A vanished streaming half is drift a capable --check reports (exit 1),
+    // not a silent downgrade back to the follower-only state.
+    rmSync(streamPath());
+    const check = await runCli(["setup", "pi", "--check", "--json"]);
+    expect(check.code, `stderr: ${check.stderr}`).toBe(1);
+    const driftDoc = JSON.parse(check.stdout) as { drift: boolean; installed: boolean };
+    expect(driftDoc.installed).toBe(true);
+    expect(driftDoc.drift).toBe(true);
+
+    // --force restores it without --force never overwrites a current file.
+    const forced = await runCli(["setup", "pi", "--force", "--json"]);
+    expect(forced.code, `stderr: ${forced.stderr}`).toBe(0);
+    expect(existsSync(streamPath())).toBe(true);
+
+    // Uninstall removes EVERY file the integration owns, not just the follower.
+    const removed = await runCli(["setup", "pi", "--uninstall", "--json"]);
+    expect(removed.code, `stderr: ${removed.stderr}`).toBe(0);
+    const removal = JSON.parse(removed.stdout) as { removed: boolean; paths: string[] };
+    expect(removal.removed).toBe(true);
+    expect(removal.paths).toHaveLength(2);
+    expect(existsSync(streamPath())).toBe(false);
+    expect(existsSync(installedPath())).toBe(false);
+  });
+});

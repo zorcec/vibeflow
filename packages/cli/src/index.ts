@@ -9565,7 +9565,12 @@ program
             }
             return outcome;
           }
-          if (opts.dryRun !== true) rmSync(state.path, { force: true });
+          const removals = [state.path, ...(state.extraPaths ?? [])].filter(
+            (p): p is string => typeof p === "string",
+          );
+          if (opts.dryRun !== true) {
+            for (const p of removals) rmSync(p, { force: true });
+          }
           if (opts.json === true) {
             process.stdout.write(
               JSON.stringify(
@@ -9574,6 +9579,7 @@ program
                   target: target.id,
                   removed: opts.dryRun !== true,
                   path: state.path,
+                  paths: removals,
                   ...(opts.dryRun === true ? { dryRun: true } : {}),
                 },
                 null,
@@ -9584,7 +9590,7 @@ program
             console.log(
               chalk.green(
                 `\u2713 ${target.id} integration ${opts.dryRun === true ? "would be" : ""} removed`,
-              ) + chalk.dim(` (${state.path})`),
+              ) + chalk.dim(` (${removals.join(", ")})`),
             );
           }
           return outcome;

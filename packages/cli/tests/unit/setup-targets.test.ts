@@ -25,10 +25,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   PI_EXTENSION_FILE,
+  PI_STREAM_EXTENSION_FILE,
   findTarget,
   getTargets,
   piExtensionPath,
+  piStreamExtensionPath,
   renderPiExtension,
+  resolvePiStreamSource,
+  writePiStreamExtension,
   type AgentTarget,
 } from "../../src/core/setup/targets.js";
 import { CLI_VERSION } from "../../src/version.js";
@@ -328,5 +332,114 @@ describe("renderPiExtension", () => {
     const withoutEntry = renderPiExtension("1.2.3", null);
     expect(withoutEntry).toContain("const CLI_ENTRY = null;");
     expect(withoutEntry).toContain('=== null ? "vibeflow"');
+  });
+});
+
+describe("streaming extension half — setup pi installs both (mitbx8exo7e7f1a4o1pbfnn1)", () => {
+  /** A stand-in for the built bundle: any bytes, the copy path is the subject. */
+  const writeFakeBundle = (): string => {
+    const source = join(home, "vibeflow-pi.bundle.js");
+    writeFileSync(source, "export default function () {}\n", "utf-8");
+    return source;
+  };
+
+  it("piStreamExtensionPath mirrors the notifications scope, other file", () => {
+    expect(piStreamExtensionPath(scope())).toBe(
+      join(home, ".pi", "agent", "extensions", PI_STREAM_EXTENSION_FILE),
+    );
+    expect(piStreamExtensionPath({ home, projectDir, project: true })).toBe(
+      join(projectDir, ".pi", "extensions", PI_STREAM_EXTENSION_FILE),
+    );
+    expect(piStreamExtensionPath(scope())).not.toBe(piExtensionPath(scope()));
+  });
+
+  it("resolvePiStreamSource answers null without an entry or artefact, the path with one (both layouts)", () => {
+    expect(resolvePiStreamSource(null)).toBe(null);
+
+    const dist = join(home, "dist");
+    mkdirSync(join(dist, "cli"), { recursive: true });
+    const cliEntry = join(dist, "cli", "index.js");
+    writeFileSync(cliEntry, "", "utf-8");
+    // No extensions dir yet: a dev run with no built artefact.
+    expect(resolvePiStreamSource(cliEntry)).toBe(null);
+
+    const extDir = join(dist, "extensions");
+    mkdirSync(extDir, { recursive: true });
+    const artefact = join(extDir, PI_STREAM_EXTENSION_FILE);
+    writeFileSync(artefact, "// bundle", "utf-8");
+    // Layout 1: dist/cli/index.js → one level up.
+    expect(resolvePiStreamSource(cliEntry)).toBe(artefact);
+
+    // Layout 2: the package entry dist/index.js → sibling extensions dir.
+    const mainEntry = join(dist, "index.js");
+    writeFileSync(mainEntry, "", "utf-8");
+    expect(resolvePiStreamSource(mainEntry)).toBe(artefact);
+  });
+
+  it("writePiStreamExtension prepends the same version stamp the follower carries", () => {
+    const dest = join(home, "out", PI_STREAM_EXTENSION_FILE);
+    writePiStreamExtension({ source: writeFakeBundle(), dest, version: CLI_VERSION });
+    const lines = readFileSync(dest, "utf-8").split("\n");
+    expect(lines[0]).toBe(`// vibeflow-cli: ${CLI_VERSION}`);
+    expect(lines[1]).toBe("export default function () {}");
+  });
+
+  it("install writes BOTH halves when this CLI carries the artefact, and status lists them", () => {
+    const source = writeFakeBundle();
+    const result = target("pi").install(installOpts({ streamSource: source }));
+
+    expect(result.wrote).toBe(true);
+    expect(result.message).toContain("streaming extension");
+    expect(existsSync(piExtensionPath(scope()))).toBe(true);
+    expect(existsSync(piStreamExtensionPath(scope()))).toBe(true);
+
+    const state = target("pi").status({ ...scope(), streamSource: source });
+    expect(state.drift).toBe(false);
+    expect(state.extraPaths).toEqual([piStreamExtensionPath(scope())]);
+  });
+
+  it("a missing streaming half is drift ONLY when this CLI could have installed it", () => {
+    // Notifications current, streaming absent — the owner's pre-fix state.
+    target("pi").install(installOpts({ streamSource: null }));
+    expect(existsSync(piStreamExtensionPath(scope()))).toBe(false);
+
+    // Capable CLI (artefact available): --check must cry drift, exit non-zero.
+    const capable = target("pi").status({ ...scope(), streamSource: join(home, "bundle.js") });
+    expect(capable.installed).toBe(true);
+    expect(capable.drift).toBe(true);
+
+    // Incapable run (tsx / PATH shim): reporting drift it cannot cure would
+    // send the operator in a circle.
+    const incapable = target("pi").status({ ...scope(), streamSource: null });
+    expect(incapable.drift).toBe(false);
+  });
+
+  it("a stale streaming stamp is drift; --force rewrites both halves", () => {
+    const source = writeFakeBundle();
+    target("pi").install(installOpts({ streamSource: source }));
+
+    writeFileSync(
+      piStreamExtensionPath(scope()),
+      `// vibeflow-cli: ${FOREIGN_VERSION}\nexport default function () {}\n`,
+      "utf-8",
+    );
+    expect(target("pi").status({ ...scope(), streamSource: source }).drift).toBe(true);
+
+    const forced = target("pi").install(installOpts({ force: true, streamSource: source }));
+    expect(forced.wrote).toBe(true);
+    const after = target("pi").status({ ...scope(), streamSource: source });
+    expect(after.drift).toBe(false);
+    expect(readFileSync(piStreamExtensionPath(scope()), "utf-8").split("\n")[0]).toBe(
+      `// vibeflow-cli: ${CLI_VERSION}`,
+    );
+  });
+
+  it("a second run with both halves current is still a no-op", () => {
+    const source = writeFakeBundle();
+    target("pi").install(installOpts({ streamSource: source }));
+    const second = target("pi").install(installOpts({ streamSource: source }));
+    expect(second.wrote).toBe(false);
+    expect(second.ok).toBe(true);
+    expect(second.message).toContain(CLI_VERSION);
   });
 });

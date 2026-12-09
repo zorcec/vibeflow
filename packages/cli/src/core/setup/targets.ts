@@ -39,12 +39,22 @@ export interface AgentTarget {
     force: boolean;
     dryRun: boolean;
     version: string;
+    /** Source of the built streaming extension; defaults to this CLI's artefact. */
+    streamSource?: string | null;
   }): SetupResult;
-  status(o: { home: string; projectDir: string; project: boolean }): {
+  status(o: {
+    home: string;
+    projectDir: string;
+    project: boolean;
+    /** Source of the built streaming extension; defaults to this CLI's artefact. */
+    streamSource?: string | null;
+  }): {
     installed: boolean;
     version?: string;
     drift?: boolean;
     path?: string;
+    /** Every file this integration owns, for --uninstall. */
+    extraPaths?: string[];
   };
 }
 
@@ -66,6 +76,67 @@ export function piExtensionPath(o: {
   return o.project
     ? join(o.projectDir, ".pi", "extensions", PI_EXTENSION_FILE)
     : join(o.home, ".pi", "agent", "extensions", PI_EXTENSION_FILE);
+}
+
+/**
+ * The pi STREAMING extension `vibeflow setup pi` also owns (the agent-socket
+ * half: attach + Watching row + D2 lock). Without it a setup only produces
+ * the notifications follower — a row with no socket behind it, which the
+ * board correctly renders as not-clickable (ticket mitbx8exo7e7f1a4o1pbfnn1:
+ * "pi-577 is not clickable" — the follower row existed, nothing ever
+ * attached, because no registration path installed this file).
+ */
+export const PI_STREAM_EXTENSION_FILE = "vibeflow-pi.js";
+
+/** Same auto-discovery directories as the notifications extension. */
+export function piStreamExtensionPath(o: {
+  home: string;
+  projectDir: string;
+  project: boolean;
+}): string {
+  return o.project
+    ? join(o.projectDir, ".pi", "extensions", PI_STREAM_EXTENSION_FILE)
+    : join(o.home, ".pi", "agent", "extensions", PI_STREAM_EXTENSION_FILE);
+}
+
+/**
+ * Where THIS CLI run's built streaming extension lives. Two real layouts ship:
+ * `dist/index.js` (package entry — the sibling is `dist/extensions/…`) and
+ * `dist/cli/index.js` (cli layout — one level up). Null when the entry is not
+ * a real file (PATH shim, tsx) or the artefact was not built — the caller
+ * then installs the notifications half only and says so, never failing the
+ * install over a missing artefact.
+ */
+export function resolvePiStreamSource(cliEntry: string | null): string | null {
+  if (cliEntry === null) return null;
+  try {
+    const dir = dirname(cliEntry);
+    const candidates = [
+      join(dir, "extensions", PI_STREAM_EXTENSION_FILE),
+      join(dir, "..", "extensions", PI_STREAM_EXTENSION_FILE),
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return candidate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Copy the built streaming extension to its auto-discovery location,
+ * prepending the same `// vibeflow-cli: <version>` stamp the notifications
+ * extension carries, so `--check`/`--force` treat both halves identically.
+ */
+export function writePiStreamExtension(o: {
+  source: string;
+  dest: string;
+  version: string;
+}): void {
+  const content = readFileSync(o.source, "utf-8");
+  mkdirSync(dirname(o.dest), { recursive: true });
+  writeFileSync(o.dest, `// vibeflow-cli: ${o.version}\n${content}`, "utf-8");
 }
 
 /**
@@ -136,30 +207,59 @@ const piTarget: AgentTarget = {
   },
   install(o) {
     const path = piExtensionPath(o);
-    if (!o.force && existsSync(path)) {
-      const installed = readStampedVersion(path);
+    const streamPath = piStreamExtensionPath(o);
+    const source =
+      o.streamSource !== undefined
+        ? o.streamSource
+        : resolvePiStreamSource(defaultCliEntry());
+    const notifExists = existsSync(path);
+    const notifVersion = readStampedVersion(path);
+    const streamExists = existsSync(streamPath);
+    const streamCurrent =
+      streamExists && readStampedVersion(streamPath) === o.version;
+    // BOTH halves install: the follower alone produces a Watching row with
+    // nothing behind it (ticket mitbx8exo7e7f1a4o1pbfnn1). Same rule as the
+    // notifications file: written when absent, rewritten only on --force —
+    // so a stale file surfaces as drift for `--check`, never as a silent
+    // overwrite. The streaming half is skipped, with a named message, when
+    // this CLI run carries no built artefact (tsx, PATH shim).
+    const wantNotif = o.force || !notifExists;
+    const wantStream = source !== null && (o.force || !streamCurrent);
+    if (!wantNotif && !wantStream) {
       return {
         ok: true,
         target: "pi",
         path,
         wrote: false,
         message:
-          `already installed${installed ? ` (${installed})` : ""} at ${path} — ` +
+          `already installed${notifVersion ? ` (${notifVersion})` : ""} at ${path} — ` +
           "pass --force to overwrite",
       };
     }
     if (o.dryRun) {
+      const wanted = [wantNotif ? path : null, wantStream ? streamPath : null].filter(
+        (p): p is string => p !== null,
+      );
       return {
         ok: true,
         target: "pi",
         path,
         wrote: false,
-        message: `dry run: would write ${path}`,
+        message: `dry run: would write ${wanted.join(" and ")}`,
       };
     }
     try {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, renderPiExtension(o.version, defaultCliEntry(), o.projectDir), "utf-8");
+      if (wantNotif) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(
+          path,
+          renderPiExtension(o.version, defaultCliEntry(), o.projectDir),
+          "utf-8",
+        );
+      }
+      if (wantStream && source !== null) {
+        writePiStreamExtension({ source, dest: streamPath, version: o.version });
+      }
     } catch (error) {
       return {
         ok: false,
@@ -171,24 +271,53 @@ const piTarget: AgentTarget = {
         }`,
       };
     }
+    const parts: string[] = [];
+    if (wantNotif) {
+      parts.push(`installed pi extension ${o.version} at ${path}`);
+    } else {
+      parts.push(
+        `notifications extension already installed${notifVersion ? ` (${notifVersion})` : ""} at ${path}`,
+      );
+    }
+    if (wantStream) {
+      parts.push(`installed streaming extension ${o.version} at ${streamPath}`);
+    } else if (source === null) {
+      parts.push(
+        "streaming extension not bundled with this CLI run — skipped (notifications half installed)",
+      );
+    }
     return {
       ok: true,
       target: "pi",
       path,
       wrote: true,
-      message: `installed pi extension ${o.version} at ${path}`,
+      message: parts.join("; "),
     };
   },
   status(o) {
     const path = piExtensionPath(o);
-    if (!existsSync(path)) return { installed: false, path };
+    const streamPath = piStreamExtensionPath(o);
+    const source =
+      o.streamSource !== undefined
+        ? o.streamSource
+        : resolvePiStreamSource(defaultCliEntry());
+    const notifExists = existsSync(path);
+    const streamExists = existsSync(streamPath);
+    if (!notifExists && !streamExists) return { installed: false, path };
     const installed = readStampedVersion(path);
+    // The streaming half counts as drift ONLY when this CLI run could have
+    // installed it (the built artefact is next to the entry): a dev run via
+    // tsx or a PATH shim must not report drift it cannot cure.
+    const streamDrift =
+      source !== null &&
+      (!streamExists || readStampedVersion(streamPath) !== CLI_VERSION);
     return {
       installed: true,
       ...(installed !== undefined ? { version: installed } : {}),
       // No readable stamp is drift: the file cannot prove it matches this CLI.
-      drift: installed !== CLI_VERSION,
+      drift: (notifExists ? installed !== CLI_VERSION : true) || streamDrift,
       path,
+      ...(source !== null && streamExists ? { extraPaths: [streamPath] } : {}),
     };
   },
 };
