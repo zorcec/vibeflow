@@ -192,6 +192,11 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
           subscriberId: `pi-ext-${process.pid}`,
           agent: agentName,
           ...named,
+          // Hosted needs the bearer on every heartbeat (401 without it);
+          // local boards are unauthenticated and get no auth header.
+          ...(target.target === "online" && resolved.token !== null
+            ? { token: resolved.token }
+            : {}),
         });
       } catch (err) {
         process.stderr.write(

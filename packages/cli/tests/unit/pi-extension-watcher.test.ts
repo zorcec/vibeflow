@@ -108,6 +108,59 @@ describe("startBoardWatcher", () => {
     expect(fetchImpl).toHaveBeenCalled();
   });
 
+  it("sends the bearer token on every request when a token is given (hosted)", async () => {
+    const fetchImpl = vi.fn(async () => okResponse);
+    const clock = fakeTimers();
+    const watcher = startBoardWatcher({
+      apiBase: "https://app.vibeflow.tools/api/v0",
+      subscriberId: "pi-ext-9",
+      agent: "pi-9",
+      boardId: "o9qu6m9yr2e6ubpriyhxbfak",
+      token: "vbf_pat_secret",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      timers: clock.timers,
+    });
+    await Promise.resolve();
+    // Without this header hosted answers 401 UNAUTHORIZED on every heartbeat
+    // and the row never appears — local-only tests never caught it.
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      "https://app.vibeflow.tools/api/v0/notifications/subscribers",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer vbf_pat_secret",
+          "X-Vibeflow-Scope": "o9qu6m9yr2e6ubpriyhxbfak",
+        }),
+      }),
+    );
+    watcher.stop();
+    await Promise.resolve();
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      "https://app.vibeflow.tools/api/v0/notifications/subscribers/pi-ext-9",
+      expect.objectContaining({
+        method: "DELETE",
+        headers: expect.objectContaining({
+          Authorization: "Bearer vbf_pat_secret",
+        }),
+      }),
+    );
+  });
+
+  it("sends no authorization header when no token is given — local stays byte-identical", async () => {
+    const fetchImpl = vi.fn(async () => okResponse);
+    const clock = fakeTimers();
+    const watcher = startBoardWatcher({
+      apiBase: "http://127.0.0.1:3700/api",
+      subscriberId: "pi-ext-1",
+      agent: "pi-1",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      timers: clock.timers,
+    });
+    await Promise.resolve();
+    const call = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[1].headers).not.toHaveProperty("Authorization");
+    watcher.stop();
+  });
+
   it("refreshes on the follower cadence — the board expires stale rows", () => {
     const fetchImpl = vi.fn(async () => okResponse);
     const clock = fakeTimers();

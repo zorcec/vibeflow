@@ -53,6 +53,16 @@ export interface BoardWatcherOptions {
    * scope concept (ticket wf0nutvj6bjo9zlm070i8plx).
    */
   boardId?: string;
+  /**
+   * Bearer token for a HOSTED board, sent as `Authorization` — the same
+   * spelling the CLI follower uses (core/notifications-subscribers.ts).
+   * Local boards are unauthenticated, so it is absent there and local
+   * traffic stays byte-identical. Without it hosted answers 401
+   * UNAUTHORIZED on every heartbeat and the Watching row never appears
+   * (measured live: the extension could never refresh a hosted row —
+   * local-only tests never caught it, ticket wf0nutvj6bjo9zlm070i8plx).
+   */
+  token?: string;
   fetchImpl?: typeof fetch;
   timers?: WatchTimers<never>;
   refreshMs?: number;
@@ -85,6 +95,9 @@ export function startBoardWatcher<Handle = WatchHandle>(
   const scopeHeaders: Record<string, string> = options.boardId
     ? { "X-Vibeflow-Scope": options.boardId }
     : {};
+  const authHeaders: Record<string, string> = options.token
+    ? { Authorization: `Bearer ${options.token}` }
+    : {};
   let registered = false;
   let stopped = false;
 
@@ -93,7 +106,7 @@ export function startBoardWatcher<Handle = WatchHandle>(
     try {
       const res = await fetchImpl(subscribersUrl, {
         method: "POST",
-        headers: { "content-type": "application/json", ...scopeHeaders },
+        headers: { "content-type": "application/json", ...scopeHeaders, ...authHeaders },
         body: JSON.stringify({ subscriberId: options.subscriberId, agent: options.agent }),
       });
       if (res.ok) registered = true;
@@ -113,7 +126,7 @@ export function startBoardWatcher<Handle = WatchHandle>(
       // Best-effort removal: the row also expires on its own, so a failed DELETE
       // costs a few seconds of a stale row, never a permanent ghost.
       const url = `${subscribersUrl}/${encodeURIComponent(options.subscriberId)}`;
-      void fetchImpl(url, { method: "DELETE", headers: scopeHeaders }).catch(() => {});
+      void fetchImpl(url, { method: "DELETE", headers: { ...scopeHeaders, ...authHeaders } }).catch(() => {});
     },
     registered: () => registered,
   };

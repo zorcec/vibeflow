@@ -95,6 +95,9 @@ describe("session_start — attach or explain", () => {
     expect(h.started[0].options.url).toBe("wss://app.vibeflow.tools/api/v0/stream/agent");
     expect(h.started[0].options.boardId).toBe(boardId);
     expect(h.watchers[0].options.boardId).toBe(boardId);
+    // The hosted heartbeat also carries the bearer — without it hosted answers
+    // 401 UNAUTHORIZED and the row never appears (wf0nutvj6bjo9zlm070i8plx).
+    expect(h.watchers[0].options.token).toBe("tok-1");
   });
 
   it("names no board on a local attach, whatever the reader returns", async () => {
@@ -105,6 +108,7 @@ describe("session_start — attach or explain", () => {
     await settle();
     expect(h.started[0].options).not.toHaveProperty("boardId");
     expect(h.watchers[0].options).not.toHaveProperty("boardId");
+    expect(h.watchers[0].options).not.toHaveProperty("token");
   });
 
   it("advertises input when the project opted in", async () => {
