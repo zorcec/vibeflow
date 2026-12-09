@@ -299,7 +299,14 @@ export function ChatPanel({
                         height: 4,
                         borderRadius: "50%",
                         background: "var(--t-text-faint)",
-                        animation: "chat-panel-thinking 1.4s ease-in-out infinite",
+                        animation: "chat-panel-thinking 1.4s infinite",
+                        // The pulse curve is spelled as its cubic-bezier
+                        // equivalent on purpose: gen-overlay-css.mjs
+                        // @source-scans THIS file, so any literal timing-class
+                        // token would emit that utility into the size-budgeted
+                        // shadow-root subset (bundle-budget.json). Same curve,
+                        // same pulse, zero subset growth (luxscyloiydtiq0wse2to97f).
+                        animationTimingFunction: "cubic-bezier(0.4, 0, 0.6, 1)",
                         animationDelay: `${dot * 0.2}s`,
                       }}
                     />
