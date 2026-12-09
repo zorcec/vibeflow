@@ -14,6 +14,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { WebSocket } from "ws";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -153,6 +155,97 @@ describe("local subscriber routes", () => {
       { method: "DELETE" },
     );
     expect(await again.json()).toEqual({ removed: false, total: 0 });
+  });
+
+  it("the streaming flag follows the SOCKET, not the registration (dtndhf173)", async () => {
+    instance = await serveWithPort(undefined, {
+      open: false,
+      projectDir,
+      // @internal test hooks — force OFFLINE mode deterministically.
+      _testToken: null,
+      _testWorkspace: null,
+    });
+
+    // A live agent socket: hello → registered (the shape every streaming
+    // harness speaks — see stream-socket.ts attachAgent).
+    const ws = new WebSocket(
+      `${instance.url.replace(/^http/, "ws")}/api/stream/agent`,
+    );
+    const registered = await new Promise<{ agentId: string }>(
+      (resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("no registered frame")),
+          10_000,
+        );
+        ws.once("open", () => {
+          ws.send(
+            JSON.stringify({
+              t: "hello",
+              v: 1,
+              token: randomUUID(),
+              agent: "pi-flag",
+              harness: "test",
+              pid: process.pid,
+            }),
+          );
+        });
+        ws.once("message", (raw) => {
+          clearTimeout(timer);
+          const frame = JSON.parse(String(raw)) as {
+            t?: string;
+            agentId?: string;
+            code?: string;
+          };
+          if (frame.t === "registered" && typeof frame.agentId === "string") {
+            resolve({ agentId: frame.agentId });
+          } else {
+            reject(new Error(`hello refused: ${frame.code ?? frame.t}`));
+          }
+        });
+        ws.once("error", (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+      },
+    );
+    expect(registered.agentId).not.toBe("");
+
+    // The row claims streaming while — and ONLY while — the socket holds.
+    const post = await fetch(
+      `${instance.url}/api/notifications/subscribers`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscriberId: "sub_flag", agent: "pi-flag" }),
+      },
+    );
+    expect(post.status).toBe(200);
+    await waitForSubscribers(
+      (snap) =>
+        snap.subscribers.some(
+          (row) => row.subscriberId === "sub_flag" && row.streaming === true,
+        ),
+      "the flag is true while the socket is live",
+    );
+
+    // THE WINDOW THIS PINS: the socket dies, the registration survives until
+    // the heartbeat TTL (90 s). The click route refuses that registration with
+    // 409 STREAM_AGENT_OFFLINE, so a registration-based flag would keep
+    // offering a click that cannot open. The row must drop to false at once,
+    // while the row itself is still there.
+    ws.close();
+    const afterClose = await waitForSubscribers(
+      (snap) => {
+        const row = snap.subscribers.find((r) => r.subscriberId === "sub_flag");
+        return row !== undefined && row.streaming === false;
+      },
+      "the flag drops with the socket while the row still exists",
+    );
+    const row = afterClose.subscribers.find(
+      (r) => r.subscriberId === "sub_flag",
+    );
+    expect(row?.agent).toBe("pi-flag");
+    expect(row?.streaming).toBe(false);
   });
 
   it("refuses a malformed subscriber id with INVALID_SUBSCRIBER", async () => {

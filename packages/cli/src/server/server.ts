@@ -35,7 +35,7 @@ import { createServer } from "node:http";
 import { execSync } from "node:child_process";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
-import { createStreamSockets, getStreamStore } from "./stream-socket.js";
+import { createStreamSockets, getStreamStore, isAgentSocketLive } from "./stream-socket.js";
 import chalk from "chalk";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { mountMcp, disposeMcp } from "../mcp/http.js";
@@ -715,8 +715,16 @@ function registerTaskApi(
     // agent", which is a dead end from the outside. The row now says so, and
     // the popover can disable the click instead of letting a human walk into a
     // 404. `undefined` on a board that does not report it stays clickable.
+    //
+    // SOCKET, NOT REGISTRATION: the registration survives its socket by up to
+    // a heartbeat TTL, and the click route refuses a socketless registration
+    // with 409 STREAM_AGENT_OFFLINE — so a registration-based flag would keep
+    // offering a click that cannot open for up to 90 s after the agent dies.
+    // The hosted twin filters on the roster's `live` for the same reason.
     const streaming = new Set(
-      (getStreamStore()?.listAgents() ?? []).map((agent) => agent.agent),
+      (getStreamStore()?.listAgents() ?? [])
+        .filter((agent) => isAgentSocketLive(agent.agentId))
+        .map((agent) => agent.agent),
     );
     res.json({
       ...snapshot,

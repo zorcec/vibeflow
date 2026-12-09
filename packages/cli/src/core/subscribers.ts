@@ -139,6 +139,14 @@ interface SubscriberSnapshotEntry {
   activity?: SubscriberActivity;
   current?: TaskClaim;
   status?: SubscriberStatus;
+  /**
+   * Is this row's agent answering clicks right now (ticket dtndhf173pcw5udosqcsxwse)?
+   * Socket-backed, added by the route: `true` means a click opens a chat,
+   * `false`/absent means the popover must not offer one. A registration
+   * outlives its socket by up to a heartbeat TTL, so this deliberately does
+   * NOT come from the registry — the flag follows the socket, not the record.
+   */
+  streaming?: boolean;
 }
 
 /** What the badge consumes: live followers plus the legacy aggregates. */

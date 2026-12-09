@@ -80,6 +80,20 @@ export function getStreamStore(): StreamStore | null {
   return activeStore;
 }
 
+/**
+ * The process's LIVE agent sockets — the roster route reads it so
+ * `streaming` follows the socket, not the registration (a registration
+ * outlives its socket by up to a heartbeat TTL, and a row that claims
+ * `streaming` for a dead socket is exactly the clickable-404 this flag
+ * exists to prevent; ticket dtndhf173pcw5udosqcsxwse). Same module-level
+ * pattern as `activeStore` because the roster route lives outside this
+ * factory's scope.
+ */
+let activeAgentSockets: Map<string, WebSocket> | null = null;
+export function isAgentSocketLive(agentId: string): boolean {
+  return activeAgentSockets?.has(agentId) ?? false;
+}
+
 export function createStreamSockets(
   app: Express,
   // The sockets are mounted by the CALLER, which owns `wss`'s connection event;
@@ -92,6 +106,7 @@ export function createStreamSockets(
   activeStore = store;
   /** Live agent sockets. One registration may reconnect; the newest wins. */
   const agentSockets = new Map<string, WebSocket>();
+  activeAgentSockets = agentSockets;
   /** Viewer sockets per chat, so a close can reach every reader. */
   const viewerSockets = new Map<string, Set<WebSocket>>();
   /** Pending "the viewer did not come back" timers, cancelled on re-attach. */
