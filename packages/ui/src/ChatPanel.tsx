@@ -388,17 +388,36 @@ export function ChatPanel({
             }
           }}
         />
-        <Button
-          variant="ghost"
-          size="sm"
-          type="button"
-          data-testid="chat-send"
-          onClick={send}
-          disabled={inputDisabled || degraded || (draft.trim().length === 0 && images.length === 0)}
-          aria-label="Send message"
-        >
-          <Send size={15} aria-hidden="true" />
-        </Button>
+        {disabled === true ? (
+          // The composer is dead ON PURPOSE (stream.input off): say so instead
+          // of shipping a silently disabled send button (luxscyloiydtiq0wse2to97f).
+          <span
+            data-testid="chat-view-only"
+            style={{
+              flexShrink: 0,
+              maxWidth: 150,
+              padding: "0 6px 4px",
+              fontSize: 11,
+              lineHeight: 1.4,
+              textAlign: "right",
+              color: "var(--t-text-faint)",
+            }}
+          >
+            view only — the agent accepts no input here
+          </span>
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            data-testid="chat-send"
+            onClick={send}
+            disabled={inputDisabled || degraded || (draft.trim().length === 0 && images.length === 0)}
+            aria-label="Send message"
+          >
+            <Send size={15} aria-hidden="true" />
+          </Button>
+        )}
       </div>
     </div>
   );

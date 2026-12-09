@@ -122,6 +122,22 @@ describe("ChatPanel", () => {
     expect(input.value).toBe("");
   });
 
+  it("replaces the send button with a view-only hint when disabled", () => {
+    renderPanel(baseProps({ disabled: true }));
+    const hint = screen.getByTestId("chat-view-only");
+    expect(hint).toHaveTextContent("view only — the agent accepts no input here");
+    // tokens, not raw colours (cross-cutting rule)
+    expect((hint as HTMLElement).style.color).toBe("var(--t-text-faint)");
+    expect(screen.queryByTestId("chat-send")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chat-input")).toBeDisabled();
+  });
+
+  it("keeps the send button when the panel is not disabled", () => {
+    renderPanel(baseProps({}));
+    expect(screen.queryByTestId("chat-view-only")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chat-send")).toBeInTheDocument();
+  });
+
   it("disables send when the draft is empty and no images", () => {
     renderPanel(baseProps({}));
     expect(screen.getByTestId("chat-send")).toBeDisabled();
