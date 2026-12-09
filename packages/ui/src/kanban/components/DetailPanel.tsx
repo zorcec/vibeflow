@@ -596,6 +596,21 @@ export function DetailPanel({
       // field's overflow clip. Without this, picking a type mousedowns
       // outside the panel and closes it mid-select.
       if ((e.target as Element)?.closest?.('[data-role="type-picker-menu"]')) return;
+      // The mention/task-ref suggestion dropdowns are portaled to
+      // document.body (position: fixed) — outside panelRef but belonging to
+      // its comment input, same class as the type-picker above. Without
+      // this guard a pick counts as an outside click: with a pending
+      // comment it raised the "Send comment?" confirm under the operator's
+      // cursor (ticket by2g4rfl6y1ubexq32w5jbg4 — "picking a person/agent
+      // in comment opens a modal"), and with an empty one it closed the
+      // panel mid-pick.
+      if (
+        (e.target as Element)?.closest?.(
+          '[data-mention-suggest], [data-task-ref-suggest]',
+        )
+      ) {
+        return;
+      }
       // Allow clicks inside any modal overlay (FilePreviewModal, SettingsModal, etc.)
       // They render outside the panel DOM but should not close the panel.
       //
