@@ -17,6 +17,8 @@ import {
   resultFrame,
   settledFrame,
   statusFrame,
+  type DeltaPhase,
+  type FrameDraft,
 } from "../../src/pi-extension/frames.js";
 
 describe("nextDelta — cumulative text becomes the new text only", () => {
@@ -220,5 +222,94 @@ describe("nextDelta — the incremental shape pi actually emits", () => {
   it("emits nothing for a non-text event or an empty chunk", () => {
     expect(nextDelta("x", { assistantMessageEvent: { type: "tool_delta" } }).frame).toBeUndefined();
     expect(nextDelta("x", { assistantMessageEvent: { type: "text_delta", delta: "" } }).frame).toBeUndefined();
+  });
+});
+
+describe("nextDelta — type-aware mapping (ticket lfet6oktymbs6hj1hpwb3w2h)", () => {
+  const thinking = (delta: string) => ({
+    assistantMessageEvent: { type: "thinking_delta", delta },
+  });
+  const text = (delta: string) => ({ assistantMessageEvent: { type: "text_delta", delta } });
+  const toolcall = (delta: string) => ({
+    assistantMessageEvent: { type: "toolcall_delta", delta },
+  });
+
+  it("announces thinking ONCE per phase and never appends reasoning", () => {
+    const first = nextDelta("base", thinking("The owner says hello."));
+    expect(first.frame).toEqual({ kind: "status", role: "agent", text: "thinking" });
+    expect(first.previous).toBe("base"); // reasoning is NOT the reply
+    expect(first.phase).toBe("thinking");
+    // Later chunks of the SAME phase are silent — no per-chunk status spam.
+    const second = nextDelta(first.previous, thinking(" Keep it short."), first.phase);
+    expect(second.frame).toBeUndefined();
+    expect(second.previous).toBe("base");
+    expect(second.phase).toBe("thinking");
+  });
+
+  it("re-announces thinking after a reply or toolcall phase", () => {
+    const afterText = nextDelta("", text("hi"));
+    expect(afterText.phase).toBe("text");
+    const secondPhase = nextDelta(afterText.previous, thinking("again"), afterText.phase);
+    expect(secondPhase.frame?.text).toBe("thinking");
+    const afterTool = nextDelta("", toolcall("{}"));
+    expect(afterTool.phase).toBe("toolcall");
+    expect(nextDelta("", thinking("x"), afterTool.phase).frame?.text).toBe("thinking");
+  });
+
+  it("stays silent for toolcall_delta and never appends argument JSON", () => {
+    const step = nextDelta("hello", toolcall('{"path":"/tmp"}'));
+    expect(step.frame).toBeUndefined();
+    expect(step.previous).toBe("hello");
+    expect(step.phase).toBe("toolcall");
+  });
+
+  it("stays silent for an UNKNOWN type even when a delta is present", () => {
+    const step = nextDelta("hello", {
+      assistantMessageEvent: { type: "mystery_delta", delta: "boo" },
+    });
+    expect(step.frame).toBeUndefined();
+    expect(step.previous).toBe("hello");
+  });
+
+  it("stays silent for an ABSENT type — when pi sends a type it is authoritative", () => {
+    // pi's AssistantMessageEvent union puts `type` on every variant and both
+    // transports preserve it; a bare delta is not an older pi shape to keep
+    // supporting, it is an event the table does not know (see frames.ts).
+    const step = nextDelta("hello", { assistantMessageEvent: { delta: "boo" } });
+    expect(step.frame).toBeUndefined();
+    expect(step.previous).toBe("hello");
+  });
+
+  it("the settled message after a mixed sequence contains ONLY the reply text", () => {
+    const sequence = [
+      thinking("The owner says 'hello' — likely their FIRST MESSAGE."),
+      thinking(" Keep the answer short."),
+      text("Hi "),
+      toolcall('{"path":"/tmp"}'),
+      text("there."),
+    ];
+    let previous = "";
+    let phase: DeltaPhase | undefined;
+    const frames: FrameDraft[] = [];
+    for (const event of sequence) {
+      const step = nextDelta(previous, event, phase);
+      previous = step.previous;
+      phase = step.phase;
+      if (step.frame !== undefined) frames.push(step.frame);
+    }
+    expect(frames).toEqual([
+      { kind: "status", role: "agent", text: "thinking" },
+      { kind: "delta", role: "agent", text: "Hi " },
+      { kind: "delta", role: "agent", text: "there." },
+    ]);
+    // The message the viewer settles on: reply text only — no reasoning, no
+    // tool-call JSON (both used to append into `previous`).
+    expect(messageFrame(previous)).toEqual({
+      kind: "message",
+      role: "agent",
+      text: "Hi there.",
+    });
+    expect(previous).not.toContain("FIRST MESSAGE");
+    expect(previous).not.toContain("path");
   });
 });

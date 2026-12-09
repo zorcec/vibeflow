@@ -171,14 +171,19 @@ describe("streaming a chat", () => {
     // later delta still streams.
     h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
     fire(h, "message_update", { text: "Hello" });
-    fire(h, "message_update", { text: "Hello", done: true });
+    fire(h, "message_update", { text: "Hello" });
+    // pi never flags `message_update` done; `message_end` is the terminal event.
+    // A USER message ending must not settle the agent's reply either.
+    fire(h, "message_end", { message: { role: "user" } });
+    fire(h, "message_end", { message: { role: "assistant" } });
     h.started[0].options.onMessage?.({ t: "close" });
 
     const frames = h.sends.flatMap((batch) => (batch as { frames?: unknown[] }).frames ?? []);
     expect(frames).toContainEqual({ kind: "status", role: "agent", text: "live" });
     const deltas = frames.filter((f) => (f as { kind?: string }).kind === "delta");
     expect(deltas.some((f) => (f as { text?: string }).text === "Hello")).toBe(true);
-    expect(frames.some((f) => (f as { kind?: string }).kind === "message")).toBe(true);
+    const messages = frames.filter((f) => (f as { kind?: string }).kind === "message");
+    expect(messages).toEqual([{ kind: "message", role: "agent", text: "Hello" }]);
   });
 
   it("translates tool and approval events into frames", async () => {

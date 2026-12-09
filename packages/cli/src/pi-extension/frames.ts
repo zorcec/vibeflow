@@ -50,32 +50,88 @@ export function statusFrame(
 }
 
 /**
- * The assistant text so far → the NEW text only.
- *
- * `message_update` is cumulative, so the delta is the suffix. A text that does
- * not extend the previous one means the harness reset the message (retry,
- * edit, provider switch): the honest answer is to send the whole text rather
- * than a nonsense suffix sliced out of the middle of two different messages.
+ * Which stream the current assistant chunks belong to — the phase `nextDelta`
+ * carries between calls so a thinking run announces itself once, not per chunk.
  */
-export function nextDelta(previous: string, event: MessageUpdateEvent): { previous: string; frame?: FrameDraft } {
-  // Incremental form first: pi emits `assistantMessageEvent.delta` chunks. They
-  // are appended, never diffed — see MessageUpdateEvent for why.
-  const chunk = event.assistantMessageEvent?.delta;
-  if (typeof chunk === "string" && chunk.length > 0) {
-    return { previous: previous + chunk, frame: deltaFrame(chunk) };
+export type DeltaPhase = "text" | "thinking" | "toolcall";
+
+/** The running text plus the phase it left behind (see `nextDelta`). */
+export interface DeltaStep {
+  previous: string;
+  frame?: FrameDraft;
+  /** `undefined` until a delta or cumulative update names the stream. */
+  phase: DeltaPhase | undefined;
+}
+
+/**
+ * The assistant text so far → the NEW text only, and the stream it came from.
+ *
+ * TYPE-FIRST (ticket lfet6oktymbs6hj1hpwb3w2h): pi's chunk carries a `type`
+ * and only `text_delta` is reply text. A `thinking_delta` chunk is the model's
+ * REASONING — streaming it as a delta showed a human the agent's private
+ * reasoning as the reply, and appending it poisoned the settled message. So:
+ *
+ *   `text_delta`     → delta frame, appended to `previous`
+ *   `thinking_delta` → a `status "thinking"` frame ONCE per thinking phase
+ *                      (the first chunk after a non-thinking phase; the rest
+ *                      are silent), NEVER appended
+ *   `toolcall_delta` → no frame, NEVER appended (argument JSON is not prose)
+ *   anything else    → no frame, NEVER appended — this file's honesty rule:
+ *                      an event the table does not know produces silence,
+ *                      never a guessed frame a viewer would read as text.
+ *
+ * `type` IS AUTHORITATIVE WHEN PRESENT: pi's `AssistantMessageEvent` union
+ * (pi-ai `types.d.ts`) puts it on every variant, and both transports — the
+ * in-process extension event and pi's JSON serialization — preserve it. This
+ * file's history only ever knew typed deltas (the docstring in pi-api.ts has
+ * always quoted `type: "text_delta"`), so a delta WITHOUT a type is not an
+ * older pi shape to keep supporting: it is an event this mapping does not
+ * know, and it stays silent. The cumulative `event.text` path below is the
+ * fallback for harnesses that predate chunks entirely.
+ *
+ * `message_update` is cumulative there, so the delta is the suffix. A text
+ * that does not extend the previous one means the harness reset the message
+ * (retry, edit, provider switch): the honest answer is to send the whole text
+ * rather than a nonsense suffix sliced out of the middle of two messages.
+ */
+export function nextDelta(
+  previous: string,
+  event: MessageUpdateEvent,
+  phase?: DeltaPhase,
+): DeltaStep {
+  const assistant = event.assistantMessageEvent;
+  if (assistant !== undefined) {
+    switch (assistant.type) {
+      case "text_delta": {
+        const chunk = assistant.delta;
+        if (typeof chunk !== "string" || chunk.length === 0) return { previous, phase: "text" };
+        return { previous: previous + chunk, frame: deltaFrame(chunk), phase: "text" };
+      }
+      case "thinking_delta": {
+        // Once per phase: a hundred reasoning chunks must not become a hundred
+        // status lines. NEVER appended — reasoning is not the reply.
+        if (phase === "thinking") return { previous, phase };
+        return { previous, frame: statusFrame("thinking"), phase: "thinking" };
+      }
+      case "toolcall_delta":
+        return { previous, phase: "toolcall" };
+      default:
+        // Unknown OR absent type: no frame, never appended (see the docstring).
+        return { previous, phase };
+    }
   }
 
   // No cumulative text at all (a tool event, a status update): nothing to diff.
-  if (event.text === undefined) return { previous };
+  if (event.text === undefined) return { previous, phase };
 
   const full = event.text;
-  if (full === previous) return { previous };
+  if (full === previous) return { previous, phase: "text" };
   if (!full.startsWith(previous)) {
-    return { previous: full, frame: deltaFrame(full) };
+    return { previous: full, frame: deltaFrame(full), phase: "text" };
   }
   const added = full.slice(previous.length);
-  if (added.length === 0) return { previous: full };
-  return { previous: full, frame: deltaFrame(added) };
+  if (added.length === 0) return { previous: full, phase: "text" };
+  return { previous: full, frame: deltaFrame(added), phase: "text" };
 }
 
 /** A tool call starting; the name is the only thing the viewer needs this early. */

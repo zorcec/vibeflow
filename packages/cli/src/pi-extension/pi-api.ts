@@ -64,14 +64,26 @@ export interface PiExtensionApi {
  * some harness builds expose cumulative `text`. Treating an increment as
  * cumulative silently produced zero frames — the panel went live and then
  * nothing arrived, which is exactly how this was found.
+ *
+ * `type` names which stream the chunk belongs to; pi's `AssistantMessageEvent`
+ * union (pi-ai `types.d.ts`) declares it on EVERY variant, so when it is
+ * present it is authoritative and frames.ts maps by it:
+ *
+ *   - `"text_delta"`     — the reply text; the only chunk appended to the
+ *                          running text and the only one streamed as a delta
+ *   - `"thinking_delta"` — the model's REASONING; announced once as a
+ *                          "thinking" status, never reply text
+ *   - `"toolcall_delta"` — tool-call argument JSON; never prose, never a frame
+ *
+ * The remaining variants (`start`, `*_start`, `*_end`, `done`, `error`) carry
+ * no `delta`. A delta whose `type` is missing is not a shape pi has ever
+ * emitted here — see the rule in frames.ts: it stays silent.
  */
 export interface MessageUpdateEvent {
   /** Cumulative assistant text so far (see `assistantMessageEvent` for the alternative). */
   text?: string;
-  /** The incremental form pi actually emits. */
+  /** The incremental form pi actually emits, tagged with its stream. */
   assistantMessageEvent?: { type?: string; delta?: string };
-  /** Stream is complete for this message. */
-  done?: boolean;
 }
 
 export interface ToolCallEvent {
@@ -94,6 +106,12 @@ export interface PiEventMap {
   session_start: { cwd?: string };
   session_shutdown: Record<string, never>;
   message_update: MessageUpdateEvent;
+  /**
+   * A message finished — pi's TERMINAL event for a message (pi 1.5.0 builds
+   * `message_update` as exactly `{type, message, assistantMessageEvent}` and
+   * never flags it done), so the settled message frame is wired here.
+   */
+  message_end: { message: { role?: string } };
   tool_call: ToolCallEvent;
   tool_result: ToolCallEvent;
   agent_settled: Record<string, never>;

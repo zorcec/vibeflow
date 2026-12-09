@@ -71,6 +71,24 @@ async function startFakeProvider(port: number, reply: string): Promise<Server> {
     }
     req.resume();
     res.writeHead(200, { "content-type": "text/event-stream" });
+    // THINKING FIRST, then the reply: pi maps a `reasoning_content` delta onto
+    // its `thinking_delta` stream (pi-ai's openai-completions path), and that
+    // stream is what the extension must announce as a status — never stream as
+    // the reply (ticket lfet6oktymbs6hj1hpwb3w2h).
+    for (const thought of [
+      "The owner says 'hello' — this is very likely their FIRST MESSAGE.",
+      " Answer briefly.",
+    ]) {
+      res.write(
+        `data: ${JSON.stringify({
+          id: "chunk",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: "fake-1",
+          choices: [{ index: 0, delta: { reasoning_content: thought }, finish_reason: null }],
+        })}\n\n`,
+      );
+    }
     for (const text of [`${reply} `, "from the fake model"]) {
       res.write(
         `data: ${JSON.stringify({
@@ -388,6 +406,37 @@ describe.skipIf(!HAS_PI)("pi extension streaming, a real board and a real pi", (
       expect(
         viewer.frames.some((f) => f.kind === "delta" && String(f.text ?? "").includes("hello")),
       ).toBe(true);
+
+      // The frame contract (ticket lfet6oktymbs6hj1hpwb3w2h), asserted on the
+      // frames the BOARD actually delivered to this viewer:
+      await viewer.waitFrames((f) => f.kind === "message");
+      const frames = viewer.frames;
+      // 1. Thinking is a STATUS that PRECEDES the reply deltas — reasoning
+      //    never streams as the reply, and it announces once per phase.
+      const thinking = frames.filter((f) => f.kind === "status" && f.text === "thinking");
+      expect(
+        thinking.length,
+        `expected one thinking status; frames: ${JSON.stringify(frames)}`,
+      ).toBe(1);
+      const firstDelta = frames.findIndex((f) => f.kind === "delta");
+      expect(firstDelta).toBeGreaterThan(-1);
+      expect(frames.indexOf(thinking[0])).toBeLessThan(firstDelta);
+      for (const f of frames) {
+        if (f.kind === "delta") expect(String(f.text ?? "")).not.toContain("FIRST MESSAGE");
+      }
+      // 2. The settled message carries ONLY the reply text — no reasoning, no
+      //    tool-call JSON (both used to append into the accumulated text).
+      const messages = frames.filter((f) => f.kind === "message");
+      expect(messages.length).toBeGreaterThan(0);
+      const deltaRun = frames
+        .filter((f) => f.kind === "delta")
+        .map((f) => String(f.text ?? ""))
+        .join("");
+      expect(deltaRun).toBe("hello from the fake model");
+      // 3. Duplication check: the settled message REPEATS the delta run — this
+      //    is the duplication the panel's groupFrames drops (the adapter path
+      //    settles with an empty message instead, so it never duplicates).
+      expect(messages.at(-1)?.text).toBe(deltaRun);
 
       // Close ≠ kill: the human closed the panel; the human's session survives.
       viewer.send({ t: "close" });

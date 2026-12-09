@@ -40,6 +40,7 @@ import {
   resultFrame,
   settledFrame,
   statusFrame,
+  type DeltaPhase,
   type FrameDraft,
 } from "./frames.js";
 import { deliverInput, inputRefusalCode } from "./input.js";
@@ -89,6 +90,8 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     let projectDirForLock: string | null = null;
     let chatId: string | null = null;
     let previousText = "";
+    /** Which stream the chunks belong to, so "thinking" announces once per phase. */
+    let phase: DeltaPhase | undefined = undefined;
     let inputMode: "on" | "off" = "off";
     const batcher = createFrameBatcher();
 
@@ -109,6 +112,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
       if (msg.t === "open" && msg.chatId !== undefined) {
         chatId = msg.chatId;
         previousText = "";
+        phase = undefined;
         queue(statusFrame("live"));
         return;
       }
@@ -228,10 +232,26 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
 
     pi.on("message_update", (event) => {
       if (chatId === null) return;
-      const step = nextDelta(previousText, event);
+      const step = nextDelta(previousText, event, phase);
       previousText = step.previous;
+      phase = step.phase;
       if (step.frame !== undefined) queue(step.frame);
-      if (event.done === true) queue(messageFrame(step.previous));
+    });
+
+    // pi never flags `message_update` as done (pi 1.5.0 builds that event as
+    // exactly `{type, message, assistantMessageEvent}`); `message_end` IS the
+    // terminal event for a message (ticket lfet6oktymbs6hj1hpwb3w2h), so the
+    // settled frame is wired here. Its text is pollution-free because
+    // thinking/toolcall chunks never append to `previousText` — and it repeats
+    // what the deltas already streamed, which the panel drops as a duplicate
+    // (both harnesses then render one copy of the reply). Only assistant
+    // messages settle a turn; the accumulated text resets with them.
+    pi.on("message_end", (event) => {
+      if (chatId === null) return;
+      if (event.message?.role !== "assistant") return;
+      queue(messageFrame(previousText));
+      previousText = "";
+      phase = undefined;
     });
 
     pi.on("tool_call", (event) => queue(callFrame(event)));

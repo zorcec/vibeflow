@@ -66,13 +66,64 @@ const KIND_STYLE: Record<
   close: { label: "closed", color: "var(--t-text-faint)", italic: true },
 };
 
+/** A row the panel renders: a single frame, or one run of consecutive deltas. */
+type FrameRow = { kind: "run"; frames: ChatFrame[] } | { kind: "single"; frame: ChatFrame };
+
 /**
- * Frames render as a line each. `delta` runs are coalesced by the SERVER, so the
- * panel does not try to merge them again — it would undo the server's batching
- * and make two viewers disagree about line breaks.
+ * Consecutive `delta` frames become ONE flowing block of text, not a line each
+ * (ticket lfet6oktymbs6hj1hpwb3w2h): the extension batches at 100 ms, so a
+ * sentence arrives as many small frames and a flex row per frame rendered the
+ * reply as ~4-word lines. The comment this replaced claimed the SERVER
+ * coalesced delta runs — nothing in `core/stream-store.ts` or the server does
+ * for this path — so the merge happens HERE, as a pure function of the ordered
+ * frame list: every viewer computes the same rows from the same frames, so two
+ * panels still agree about line breaks.
+ *
+ * Any non-delta frame ends the run. A `message` frame whose text equals the
+ * run it follows is DROPPED: the pi extension settles a turn by sending the
+ * whole accumulated reply (pi's `message_end`) and the viewer has already read
+ * that text as deltas — rendering both showed the reply twice. The local
+ * adapter path settles with an EMPTY `message` (pi-rpc.ts), which never equals
+ * a non-empty run and still renders as the turn boundary, so both harnesses
+ * look the same on screen.
  */
-function frameLine(frame: ChatFrame, index: number): React.ReactNode {
+function groupFrames(frames: ChatFrame[]): FrameRow[] {
+  const rows: FrameRow[] = [];
+  let run: ChatFrame[] = [];
+  const flush = (): void => {
+    if (run.length > 0) rows.push({ kind: "run", frames: run });
+    run = [];
+  };
+  for (const frame of frames) {
+    if (frame.kind === "delta") {
+      run.push(frame);
+      continue;
+    }
+    const runLength = run.length;
+    const runText = run.map((delta) => delta.text ?? "").join("");
+    flush();
+    // The message still ENDS the run even when it is dropped as a duplicate.
+    if (frame.kind === "message" && runLength > 0 && frame.text === runText) continue;
+    rows.push({ kind: "single", frame });
+  }
+  flush();
+  return rows;
+}
+
+/**
+ * The single <style> the thinking pulse needs — design-system rule: tokens
+ * only, the keyframes move opacity and every colour is a `var(--t-*)`).
+ */
+const THINKING_STYLE_ID = "agent-stream-thinking-style";
+const THINKING_KEYFRAMES =
+  "@keyframes agent-stream-thinking { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }";
+
+function frameLine(frame: ChatFrame, index: number, thinkingPulses: boolean): React.ReactNode {
   const style = KIND_STYLE[frame.kind];
+  // A "thinking" status renders as a clear animated indicator while it is the
+  // newest frame, and settles to a static line once anything — reply deltas
+  // first — follows it (ticket lfet6oktymbs6hj1hpwb3w2h).
+  const animate = thinkingPulses && frame.kind === "status" && frame.text === "thinking";
   const prefix =
     style.label !== undefined ? (
       <span
@@ -100,6 +151,7 @@ function frameLine(frame: ChatFrame, index: number): React.ReactNode {
       key={`${frame.seq}-${index}`}
       data-frame-seq={frame.seq}
       data-frame-kind={frame.kind}
+      {...(animate ? { "data-thinking": "true" } : {})}
       style={{
         display: "flex",
         gap: 8,
@@ -114,7 +166,30 @@ function frameLine(frame: ChatFrame, index: number): React.ReactNode {
       }}
     >
       {prefix}
-      {frame.text !== undefined && <span style={{ flex: 1, minWidth: 0 }}>{frame.text}</span>}
+      {frame.text !== undefined && (
+        <span style={{ flex: 1, minWidth: 0 }}>
+          {frame.text}
+          {animate && (
+            <span aria-hidden="true" data-thinking-dots="" style={{ marginLeft: 6 }}>
+              {[0, 1, 2].map((dot) => (
+                <span
+                  key={dot}
+                  style={{
+                    display: "inline-block",
+                    width: 4,
+                    height: 4,
+                    marginRight: 3,
+                    borderRadius: "50%",
+                    background: "var(--t-text-faint)",
+                    animation: "agent-stream-thinking 1.4s ease-in-out infinite",
+                    animationDelay: `${dot * 0.2}s`,
+                  }}
+                />
+              ))}
+            </span>
+          )}
+        </span>
+      )}
       {tool}
     </div>
   );
@@ -185,6 +260,14 @@ export function AgentStreamChat({
     setText("");
   };
 
+  // The pulse means "thinking is happening right now": it runs only while the
+  // thinking status is the NEWEST frame, and settles to a static line the
+  // moment anything — reply deltas first — follows it.
+  const newest = frames[frames.length - 1];
+  const thinkingPulses =
+    newest !== undefined && newest.kind === "status" && newest.text === "thinking";
+  const rows = groupFrames(frames);
+
   return (
     <aside
       id="agent-stream-panel"
@@ -202,6 +285,7 @@ export function AgentStreamChat({
         background: "var(--t-surface, var(--t-bg))",
       }}
     >
+      <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>
       <header
         style={{
           display: "flex",
@@ -265,7 +349,32 @@ export function AgentStreamChat({
           </p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column" }}>
-            {frames.map(frameLine)}
+            {rows.map((row) =>
+              row.kind === "run" ? (
+                <div
+                  key={`${row.frames[0].seq}-run`}
+                  data-frame-seq={row.frames[0].seq}
+                  data-frame-kind="delta"
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "baseline",
+                    padding: "3px 0",
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    color: KIND_STYLE.delta.color,
+                    whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    {row.frames.map((delta) => delta.text ?? "").join("")}
+                  </span>
+                </div>
+              ) : (
+                frameLine(row.frame, row.frame.seq, thinkingPulses)
+              ),
+            )}
           </div>
         )}
       </div>
