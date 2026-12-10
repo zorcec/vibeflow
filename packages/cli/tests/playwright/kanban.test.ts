@@ -3709,7 +3709,12 @@ describe("Task reference navigation", () => {
     await page.waitForFunction(() => !document.getElementById("dp-back"), {
       timeout: 2_000,
     });
-  });
+    // Four anchored waits of 5 s each ran inside vitest's 15 s default; on a
+    // loaded box (the full browser lane runs 42 specs) the LAST one had no
+    // budget left and the spec failed at 15.0 s against a condition that was
+    // merely slow, not wrong. Nothing here is loosened — the anchors are still
+    // exact, they just get room to arrive.
+  }, 40_000);
 
   // ── Task reference navigation ──────────────────────────────────────────────
 });

@@ -28,6 +28,7 @@ import { serve } from "../../src/server/server.js";
 import type { ServeInstance } from "../../src/server/server.js";
 import { createTask } from "../../src/core/tasks.js";
 import { guardContext, type ErrorGuard } from "./error-guard";
+import { attachLiveAgent, type LiveAgent } from "./live-agent";
 
 const PORT = 3963;
 const BASE = `http://localhost:${PORT}`;
@@ -127,6 +128,12 @@ describe("watching badge polls only while it is being looked at", () => {
       at: deliveredAt,
     });
     await registerFollower("sub_pw_beta", "pi-beta");
+    // Both must be CHATTABLE to be listed (ticket jrpnca2zez2vlvo4be4xcyyyz):
+    // the popover offers agents the board can reach, so attach sockets.
+    const live: LiveAgent[] = [
+      await attachLiveAgent(PORT, "pi-alpha"),
+      await attachLiveAgent(PORT, "pi-beta"),
+    ];
 
     const before = hits.length;
     await page.click("#watching-badge");
@@ -155,6 +162,7 @@ describe("watching badge polls only while it is being looked at", () => {
       (el) => el.getAttribute("title") ?? "",
     );
     expect(title).toContain("pi-alpha");
+    for (const socket of live) await socket.close();
   }, 40_000);
 
   it("a follower that has delivered nothing for a long time reads as nothing — never an invented idle status", async () => {
@@ -169,6 +177,8 @@ describe("watching badge polls only while it is being looked at", () => {
       at: Date.now() - 47 * 60 * 1000,
     });
 
+    // A listed row is a reachable agent — attach the socket the board needs.
+    const staleLive = await attachLiveAgent(PORT, "pi-stale");
     // Close-then-open, so the read happens AFTER the follower was registered.
     // Leaving an already-open popover alone would show the snapshot from
     // before this test and prove nothing.
@@ -186,6 +196,7 @@ describe("watching badge polls only while it is being looked at", () => {
     expect(row).not.toContain("47m");
     // The row still carries what it last delivered: that part is a fact.
     expect(row.toLowerCase()).toContain("task.comment");
+    await staleLive.close();
   }, 40_000);
 
   it("closing the popover stops the polling again", async () => {

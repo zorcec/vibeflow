@@ -182,7 +182,7 @@ describe("click an agent → live chat", () => {
       .toBe(true);
   }, 60_000);
 
-  it("answers a dead agent with a not-streaming row, never an offer to click", async () => {
+  it("takes a dead agent off the list instead of offering a click that cannot work", async () => {
     // Withdraw the agent and wait for the BOARD to see the socket gone — the
     // socket-backed `streaming` flag is the honest signal (a fixed sleep raced
     // the server's close processing under the pre-push load).
@@ -207,20 +207,22 @@ describe("click an agent → live chat", () => {
     await page.click("#watching-badge");
     await page.waitForSelector("#watching-popover", { state: "visible" });
 
-    // The row settles into its DISABLED form once the popover's fresh roster
-    // lands (it may render the stale clickable form for a few ms first — the
-    // race this replaces). Disabled means: no click handler, and the row says
-    // why (dtndhf173: never walk a human into a 404 the row could prevent —
-    // the board's own words now live in the tooltip, not in a toast).
-    const disabledRow = await page.waitForSelector(
-      '#watching-row-sub_pw_stream[title^="not streaming"]',
+    // jrpnca2zez2vlvo4be4xcyyz: a follower that cannot answer does not stay in
+    // the list wearing a "not streaming" tooltip — it leaves, and the popover
+    // says no agent is streaming rather than showing a dead target. The row may
+    // render from the stale snapshot for a few ms before the fresh roster lands,
+    // which is exactly why this waits for the shape instead of a fixed sleep.
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="watching-none-streaming"]') !== null,
+      undefined,
       { timeout: 10_000 },
     );
     expect(await page.$('[data-testid="watching-agent"]')).toBeNull();
+    expect(await page.$("#watching-row-sub_pw_stream")).toBeNull();
+    // …and the badge stops counting it: nothing here is clickable.
+    expect(await page.$eval("#watching-badge-count", (el) => el.textContent)).toBe("0");
 
-    // Clicking the disabled row offers nothing at all: no panel, no toast.
-    await disabledRow.click();
-    await page.waitForTimeout(500);
+    // No panel is opened behind the owner's back either.
     expect(await page.$("#agent-stream-panel")).toBeNull();
     expect(await page.$("#agent-stream-refusal")).toBeNull();
   }, 60_000);

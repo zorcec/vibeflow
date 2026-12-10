@@ -22,6 +22,7 @@ import { serve } from "../../src/server/server.js";
 import type { ServeInstance } from "../../src/server/server.js";
 import { createTask } from "../../src/core/tasks.js";
 import { guardContext, type ErrorGuard } from "./error-guard";
+import { attachLiveAgent, type LiveAgent } from "./live-agent";
 
 const PORT = 3941;
 const BASE = `http://localhost:${PORT}`;
@@ -35,6 +36,8 @@ describe("#2 popover status line", () => {
   let tempDir: string;
   let instance: ServeInstance;
   let guard: ErrorGuard;
+  /** Sockets this spec attached — closed in afterAll (and after each read). */
+  let live: LiveAgent[] = [];
   /** Followers this spec registered — every one is removed in afterAll. */
   const registered: string[] = [];
 
@@ -112,6 +115,12 @@ describe("#2 popover status line", () => {
     await registerFollower("sub_pw_status", "pi-status");
     await setStatus("sub_pw_status", STATUS_TEXT);
     await registerFollower("sub_pw_quiet", "pi-quiet");
+    // Only a reachable agent is offered (ticket jrpnca2zez2vlvo4be4xcyyyz), so
+    // both followers need a socket — the status line is what this spec reads.
+    live = [
+      await attachLiveAgent(PORT, "pi-status"),
+      await attachLiveAgent(PORT, "pi-quiet"),
+    ];
 
     await page.click("#watching-badge");
     await page.waitForSelector("#watching-popover", {
@@ -159,5 +168,7 @@ describe("#2 popover status line", () => {
     expect(text).not.toContain(STATUS_TEXT);
     // pi-quiet survives — only the dead writer's row disappeared.
     expect(text).toContain("pi-quiet");
+    for (const socket of live) await socket.close();
+    live = [];
   }, 30_000);
 });
