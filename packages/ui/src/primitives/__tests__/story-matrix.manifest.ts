@@ -419,6 +419,21 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     ],
   },
   {
+    component: "TaskActionButton",
+    storyFile: "stories/kanban/task-action-button.stories.tsx",
+    title: "Design System/Kanban/TaskActionButton",
+    stories: [
+      {
+        name: "RevealOnHover",
+        covers: "one shared kb-task-action class on every cluster control; all reachable while invisible; structural axe clean",
+      },
+      {
+        name: "AlwaysVisible",
+        covers: "panel-header twin keeps the shared look via kb-task-action--always; structural axe clean",
+      },
+    ],
+  },
+  {
     component: "DeleteConfirmDialog",
     storyFile: "stories/kanban/delete-confirm-dialog.stories.tsx",
     title: "Design System/Kanban/DeleteConfirmDialog",

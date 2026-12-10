@@ -226,53 +226,54 @@ describe("advance control box + reveal contract (302e9cab)", () => {
     expect(cs.visibility).not.toBe("hidden");
   });
 
-  it("reveals on card hover only for hover-capable pointers (never on touch)", () => {
-    // The reveal selector must live inside a hover media gate — a bare
-    // `.task-card:hover .task-card-advance` rule would sticky-reveal on
-    // first tap on touch devices.
+  it("reveals with the SHARED card-action contract, hover-gated (owner, 2026-12-10)", () => {
+    // The reveal is no longer the chevron's own rule: every action in the card
+    // cluster shares `.kb-task-action` (look + reveal), so the guard follows the
+    // contract to its one home. The selector must still sit inside a hover media
+    // gate — a bare `.task-card:hover …` rule sticky-reveals on first tap.
     const reveals = styleRules().filter(({ rule }) =>
-      selectorList(rule).includes(".task-card:hover .task-card-advance"),
+      selectorList(rule).some((sel) => sel.includes(".task-card:hover .kb-task-action")),
     );
     const gated = reveals.find(
       ({ rule, hoverGated }) =>
         hoverGated && rule.style.getPropertyValue("opacity") === "1",
     );
-    expect(
-      gated,
-      "card-hover reveal must sit inside @media (hover: hover)",
-    ).toBeTruthy();
-    // …and no UNGATED card-hover reveal may exist alongside it.
+    expect(gated, "card-hover reveal must sit inside @media (hover: hover)").toBeTruthy();
     const ungated = reveals.filter(({ hoverGated }) => !hoverGated);
     expect(ungated, "no ungated card-hover reveal allowed").toEqual([]);
+
+    // …and the advance class itself no longer paints a look of its own: that is
+    // the whole point of "one consistent cluster".
+    const ownLook = styleRules().filter(
+      ({ rule }) =>
+        selectorList(rule).includes(".task-card-advance") &&
+        (rule.style.getPropertyValue("background") !== "" ||
+          rule.style.getPropertyValue("border-radius") !== ""),
+    );
+    expect(ownLook, "the chevron must not define its own box/colour").toEqual([]);
   });
 
-  it("stays keyboard-reachable via its own focus ring", () => {
+  it("keeps the keyboard focus ring on the shared action class", () => {
     const focusRule = styleRules().find(({ rule }) =>
-      selectorList(rule).includes(".task-card-advance:focus-visible"),
+      selectorList(rule).includes(".kb-task-action:focus-visible"),
     );
-    expect(focusRule, ".task-card-advance:focus-visible rule must exist").toBeTruthy();
+    expect(focusRule, ".kb-task-action:focus-visible rule must exist").toBeTruthy();
     expect(focusRule!.rule.style.getPropertyValue("opacity")).toBe("1");
   });
 
   /**
-   * MOBILE-KANBAN M1 (ticket k2x2agpos66jpsggi1owj1er): phones now render
-   * the BOARD (list/compact are gone at <=767px), so the card hover reveal
-   * above — gated to `hover: hover` + fine pointers — never fires on a
-   * phone. This coarse-pointer branch is what keeps the spec's "existing
-   * move/status controls keep working" true on a phone: the advance chevron
-   * must be visible and tappable there, because it is the non-drag path to
-   * the next lane (the detail panel status control covers the rest).
+   * MOBILE-KANBAN M1 (ticket k2x2agpos66jpsggi1owj1er): phones render the
+   * BOARD, so the hover reveal — gated to hover-capable pointers — never fires
+   * there. The shared coarse-pointer branch is what keeps "existing move/status
+   * controls keep working" true on a phone.
    */
-  it("stays visible and tappable on touch — the phone board's lane-move control", () => {
+  it("stays visible and tappable on touch through the shared branch", () => {
     const touch = styleRules().find(
       ({ rule, media }) =>
-        selectorList(rule).includes(".task-card-advance") &&
+        selectorList(rule).includes(".kb-task-action") &&
         /hover:\s*none|pointer:\s*coarse/.test(media),
     );
-    expect(
-      touch,
-      "the coarse-pointer reveal must exist for touch devices",
-    ).toBeTruthy();
+    expect(touch, "the coarse-pointer reveal must exist for touch devices").toBeTruthy();
     expect(touch!.rule.style.getPropertyValue("opacity")).toBe("0.6");
     expect(touch!.rule.style.getPropertyValue("pointer-events")).toBe("auto");
   });

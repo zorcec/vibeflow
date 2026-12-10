@@ -1,4 +1,5 @@
 import React from "react";
+import { TaskActionButton } from "./shared/TaskActionButton";
 import ReactDOM from "react-dom";
 import { Send } from "lucide-react";
 import { CHAT_MESSAGE_MAX_LENGTH } from "./AgentChatDrawer";
@@ -238,16 +239,18 @@ export function SendToAgentButton({
   };
 
   const trigger = (
-    <button
+    // The shared action component: same box, hover well, focus ring and reveal
+    // as the card's copy-id pill and advance chevron (owner, 2026-12-10). The
+    // panel-header twin passes no `className`, so it renders the same LOOK
+    // always-visible instead of hover-revealed.
+    <TaskActionButton
       ref={triggerRef}
-      type="button"
+      actionClassName={className}
+      alwaysVisible={className === undefined}
       data-role="send-to-agent"
-      className={className}
-      draggable={false}
       aria-label="Send to agent"
       aria-haspopup="dialog"
       aria-expanded={open}
-      disabled={disabled}
       title={disabled ? SEND_TO_AGENT_DISABLED_TIP : "Send to agent"}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
@@ -267,23 +270,14 @@ export function SendToAgentButton({
         setError(null);
         setOpen(true);
       }}
-      style={{
-        width: size,
-        height: size,
-        flexShrink: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 0,
-        border: "none",
-        borderRadius: 6,
-        background: "transparent",
-        color: disabled ? "var(--t-text-faint)" : "var(--t-text-muted)",
-        cursor: disabled ? "not-allowed" : "pointer",
-      }}
+      // Only the GEOMETRY is local (the panel header asks for 26px); the box,
+      // colour, hover well and reveal all come from .kb-task-action, so this
+      // control cannot drift from its cluster siblings.
+      style={{ width: size, height: size, cursor: disabled ? "not-allowed" : "pointer" }}
+      disabled={disabled}
     >
       <Send style={{ width: Math.max(9, size - 9), height: Math.max(9, size - 9) }} />
-    </button>
+    </TaskActionButton>
   );
 
   if (!open || anchor === null) return trigger;

@@ -137,11 +137,17 @@ export function CopyIdButton({
                 : style;
         return (
                 <button
-                        className={
-                                className
-                                        ? `card-copy-id ${className}`
-                                        : "card-copy-id"
-                        }
+                        // Pill mode rides the shared action look/reveal
+                        // (kb-task-action); edge mode (child rows) keeps its
+                        // fully-inline collapsed-tab contract — inline beats
+                        // the stylesheet, so a class there would be a lie.
+                        className={[
+                                "card-copy-id",
+                                edge ? null : "kb-task-action",
+                                className ?? null,
+                        ]
+                                .filter((part) => part !== null)
+                                .join(" ")}
                         data-role="copy-id"
                         data-copied={copied ? "true" : undefined}
                         draggable={false}

@@ -26,6 +26,7 @@ import { resolveAttribution } from "../attribution";
 import { AgentBadge } from "./shared/AttributionBadge";
 import { LeadingSlot } from "./TaskCardLeadingSlot";
 import { SendToAgentButton } from "./SendToAgentButton";
+import { TaskActionButton } from "./shared/TaskActionButton";
 
 interface Props {
       task: Task;
@@ -450,12 +451,10 @@ function AdvanceButton({
       onAdvance: (taskId: string, nextStatus: TaskStatus) => void;
 }) {
       return (
-            <button
-                  className="task-card-advance"
+            <TaskActionButton
+                  actionClassName="task-card-advance"
                   data-role="advance-task"
                   data-next-status={nextStatus}
-                  draggable={false}
-                  type="button"
                   aria-label={`Move to ${nextLabel}`}
                   title={`Move to ${nextLabel}`}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -470,7 +469,7 @@ function AdvanceButton({
                   }
             >
                   <ChevronRight style={{ width: 13, height: 13 }} />
-            </button>
+            </TaskActionButton>
       );
 }
 

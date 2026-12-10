@@ -426,8 +426,12 @@ describe("send-to-agent reveal on the card (xgpuimiardj70o65x430u9sk)", () => {
       />,
     );
     const trigger = screen.getByRole("button", { name: "Send to agent" });
+    // No reveal identity class …
     expect(trigger).not.toHaveClass("task-card-send-to-agent");
-    expect(trigger.className).toBe("");
+    // … and it opts INTO the always-visible variant of the shared action look,
+    // so it can never be caught by a hover reveal gated on `.task-card:hover`.
+    expect(trigger).toHaveClass("kb-task-action");
+    expect(trigger).toHaveClass("kb-task-action--always");
     // …and no reveal selector in kanban.css targets the un-classed trigger.
     const bareReveals = styleRules().filter(
       ({ rule }) =>

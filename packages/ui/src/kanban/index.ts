@@ -157,6 +157,7 @@ export { ConfirmModal } from "./components/ConfirmModal";
 // Exported so it can be storied and consumed by the hosted board: it was a
 // public-looking affordance with no public entry point.
 export { CopyIdButton } from "./components/CopyIdButton";
+export { TaskActionButton } from "./components/shared/TaskActionButton";
 export {
   DeleteConfirmDialog,
   type DeleteChildrenMode,

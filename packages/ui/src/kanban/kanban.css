@@ -361,14 +361,21 @@ body.h-screen {
  background: rgba(30, 41, 59, 0.6);
 }
 
-/* ── Card copy-id button (top-right, hover-revealed) ──
-   Minimalistic affordance to copy the task id without opening the detail
-   panel. Hidden until the card is hovered or the button itself is
-   keyboard-focused, so the card face stays clean. On hover it lights up the
-   same way the tree toggle chip does — a lit --t-hover pill — so it reads as
-   an affordance instead of a bare glyph. */
-.card-copy-id {
+/* ── Task action buttons: ONE look, ONE reveal (owner, 2026-12-10) ──
+   The copy-id pill, the advance chevron and the send-to-agent trigger are the
+   same affordance in the same cluster, so they now share every visual and
+   behavioural rule: 22px in-flow box, radius 6, faint glyph, lit --t-hover
+   well on hover, the same focus ring, the same opacity-only reveal gated to
+   hover-capable pointers (so the card rect never shifts and the button keeps
+   its tab order), the same visible-on-touch branch, and the same mid-drag
+   suppression. Identity classes (.card-copy-id, .task-card-advance,
+   .task-card-send-to-agent) stay on the elements — they are the hooks tests
+   and hosts already pin — but they carry NO look of their own any more. */
+.kb-task-action {
  opacity: 0;
+ /* Hidden AND unreachable: a click that lands where nothing is painted must
+    not fire the action (ticket 45a8e57c). */
+ pointer-events: none;
  display: inline-flex;
  align-items: center;
  justify-content: center;
@@ -378,94 +385,69 @@ body.h-screen {
  border: none;
  border-radius: 6px;
  background: transparent;
- color: var(--t-border-faint);
- cursor: pointer;
- flex-shrink: 0;
- transition: opacity 0.1s, background 0.1s, color 0.1s;
-}
-/* Scoped with :not(.card-copy-id--child): child rows render INSIDE
-   article.task-card (the card-zone tree), so a bare descendant selector
-   would light every child pill on card hover. Card hover reveals only the
-   card's own pill; child pills reveal on their own row (below). */
-.task-card:hover .card-copy-id:not(.card-copy-id--child),
-.card-copy-id:focus-visible {
- opacity: 1;
-}
-.card-copy-id:hover {
- background: var(--t-hover);
- color: var(--t-text);
-}
-.card-copy-id[data-copied="true"] {
- color: var(--t-chip-green-300);
-}
-.card-copy-id[data-copied="true"]:hover {
- background: var(--t-hover);
-}
-/* ── Card advance-to-next-lane button (ticket 302e9cab) ──
-   Minimal chevron at the card's right that moves the ticket one lane
-   forward (backlog > todo > in-progress > review; terminal lanes render
-   nothing). Same reveal contract as the copy-id pill: an in-flow 22px
-   box is ALWAYS reserved, so the card's rect cannot shift when the
-   control appears — only opacity changes. Placed BEFORE the copy pill
-   so copy stays flush right. Reveal is gated to hover-capable pointers
-   so touch taps never trigger it; keyboard users reach it by Tab and its
-   own focus ring reveals it. Suppressed mid-drag so it never fights the
-   drag handle. */
-.task-card-advance {
- opacity: 0;
- /* Hidden AND unreachable. The reveal is gated to `hover: hover` + fine
-    pointers, but without this an invisible 22x22 button that changes the
-    task's lane stayed hit-testable on every touch device (ticket 45a8e57c). */
- pointer-events: none;
- display: inline-flex;
- align-items: center;
- justify-content: center;
- min-width: 22px;
- min-height: 22px;
- width: 22px;
- height: 22px;
- padding: 0;
- border: none;
- border-radius: 6px;
- background: transparent;
- /* Destination-lane tint (302e9cab polish): the board sets
-    --task-advance-color from COLUMNS so the chevron reads as forward
-    into the amber/blue/purple lane; muted glyph when unset. */
- color: var(--task-advance-color, var(--t-text-muted));
+ color: var(--t-text-faint);
  cursor: pointer;
  flex-shrink: 0;
  transition: opacity 0.1s, background 0.1s, color 0.1s;
 }
 @media (hover: hover) and (pointer: fine) {
- .task-card:hover .task-card-advance {
+ .task-card:hover .kb-task-action:not(.card-copy-id--child) {
   opacity: 1;
   pointer-events: auto;
  }
 }
-/* Primary-touch devices (iPad, Android tablets) never match `hover: hover`, so
-   the reveal above never fires: without this branch the advance control is
-   invisible AND (since the pointer-events fix) untappable — and at >=768px the
-   board view is the default, so those users would lose the only way to move a
-   card between lanes (ticket 45a8e57c review). Visible, not a blind target. */
+/* Primary-touch devices never match `hover: hover`, so the reveal above never
+   fires — the actions must be visible and tappable there (ticket 45a8e57c). */
 @media (hover: none), (pointer: coarse) {
- .task-card-advance {
+ .kb-task-action {
   opacity: 0.6;
   pointer-events: auto;
  }
 }
-.task-card-advance:focus-visible {
+.kb-task-action:focus-visible {
  opacity: 1;
  pointer-events: auto;
  outline: 2px solid color-mix(in srgb, var(--t-accent) 65%, transparent);
  outline-offset: 1px;
 }
-.task-card-advance:hover {
+.kb-task-action:hover {
  background: var(--t-hover);
  color: var(--t-text);
 }
+.task-card.dragging .kb-task-action:not(.card-copy-id--child) {
+ opacity: 0;
+}
+/* The same control outside a hover context (detail-panel header): shared look,
+   no reveal — it is always there and always pressable. */
+.kb-task-action--always {
+ opacity: 1;
+ pointer-events: auto;
+}
+
+/* ── Card copy-id button (top-right, hover-revealed) ──
+   Minimalistic affordance to copy the task id without opening the detail
+   panel. Hidden until the card is hovered or the button itself is
+   keyboard-focused, so the card face stays clean. On hover it lights up the
+   same way the tree toggle chip does — a lit --t-hover pill — so it reads as
+   an affordance instead of a bare glyph. */
+/* Copy-id keeps only what makes it ITSELF: the "copied" confirmation. Its box,
+   colour, reveal and focus ring come from .kb-task-action. */
+.card-copy-id[data-copied="true"] {
+ color: var(--t-chip-green-300);
+}
+.card-copy-id:hover {
+ background: var(--t-hover);
+}
+/* ── Card advance-to-next-lane button (ticket 302e9cab) ──
+   One lane forward (backlog > todo > in-progress > review; terminal lanes
+   render nothing). The box, colour, reveal and focus ring are shared with the
+   cluster's other actions via .kb-task-action — the owner asked for one
+   consistent cluster, and the destination-lane tint that used to make this
+   chevron the odd one out is gone with it. */
 .task-card.dragging .task-card-advance {
  opacity: 0;
 }
+
 /* ── Send→agent trigger in the card's actions cluster (ticket xgpuimiardj70o65x430u9sk,
    owner request "should appear on hover, same as other actions") ──
    The EXACT reveal contract of the cluster's two siblings above
