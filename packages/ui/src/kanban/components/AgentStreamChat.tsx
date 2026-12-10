@@ -269,9 +269,19 @@ export function AgentStreamChat({
   // Mapped once per state change: ChatPanel's auto-scroll effect keys on
   // message identity, so a fresh array on every board re-render would yank
   // the transcript to the bottom under someone reading up there.
-  const chat = React.useMemo(
-    () => mapFramesToChat([...history, ...frames], { waiting, open, closedReason }),
-    [history, frames, waiting, open, closedReason],
+  // The board renders from the PARTS MODEL (ticket iq4q4j72bexmofkzmueiq6wc):
+  // one pure derivation of what the frames mean, shared with any future host.
+  // ChatPanel takes `parts` and ignores the legacy props; the panel's closed
+  // status still comes from the host, because a `close` frame is not a part.
+  const parts = React.useMemo(
+    () => framesToParts([...history, ...frames], {
+      waiting,
+      closedReason,
+      // Approvals are not wired into this panel yet (APPROVALS below is the
+      // empty constant); when they are, they arrive as parts here.
+      approvals: [],
+    }),
+    [history, frames, waiting, closedReason],
   );
 
   const handleSend = (text: string) => {
@@ -282,7 +292,17 @@ export function AgentStreamChat({
     transport.send(text);
   };
 
-  const isClosed = chat.status === "closed";
+  // The panel's CLOSED state is the host's, not a part: a `close` frame folds
+  // into this status line rather than becoming a transcript row
+  // (iq4q4j72bexmofkzmueiq6wc).
+  const closeFrame = [...frames].reverse().find((frame) => frame.kind === "close");
+  const isClosed = !open || closedReason !== null || closeFrame !== undefined;
+  const closeReason = closedReason ?? closeFrame?.text;
+  const statusMessage = isClosed
+    ? closeReason !== undefined && closeReason !== ""
+      ? `closed · ${closeReason}`
+      : "closed"
+    : undefined;
 
   return (
     <aside
@@ -341,18 +361,19 @@ export function AgentStreamChat({
 
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <ChatPanel
-          messages={chat.messages}
-          streamingText={chat.streamingText}
+          messages={[]}
+          parts={parts}
+          streamingText={""}
           approvals={APPROVALS}
-          status={chat.status}
-          statusMessage={chat.statusMessage}
+          status={isClosed ? "closed" : "ready"}
+          statusMessage={statusMessage}
           onSend={handleSend}
           onApprove={noop}
           onDeny={noop}
           onAbort={noop}
           onClose={onClose}
           disabled={!inputAllowed}
-          thinking={chat.thinking}
+          thinking={false}
           // The shell owns the header + the single close button above.
           hideHeader
           // The board's Playwright fills this id (dag86qw8bk9wp0owwesd2s1i).

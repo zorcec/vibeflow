@@ -17,6 +17,7 @@
 
 import React from "react";
 import { X, Send, Check, Ban, Square, Paperclip, Bot, User, AlertTriangle } from "lucide-react";
+import type { ChatPart, ToolState } from "./kanban/components/shared/chatParts";
 import { Button } from "./primitives";
 // SAFE markdown subset parsed to React elements — no HTML strings, ever
 // (ticket luxscyloiydtiq0wse2to97f).
@@ -65,6 +66,13 @@ export interface PastedImage {
 
 export interface ChatPanelProps {
   messages: ChatMessage[];
+  /**
+   * The typed parts model (ticket iq4q4j72bexmofkzmueiq6wc). When given it
+   * DRIVES the transcript and `messages`/`streamingText`/`thinking` are ignored
+   * — a host migrates by passing parts and changes nothing else. Approvals
+   * arrive as parts, already placed against the call they belong to.
+   */
+  parts?: ChatPart[];
   /** Live-streaming assistant text (appended after the last message). */
   streamingText: string;
   approvals: ChatApproval[];
@@ -199,18 +207,32 @@ function ToolCard({ call }: { call: ChatToolCall }) {
  * visible toggle — "bash" or "3 tools" — whose only job is to be there if
  * someone wants to look. Nothing here competes with the reply.
  */
-function ToolRun({ calls }: { calls: ChatToolCall[] }): React.ReactElement {
+function ToolRun({
+  calls,
+  states,
+}: {
+  calls: ChatToolCall[];
+  /** Per-call AI Elements state, when the host renders from parts. */
+  states?: ToolState[];
+}): React.ReactElement {
   const [open, setOpen] = React.useState(false);
   const running = calls.some((call) => !call.done);
   const failed = calls.some((call) => call.done && call.isError);
-  // Run state vocabulary matches the shadcn AI Elements `Tool` states we adopted.
-  const state = failed ? "error" : running ? "running" : "output";
+  // The AI Elements `Tool` vocabulary, in urgency order: a denial is terminal,
+  // an approval request is what the human must answer (the call is not working,
+  // it is WAITING), then running, a failure, and plain output.
+  const state: ToolState =
+    states?.find((candidate) => candidate === "denied") ??
+    states?.find((candidate) => candidate === "approval-requested") ??
+    (running ? "running" : failed ? "error" : (states?.at(-1) ?? "output"));
+  // Only `running` pulses; asking for approval is a still, quiet line.
+  const pulsing = state === "running";
   const label = calls.length === 1 ? (calls[0]?.toolName ?? "tool") : `${calls.length} tools`;
   return (
     <div
       className="vf-chat-tool-run"
       data-testid="chat-tool-run"
-      data-running={running ? "true" : "false"}
+      data-running={pulsing ? "true" : "false"}
       data-state={state}
       data-failed={failed ? "true" : "false"}
     >
@@ -221,15 +243,21 @@ function ToolRun({ calls }: { calls: ChatToolCall[] }): React.ReactElement {
         className="vf-chat-tool-run-toggle"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={running ? `${label}, running` : `${label}, show details`}
+        aria-label={pulsing ? `${label}, running` : `${label}, show details`}
       >
-        {running ? (
+        {pulsing ? (
           <ThinkingDots testId="chat-tool-run-dots" label={`${label} running`} />
         ) : (
           <span className="vf-chat-tool-run-dot" aria-hidden="true" />
         )}
         <span className="vf-chat-tool-run-label">{label}</span>
-        {!running && failed && <span className="vf-chat-tool-run-state">failed</span>}
+        {!pulsing && state === "approval-requested" && (
+          <span className="vf-chat-tool-run-state">needs approval</span>
+        )}
+        {!pulsing && state === "denied" && <span className="vf-chat-tool-run-state">denied</span>}
+        {!pulsing && state === "error" && (
+          <span className="vf-chat-tool-run-state">failed</span>
+        )}
       </Button>
       {open &&
         calls.map((call) => <ToolCard key={call.toolCallId} call={call} />)}
@@ -237,8 +265,188 @@ function ToolRun({ calls }: { calls: ChatToolCall[] }): React.ReactElement {
   );
 }
 
+/**
+ * The transcript rendered from PARTS (ticket iq4q4j72bexmofkzmueiq6wc). Same
+ * visual pieces as the messages path — the agent's bubbles, the quiet system
+ * line, the tool run, the approval card — so adopting the model changes what
+ * the panel KNOWS, not how it looks.
+ *
+ * Consecutive tool parts are ONE run, and the run reports the most urgent state
+ * among its calls: a denial is terminal, an approval request is what the human
+ * must answer, then running, then a failure, then plain output.
+ */
+function PartsTranscript({
+  parts,
+  onApprove,
+  onDeny,
+}: {
+  parts: ChatPart[];
+  onApprove: (approvalId: string) => void;
+  onDeny: (approvalId: string) => void;
+}): React.ReactElement {
+  const blocks: Array<
+    | { kind: "tools"; key: string; calls: ChatToolCall[]; states: ToolState[] }
+    | { kind: "part"; key: string; part: ChatPart }
+  > = [];
+  for (const part of parts) {
+    if (part.kind === "tool") {
+      const last = blocks.at(-1);
+      if (last !== undefined && last.kind === "tools") {
+        last.calls.push(part.call);
+        last.states.push(part.state);
+      } else {
+        blocks.push({
+          kind: "tools",
+          key: `run-${part.id}`,
+          calls: [part.call],
+          states: [part.state],
+        });
+      }
+      continue;
+    }
+    blocks.push({ kind: "part", key: part.id, part });
+  }
+
+  return (
+    <>
+      {blocks.map((block) => {
+        if (block.kind === "tools") {
+          return <ToolRun key={block.key} calls={block.calls} states={block.states} />;
+        }
+        const part = block.part;
+        switch (part.kind) {
+          case "text":
+            return (
+              <div key={block.key} className={`vf-chat-msg vf-chat-msg-${part.role}`}>
+                <span className="vf-chat-avatar" aria-hidden="true">
+                  {part.role === "user" ? <User size={13} /> : <Bot size={13} />}
+                </span>
+                <div className="vf-chat-bubble">
+                  {/* An empty settled message (the local adapter's turn
+                      boundary) is a bubble with nothing in it — never a blank
+                      text node. */}
+                  {part.text.length > 0 && (
+                    <div
+                      className="vf-chat-text"
+                      data-testid={part.streaming ? "chat-streaming" : undefined}
+                    >
+                      {renderChatMarkdown(part.text)}
+                      {part.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          case "reasoning":
+            return <Reasoning key={block.key} part={part} />;
+          case "status":
+            return (
+              <div
+                key={block.key}
+                className="vf-chat-system"
+                data-testid="chat-system-line"
+                data-tone={part.tone}
+              >
+                {renderChatMarkdown(part.text)}
+              </div>
+            );
+          case "approval":
+            return (
+              <ApprovalCard
+                key={block.key}
+                approval={part.approval}
+                onApprove={onApprove}
+                onDeny={onDeny}
+              />
+            );
+          default:
+            return null;
+        }
+      })}
+    </>
+  );
+}
+
+/**
+ * The approval card, for the parts path. The messages path still renders its
+ * own copy inline (untouched, so the legacy wiring cannot regress); both are
+ * pinned by the same `chat-approval` / `chat-approve` / `chat-deny` contract.
+ */
+function ApprovalCard({
+  approval,
+  onApprove,
+  onDeny,
+}: {
+  approval: ChatApproval;
+  onApprove: (approvalId: string) => void;
+  onDeny: (approvalId: string) => void;
+}): React.ReactElement {
+  return (
+    <div className="vf-chat-approval" data-testid="chat-approval" data-tool-name={approval.toolName}>
+      <AlertTriangle size={14} aria-hidden="true" />
+      <div className="vf-chat-approval-body">
+        <div className="vf-chat-approval-title">
+          Allow <code>{approval.toolName}</code>?
+        </div>
+        <pre className="vf-chat-approval-args">{approval.argsSummary}</pre>
+        <div className="vf-chat-approval-actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            data-testid="chat-approve"
+            onClick={() => onApprove(approval.approvalId)}
+          >
+            <Check size={13} aria-hidden="true" /> Approve
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            data-testid="chat-deny"
+            onClick={() => onDeny(approval.approvalId)}
+          >
+            <Ban size={13} aria-hidden="true" /> Deny
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A reasoning part: the dots while it thinks; one collapsed line ONLY when a
+ * harness ever sends reasoning text. pi announces the phase and drops the
+ * content, so today this renders the pulse it always did — the capability is
+ * here without a rewrite.
+ */
+function Reasoning({ part }: { part: Extract<ChatPart, { kind: "reasoning" }> }): React.ReactElement {
+  const [open, setOpen] = React.useState(false);
+  if (part.text === undefined) {
+    return part.state === "thinking" ? <ThinkingDots /> : <></>;
+  }
+  return (
+    <div className="vf-chat-tool-run" data-testid="chat-reasoning" data-state={part.state}>
+      <Button
+        variant="ghost"
+        size="sm"
+        type="button"
+        className="vf-chat-tool-run-toggle"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="reasoning, show details"
+      >
+        <span className="vf-chat-tool-run-dot" aria-hidden="true" />
+        <span className="vf-chat-tool-run-label">reasoning</span>
+      </Button>
+      {open && <pre className="vf-chat-tool-args">{part.text}</pre>}
+    </div>
+  );
+}
+
 export function ChatPanel({
   messages,
+  parts,
   streamingText,
   approvals,
   status,
@@ -272,7 +480,7 @@ export function ChatPanel({
   React.useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, streamingText, approvals]);
+  }, [messages, parts, streamingText, approvals]);
 
   const imagesRef = React.useRef(images);
   imagesRef.current = images;
@@ -318,7 +526,14 @@ export function ChatPanel({
 
   return (
     <div data-testid="chat-panel" className="vf-chat-panel" role="dialog" aria-label="Agent chat">
-      {thinking === true && <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>}
+      {/* The keyframes are injected while a pulse can render, and removed when
+          it settles (the injection IS the signal the tests read). With parts,
+          the pulse comes from a reasoning part, so `thinking` alone is no
+          longer the whole condition (iq4q4j72bexmofkzmueiq6wc). */}
+      {(thinking === true ||
+        (parts ?? []).some(
+          (part) => part.kind === "reasoning" && part.state === "thinking" && part.text === undefined,
+        )) && <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>}
       {!hideHeader && (
         <div className="vf-chat-head">
           <Bot size={16} aria-hidden="true" />
@@ -367,7 +582,11 @@ export function ChatPanel({
       )}
 
       <div ref={listRef} className="vf-chat-list" data-testid="chat-messages">
-        {messages.map((m) =>
+        {parts !== undefined && (
+          <PartsTranscript parts={parts} onApprove={onApprove} onDeny={onDeny} />
+        )}
+        {parts === undefined &&
+          messages.map((m) =>
           // A SYSTEM row is the board talking, not the agent: it gets a muted
           // line instead of an avatar and a bubble, so "closed · <reason>" or a
           // refusal cannot be misread as the agent having said it
@@ -390,7 +609,7 @@ export function ChatPanel({
           </div>
           ),
         )}
-        {(streamingText.length > 0 || thinking === true) && (
+        {parts === undefined && (streamingText.length > 0 || thinking === true) && (
           <div className="vf-chat-msg vf-chat-msg-assistant">
             <span className="vf-chat-avatar" aria-hidden="true">
               <Bot size={13} />
@@ -406,7 +625,8 @@ export function ChatPanel({
             </div>
           </div>
         )}
-        {approvals.map((a) => (
+        {parts === undefined &&
+          approvals.map((a) => (
           <div
             key={a.approvalId}
             className="vf-chat-approval"

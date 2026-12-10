@@ -103,27 +103,24 @@ export const ToolRun: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // Two tool frames (running, then ok) → two tool runs. A running run IS
-    // the thinking pulse; a settled run leaves one barely visible toggle, so
-    // the cards mount only when the reader opens a run (owner: tool calls
-    // look like thinking, agent text is the only loud thing). Match by shape
-    // and count rather than exact text (frame attributes cannot ride on
-    // shared chat DOM — dag86qw8bk9wp0owwesd2s1i).
-    await expect(canvas.getAllByText(/bash/)).toHaveLength(2);
+    // Two CONSECUTIVE tool frames are ONE run now (the parts model groups
+    // them, iq4q4j72bexmofkzmueiq6wc): the run says how many calls it holds,
+    // pulses while any of them is unfinished, and stays collapsed until the
+    // reader opens it.
+    await expect(canvas.getByText(/2 tools/i)).toBeInTheDocument();
     await expect(canvas.getByText(/both pinned the removed behaviour/i)).toBeInTheDocument();
     const runs = canvasElement.querySelectorAll('[data-testid="chat-tool-run"]');
-    await expect(runs).toHaveLength(2);
+    await expect(runs).toHaveLength(1);
+    // No per-call card until asked, and the run carries the state vocabulary.
+    await expect(canvasElement.querySelectorAll('[data-testid="chat-tool-card"]')).toHaveLength(0);
+    await expect(runs[0].getAttribute("data-state")).toBe("running");
     // The running run pulses with the same three dots a thinking turn shows …
     const pulsing = canvasElement.querySelectorAll(
       '[data-testid="chat-tool-run"][data-running="true"] .vf-chat-thinking-dot',
     );
     await expect(pulsing).toHaveLength(3);
-    // … and opening each run's toggle reveals its card.
-    for (const run of runs) {
-      const toggle = run.querySelector("button");
-      expect(toggle).not.toBeNull();
-      await userEvent.click(toggle as Element);
-    }
+    // … and opening the run reveals every call in it.
+    await userEvent.click(runs[0].querySelector("button") as Element);
     const rows = canvasElement.querySelectorAll('[data-testid="chat-tool-card"]');
     await expect(rows).toHaveLength(2);
     await expectNoA11yViolations(canvasElement);

@@ -189,6 +189,56 @@ describe("ChatPanel", () => {
     expect(failed).toHaveTextContent("failed");
   });
 
+  it("renders from PARTS when the host hands them over — and ignores the legacy props", () => {
+    // Ticket iq4q4j72bexmofkzmueiq6wc: the parts model drives the transcript.
+    // The legacy props are deliberately contradictory here, proving the panel
+    // does not mix the two sources.
+    renderPanel(
+      baseProps({
+        parts: [
+          { kind: "text", id: "t1", role: "user", text: "run the tests", streaming: false },
+          {
+            kind: "tool",
+            id: "t2",
+            call: { toolCallId: "c1", toolName: "bash", args: { cmd: "ls" }, done: false },
+            state: "approval-requested",
+          },
+          { kind: "reasoning", id: "t3", state: "thinking" },
+          { kind: "status", id: "t4", text: "STREAM_CHAT_VIEW_ONLY", tone: "error" },
+          {
+            kind: "approval",
+            id: "ap1",
+            approval: { approvalId: "ap1", toolName: "bash", argsSummary: '{"cmd":"ls"}' },
+          },
+        ],
+        messages: [{ id: "legacy", role: "assistant", text: "LEGACY SHOULD NOT RENDER" }],
+        streamingText: "LEGACY STREAMING",
+        approvals: [{ approvalId: "apX", toolName: "nope", argsSummary: "{}" }],
+      }),
+    );
+
+    expect(screen.queryByText("LEGACY SHOULD NOT RENDER")).toBeNull();
+    expect(screen.queryByText("LEGACY STREAMING")).toBeNull();
+    expect(screen.queryByTestId("chat-approval")).toHaveAttribute("data-tool-name", "bash");
+
+    // The agent's words are the loud thing; the user's turn is there too.
+    expect(screen.getByText("run the tests")).toBeInTheDocument();
+    // The tool line carries the AI Elements state and says what it waits for.
+    const run = screen.getByTestId("chat-tool-run");
+    expect(run).toHaveAttribute("data-state", "approval-requested");
+    expect(run).toHaveTextContent("needs approval");
+    // Reasoning with no text is exactly the thinking pulse.
+    expect(screen.getByTestId("chat-thinking")).toBeInTheDocument();
+    // A refusal is a system line with the error tone, not the agent's voice.
+    const line = screen.getByTestId("chat-system-line");
+    expect(line).toHaveAttribute("data-tone", "error");
+    expect(line).toHaveTextContent("STREAM_CHAT_VIEW_ONLY");
+    // The approval is the ONE the parts carry, and it offers both answers.
+    expect(screen.getAllByTestId("chat-approval")).toHaveLength(1);
+    expect(screen.getByTestId("chat-approve")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-deny")).toBeInTheDocument();
+  });
+
   it("shows streaming text with the caret while streaming", () => {
     renderPanel(baseProps({ streamingText: "partial…" }));
     const el = screen.getByTestId("chat-streaming");
