@@ -17,6 +17,15 @@
  *     'followUp')". It returns `void`, so a caller cannot "try and read the
  *     result" — only catch.
  *
+ *     ALWAYS `steer` (owner, 2026-12-10). pi passes `deliverAs` through as
+ *     `streamingBehavior` and then DROPS it whenever the session is not
+ *     streaming (`agent-session.js`: `this.isStreaming ? options?.streamingBehavior
+ *     : undefined`), and the throw is gated on `isStreaming` too. So passing
+ *     `steer` on every line is safe when idle and injects the human's words into
+ *     the CURRENT turn when the agent is working — which is what a person
+ *     typing into a live panel means. `followUp` used to defer the line to
+ *     after the turn, so the answer looked ignored.
+ *
  *     THE LESSON PAID FOR IN PRODUCTION (ticket pcfir5slreso7mcw6jiqgo7e):
  *     idleness is NOT readable from the extension API. pi declares `isIdle()`
  *     on the ExtensionContext handed to each handler, not on the API object the
@@ -31,7 +40,7 @@
  *     never propagate that into pi: the outcome is reported to the caller, and
  *     the socket answers the viewer with a refusal it can read.
  */
-import type { ExtensionContext, PiExtensionApi } from "./pi-api.js";
+import type { PiExtensionApi } from "./pi-api.js";
 
 /** Why a line did not reach the session. Never a silent drop. */
 export type InputRefusal = "view-only" | "empty" | "error";
@@ -39,8 +48,8 @@ export type InputRefusal = "view-only" | "empty" | "error";
 /** What the sender should be told, and what a viewer sees. */
 export interface InputOutcome {
   delivered: boolean;
-  /** How it was delivered — `followUp` means it was queued behind live work. */
-  mode?: "now" | "followUp";
+  /** How it was delivered — `steer` means it joined the agent's live turn. */
+  mode?: "now" | "steer";
   refusal?: InputRefusal;
   /** Human-readable detail for the refusal; never a stack trace. */
   detail?: string;
@@ -49,7 +58,7 @@ export interface InputOutcome {
 /** The pure part: what we intend to do with this line. */
 export type InputPlan =
   | { action: "ignore"; refusal: InputRefusal }
-  | { action: "send"; deliverAs?: "followUp" };
+  | { action: "send"; deliverAs: "steer" };
 
 /**
  * Decide, then act. Exported separately so the rule is testable without a
@@ -59,31 +68,13 @@ export function planInput(args: {
   text: string | undefined;
   /** `input` from `.vibeflow/config.json`; `off` is the default. */
   inputMode: "on" | "off";
-  /** True when the agent is running; from `pi.isIdle()` when available. */
-  idle: boolean;
 }): InputPlan {
   if (args.inputMode !== "on") return { action: "ignore", refusal: "view-only" };
   const text = args.text ?? "";
   if (text.trim().length === 0) return { action: "ignore", refusal: "empty" };
-  // Busy → queue behind the current turn. `steer` would interrupt work the
-  // human did not ask to interrupt, so it is never chosen here.
-  return args.idle ? { action: "send" } : { action: "send", deliverAs: "followUp" };
-}
-
-/**
- * Best-effort idleness probe, read from the CONTEXT (never from the API — see
- * the header: `api.isIdle` does not exist in pi 1.5.0 and reading it is what
- * broke this). Absent or throwing reads as "idle", because always
- * `followUp` would queue a first message behind nothing and look broken on an
- * empty session — and because {@link deliverInput} retries when the guess was
- * wrong.
- */
-export function isSessionIdle(ctx: Pick<ExtensionContext, "isIdle"> | undefined): boolean {
-  try {
-    return ctx?.isIdle?.() ?? true;
-  } catch {
-    return true;
-  }
+  // ALWAYS steer: dropped by pi when idle, injected into the live turn when
+  // busy. One code path, no idleness guess, no window in which pi can refuse.
+  return { action: "send", deliverAs: "steer" };
 }
 
 /**
@@ -102,41 +93,22 @@ export function isBusyError(err: unknown): boolean {
  */
 export function deliverInput(
   api: PiExtensionApi,
-  args: {
-    text: string | undefined;
-    inputMode: "on" | "off";
-    idle?: boolean;
-    /** The handler context, when the caller has one — the only honest idle probe. */
-    ctx?: Pick<ExtensionContext, "isIdle">;
-  },
+  args: { text: string | undefined; inputMode: "on" | "off" },
 ): InputOutcome {
-  const idle = args.idle ?? isSessionIdle(args.ctx);
-  const plan = planInput({ text: args.text, inputMode: args.inputMode, idle });
-
+  const plan = planInput({ text: args.text, inputMode: args.inputMode });
   if (plan.action === "ignore") return { delivered: false, refusal: plan.refusal };
 
   const text = args.text ?? "";
-  // Never expand prompt templates: a chat line is prose, and `expandPromptTemplates`
-  // would turn an innocent "$skill" into a command the human never ran.
-  const options = plan.deliverAs === undefined
-    ? { expandPromptTemplates: false as const }
-    : { deliverAs: plan.deliverAs, expandPromptTemplates: false as const };
-
   try {
-    api.sendUserMessage(text, options);
-    return { delivered: true, mode: plan.deliverAs === undefined ? "now" : "followUp" };
+    // No idleness probe and no retry: `steer` is passed on EVERY line, and pi
+    // drops it when the session is not streaming (see the header). That is what
+    // makes "Agent is already processing" unreachable instead of recoverable.
+    // Never expand prompt templates: a chat line is prose, and
+    // `expandPromptTemplates` would turn an innocent "$skill" into a command
+    // the human never ran.
+    api.sendUserMessage(text, { deliverAs: "steer", expandPromptTemplates: false });
+    return { delivered: true, mode: "steer" };
   } catch (err) {
-    // A busy session is the one EXPECTED failure (see the header): the guess
-    // was stale, or the harness has no idle probe. Queue it behind live work —
-    // the semantic the human means — instead of letting pi print an error.
-    if (plan.deliverAs === undefined && isBusyError(err)) {
-      try {
-        api.sendUserMessage(text, { deliverAs: "followUp", expandPromptTemplates: false as const });
-        return { delivered: true, mode: "followUp" };
-      } catch (retryErr) {
-        return { delivered: false, refusal: "error", detail: detailOf(retryErr) };
-      }
-    }
     return { delivered: false, refusal: "error", detail: detailOf(err) };
   }
 }

@@ -1,15 +1,20 @@
 /**
- * The board's typing path into a live pi session (child C). Rule and action
- * are tested separately: the rule without a session double, the action without
- * re-deriving the rule.
+ * The board's typing path into a live pi session (child C).
+ *
+ * Rule and action are tested separately: the rule without a session double, the
+ * action without re-deriving the rule.
+ *
+ * THE CONTRACT THAT CHANGED TWICE, AND WHY IT IS NOW ONE LINE: the input path
+ * used to guess idleness (`pi.isIdle?.()`, which does not exist on pi's API
+ * surface — ticket pcfir5slreso7mcw6jiqgo7e) and then to recover from the wrong
+ * guess by retrying as `followUp`. The owner's decision (2026-12-10) is
+ * **steer always**: pi forwards `deliverAs` as `streamingBehavior` and drops it
+ * whenever the session is not streaming, so the same call is safe when idle and
+ * injects the human's words into the CURRENT turn when the agent is working.
+ * That makes "Agent is already processing" unreachable rather than recoverable.
  */
 import { describe, expect, it, vi } from "vitest";
-import {
-  deliverInput,
-  inputRefusalCode,
-  isSessionIdle,
-  planInput,
-} from "../../src/pi-extension/input.js";
+import { deliverInput, inputRefusalCode, planInput } from "../../src/pi-extension/input.js";
 import type { PiExtensionApi } from "../../src/pi-extension/pi-api.js";
 
 const fakeApi = (over: Partial<PiExtensionApi> = {}): PiExtensionApi => ({
@@ -20,88 +25,60 @@ const fakeApi = (over: Partial<PiExtensionApi> = {}): PiExtensionApi => ({
 
 describe("planInput — the rule", () => {
   it("drops the line when the project is view-only", () => {
-    expect(planInput({ text: "hi", inputMode: "off", idle: true })).toEqual({
+    expect(planInput({ text: "hi", inputMode: "off" })).toEqual({
       action: "ignore",
       refusal: "view-only",
     });
   });
 
   it("drops empty and whitespace-only lines", () => {
-    expect(planInput({ text: "   ", inputMode: "on", idle: true })).toEqual({
+    expect(planInput({ text: "   ", inputMode: "on" })).toEqual({
       action: "ignore",
       refusal: "empty",
     });
-    expect(planInput({ text: undefined, inputMode: "on", idle: true })).toEqual({
+    expect(planInput({ text: undefined, inputMode: "on" })).toEqual({
       action: "ignore",
       refusal: "empty",
     });
   });
 
-  it("sends plainly when the session is idle", () => {
-    expect(planInput({ text: "hi", inputMode: "on", idle: true })).toEqual({ action: "send" });
-  });
-
-  it("queues as followUp when the session is busy — never steers", () => {
-    expect(planInput({ text: "hi", inputMode: "on", idle: false })).toEqual({
+  it("always sends as steer — pi drops it when the session is idle", () => {
+    // agent-session.js: `streamingBehavior` is forwarded and then discarded when
+    // `!isStreaming`, and the "already processing" throw is gated on
+    // `isStreaming` too. So one unconditional mode is both safe when idle and
+    // correct mid-turn.
+    expect(planInput({ text: "hi", inputMode: "on" })).toEqual({
       action: "send",
-      deliverAs: "followUp",
+      deliverAs: "steer",
     });
   });
 
   it("decides view-only BEFORE emptiness, so the reason is the real one", () => {
-    expect(planInput({ text: "", inputMode: "off", idle: true }).action).toBe("ignore");
-    expect(planInput({ text: "", inputMode: "off", idle: true })).toMatchObject({
+    expect(planInput({ text: "", inputMode: "off" }).action).toBe("ignore");
+    expect(planInput({ text: "", inputMode: "off" })).toMatchObject({
       refusal: "view-only",
     });
   });
 });
 
-describe("isSessionIdle — read from the CONTEXT, never from the API", () => {
-  it("uses the context probe when it exists", () => {
-    expect(isSessionIdle({ isIdle: () => false })).toBe(false);
-    expect(isSessionIdle({ isIdle: () => true })).toBe(true);
-  });
-
-  it("assumes idle when there is no context or no probe (the runtime truth)", () => {
-    // Real pi puts `isIdle` on the handler context only, so the extension has
-    // no probe until a handler fired — and the retry in deliverInput is what
-    // keeps that guess from costing a message.
-    expect(isSessionIdle(undefined)).toBe(true);
-    expect(isSessionIdle({})).toBe(true);
-  });
-
-  it("assumes idle when the probe throws instead of taking the session down", () => {
-    expect(
-      isSessionIdle({
-        isIdle: () => {
-          throw new Error("boom");
-        },
-      }),
-    ).toBe(true);
-  });
-});
-
 describe("deliverInput — the action", () => {
-  it("sends the text without template expansion on an idle session", () => {
+  it("sends the text as steer, without template expansion", () => {
     const api = fakeApi();
-    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: true });
-    expect(outcome).toEqual({ delivered: true, mode: "now" });
-    expect(api.sendUserMessage).toHaveBeenCalledWith("hello", { expandPromptTemplates: false });
-  });
-
-  it("passes followUp when busy", () => {
-    const api = fakeApi();
-    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: false });
-    expect(outcome).toEqual({ delivered: true, mode: "followUp" });
+    const outcome = deliverInput(api, { text: "hello", inputMode: "on" });
+    expect(outcome).toEqual({ delivered: true, mode: "steer" });
+    expect(api.sendUserMessage).toHaveBeenCalledTimes(1);
+    // Never expand prompt templates: a chat line is prose, and
+    // `expandPromptTemplates` would turn an innocent "$skill" into a command
+    // the human never ran.
     expect(api.sendUserMessage).toHaveBeenCalledWith("hello", {
-      deliverAs: "followUp",
+      deliverAs: "steer",
       expandPromptTemplates: false,
     });
   });
 
   it("never calls into the session when the project is view-only", () => {
     const api = fakeApi();
-    const outcome = deliverInput(api, { text: "hello", inputMode: "off", idle: true });
+    const outcome = deliverInput(api, { text: "hello", inputMode: "off" });
     expect(outcome).toEqual({ delivered: false, refusal: "view-only" });
     expect(api.sendUserMessage).not.toHaveBeenCalled();
   });
@@ -112,12 +89,27 @@ describe("deliverInput — the action", () => {
         throw new Error("compaction in progress");
       }),
     });
-    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: true });
+    const outcome = deliverInput(api, { text: "hello", inputMode: "on" });
     expect(outcome).toEqual({
       delivered: false,
       refusal: "error",
       detail: "compaction in progress",
     });
+  });
+
+  it("does not retry: one attempt, reported honestly", () => {
+    const api = fakeApi({
+      sendUserMessage: vi.fn(() => {
+        throw new Error(
+          "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+        );
+      }),
+    });
+    const outcome = deliverInput(api, { text: "hello", inputMode: "on" });
+    // Unreachable on pi 1.5.0 (steer is always forwarded). If a future pi
+    // regresses, the panel SAYS so instead of looping or silently dropping.
+    expect(api.sendUserMessage).toHaveBeenCalledTimes(1);
+    expect(outcome.refusal).toBe("error");
   });
 
   it("survives a non-Error throw", () => {
@@ -126,69 +118,7 @@ describe("deliverInput — the action", () => {
         throw "nope";
       }),
     });
-    expect(deliverInput(api, { text: "hello", inputMode: "on", idle: true }).detail).toBe("nope");
-  });
-});
-
-describe("deliverInput — the busy-session throw (ticket pcfir5slreso7mcw6jiqgo7e)", () => {
-  /** pi's real refusal, verbatim from `agent-session.js`. */
-  const BUSY = new Error(
-    "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
-  );
-
-  /** A session that behaves like pi: no deliverAs while streaming → throw. */
-  const piLike = (): PiExtensionApi => {
-    let streaming = true;
-    return fakeApi({
-      sendUserMessage: vi.fn((_text: string, options?: { deliverAs?: string }) => {
-        if (streaming && options?.deliverAs === undefined) throw BUSY;
-        streaming = false;
-      }),
-    });
-  };
-
-  it("recovers a stale 'idle' guess by queueing as followUp", () => {
-    const api = piLike();
-    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: true });
-    expect(outcome).toEqual({ delivered: true, mode: "followUp" });
-    expect(api.sendUserMessage).toHaveBeenCalledTimes(2);
-    expect(api.sendUserMessage).toHaveBeenLastCalledWith("hello", {
-      deliverAs: "followUp",
-      expandPromptTemplates: false,
-    });
-  });
-
-  it("delivers on a harness that exposes no idle probe at all", () => {
-    // The production shape: `ctx` is undefined, so the pre-check guesses idle.
-    const api = piLike();
-    expect(deliverInput(api, { text: "hello", inputMode: "on" })).toEqual({
-      delivered: true,
-      mode: "followUp",
-    });
-  });
-
-  it("reports the refusal when even the queued send fails", () => {
-    const api = fakeApi({
-      sendUserMessage: vi.fn(() => {
-        throw BUSY;
-      }),
-    });
-    expect(deliverInput(api, { text: "hello", inputMode: "on", idle: true })).toEqual({
-      delivered: false,
-      refusal: "error",
-      detail: BUSY.message,
-    });
-  });
-
-  it("does NOT retry an unrelated failure — one attempt, honest detail", () => {
-    const api = fakeApi({
-      sendUserMessage: vi.fn(() => {
-        throw new Error("Cannot submit a prompt while compaction is in progress.");
-      }),
-    });
-    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: true });
-    expect(api.sendUserMessage).toHaveBeenCalledTimes(1);
-    expect(outcome.refusal).toBe("error");
+    expect(deliverInput(api, { text: "hello", inputMode: "on" }).detail).toBe("nope");
   });
 });
 
@@ -200,6 +130,6 @@ describe("inputRefusalCode — the viewer reads a code, not prose", () => {
   });
 
   it("returns null when the line was delivered", () => {
-    expect(inputRefusalCode({ delivered: true, mode: "now" })).toBeNull();
+    expect(inputRefusalCode({ delivered: true, mode: "steer" })).toBeNull();
   });
 });

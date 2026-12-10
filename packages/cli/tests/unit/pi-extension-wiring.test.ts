@@ -247,7 +247,10 @@ describe("input from the board", () => {
     await settle();
     h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
     h.started[0].options.onMessage?.({ t: "input", text: "please continue" });
+    // steer on every line (owner, 2026-12-10): dropped by pi when idle,
+    // injected into the live turn when busy — no idle guess in between.
     expect(h.sendUserMessage).toHaveBeenCalledWith("please continue", {
+      deliverAs: "steer",
       expandPromptTemplates: false,
     });
   });

@@ -93,13 +93,6 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     /** Which stream the chunks belong to, so "thinking" announces once per phase. */
     let phase: DeltaPhase | undefined = undefined;
     let inputMode: "on" | "off" = "off";
-    /**
-     * The last handler context pi handed us. `isIdle()` lives on the CONTEXT,
-     * never on the API (see `pi-api.ts`) — this is the only honest probe, and
-     * the input path prefers it over guessing. Refreshed by every handler that
-     * receives one, so it is never stale for long.
-     */
-    let liveCtx: ExtensionContext | null = null;
     const batcher = createFrameBatcher();
 
     const emit = (frames: FrameDraft[]): void => {
@@ -131,11 +124,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         return;
       }
       if (msg.t === "input") {
-        const outcome = deliverInput(pi, {
-          text: msg.text,
-          inputMode,
-          ...(liveCtx !== null && { ctx: liveCtx }),
-        });
+        const outcome = deliverInput(pi, { text: msg.text, inputMode });
         // Diagnostics: "my typing vanished" is otherwise indistinguishable from
         // "my typing was refused" — one line names the outcome.
         process.stderr.write(
@@ -149,7 +138,6 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     };
 
     const start = async (ctx: ExtensionContext): Promise<void> => {
-      liveCtx = ctx;
       try {
         const projectDir = deps.findProjectDir(ctx.cwd);
         const project = projectDir === null ? null : deps.readProject(projectDir);
