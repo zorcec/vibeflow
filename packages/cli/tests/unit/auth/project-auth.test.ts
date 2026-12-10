@@ -1,8 +1,11 @@
 import fs from "node:fs/promises";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveProjectAuth } from "../../../src/auth/project-auth.js";
+import { findEnclosingProject, resolveProjectAuth } from "../../../src/auth/project-auth.js";
 import { writeCredential } from "../../../src/auth/credentials.js";
 import { writeProjectPointer } from "../../../src/auth/project-pointer.js";
 import { getApiUrl } from "../../../src/core/api-url.js";
@@ -17,6 +20,45 @@ import { getApiUrl } from "../../../src/core/api-url.js";
  * and reads only the global token, so this FAILS (returns "saas") until
  * the project-scoped resolution lands.
  */
+/** Fixtures this block created, removed per test (mkdtemp is not automatic). */
+const created: string[] = [];
+
+describe("findEnclosingProject — a subdirectory belongs to its project (jnvy30lo180ttvxklp0m9vai)", () => {
+  const verify = (dir: string) => {
+    const root = mkdtempSync(join(tmpdir(), "enclosing-"));
+    const nested = join(root, "packages", "cli");
+    mkdirSync(join(root, ".vibeflow"), { recursive: true });
+    mkdirSync(nested, { recursive: true });
+    if (dir === "root") {
+      // A REAL pointer — `{}` is not one, and the walk-up must find only what a
+      // linked project actually writes.
+      writeProjectPointer(root, { apiUrl: "https://app.vibeflow.tools", id: "board-1" });
+    }
+    created.push(root);
+    return { root, nested };
+  };
+
+  afterEach(() => {
+    for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("returns the ancestor that holds the pointer", () => {
+    const { root, nested } = verify("root");
+    expect(findEnclosingProject(nested)).toBe(root);
+  });
+
+  it("returns null when no ancestor holds one", () => {
+    const { nested } = verify("none");
+    // /tmp sits above the fixture and has no pointer, so the walk ends empty.
+    expect(findEnclosingProject(nested)).toBeNull();
+  });
+
+  it("never returns the directory it was given", () => {
+    const { root } = verify("root");
+    expect(findEnclosingProject(root)).not.toBe(root);
+  });
+});
+
 describe("red proof: global credential must not hijack a pointer-less project", () => {
   let home: string;
   let projectDir: string;

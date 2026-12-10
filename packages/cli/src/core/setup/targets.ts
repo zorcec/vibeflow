@@ -35,6 +35,14 @@ export interface AgentTarget {
   install(o: {
     home: string;
     projectDir: string;
+    /**
+     * The project the follower should READ — the nearest ancestor holding
+     * `.vibeflow`, or null when the command ran outside a board. Distinct from
+     * `projectDir` (where files are installed), because those two are only the
+     * same when you happen to stand in your project when installing
+     * (ticket jnvy30lo180ttvxklp0m9vai).
+     */
+    boardProject?: string | null;
     project: boolean;
     force: boolean;
     dryRun: boolean;
@@ -253,7 +261,7 @@ const piTarget: AgentTarget = {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(
           path,
-          renderPiExtension(o.version, defaultCliEntry(), o.projectDir),
+          renderPiExtension(o.version, defaultCliEntry(), o.boardProject ?? o.projectDir),
           "utf-8",
         );
       }
@@ -689,6 +697,8 @@ export default function (pi) {
   // not spin. Reset by the first line it delivers (see the data handler).
   const RESTART_DELAYS = [1000, 2000, 5000, 15000, 30000, 60000];
   const MAX_RESTARTS = 8;
+  /** A follower must survive this long before it counts as healthy again. */
+  const HEALTHY_AFTER_MS = 15000;
 
   function scheduleRestart(why) {
     if (stopping || !enabled || restartTimer !== null) return;
@@ -730,7 +740,11 @@ export default function (pi) {
       // it elsewhere; a deleted install dir must not break the extension.
       const wanted = process.env.VIBEFLOW_NOTIFY_PROJECT || INSTALL_PROJECT;
       const cwd = wanted && existsSync(wanted) ? wanted : undefined;
-      spawned = spawn(command, args, { stdio: ["ignore", "pipe", "ignore"], ...(cwd ? { cwd } : {}) });
+      // stderr is CAPTURED, not discarded: the follower's only explanation for
+      // a failure ("Notification feed request failed: HTTP 403") is written
+      // there, and without it the panel showed a bare "stopped (exit 1)" and a
+      // reader had nothing to act on (ticket jnvy30lo180ttvxklp0m9vai).
+      spawned = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
     } catch (error) {
       warn(
         "vibeflow notifications could not start (" +
@@ -743,12 +757,27 @@ export default function (pi) {
     connected = true;
     failure = null;
     let buffered = "";
+    /** The follower's last stderr line — the reason, kept for the stop message. */
+    let lastStderr = "";
+    /** When this child started, so the backoff ladder resets on HEALTH, not on a line. */
+    const startedAt = Date.now();
+    if (spawned.stderr) {
+      spawned.stderr.setEncoding("utf8");
+      spawned.stderr.on("data", function (chunk) {
+        const lines = String(chunk).trim().split("\\n");
+        const tail = lines[lines.length - 1] || "";
+        if (tail.length > 0) lastStderr = tail.slice(0, 240);
+      });
+    }
     spawned.stdout.setEncoding("utf8");
     spawned.stdout.on("data", function (chunk) {
-      // A line means the follower is healthy again: reset the ladder so a later
-      // failure reports immediately instead of being muted by the latch.
-      restartAttempts = 0;
+      // HEALTH, not chatter, resets the LADDER: a CLI notice printed just
+      // before a crash used to reset it, so a permanently broken follower
+      // restarted every second, forever (ticket jnvy30lo180ttvxklp0m9vai).
+      // The latch is different — any delivered line means the child worked, so
+      // a later failure is news again.
       failureReported = false;
+      if (Date.now() - startedAt >= HEALTHY_AFTER_MS) restartAttempts = 0;
       buffered += chunk;
       const lines = buffered.split("\\n");
       buffered = lines.pop() || "";
@@ -777,10 +806,15 @@ export default function (pi) {
       // lf6egk9l), so a silent clean exit is exactly how the feed disappears
       // mid-session and nobody notices (ticket qjsgsnhue).
       const how = signal ? "signal " + signal : "exit " + code;
+      // The reason lives on the follower's stderr; without it this line was
+      // unactionable ("stopped (exit 1)" tells nobody that the board answered
+      // 403 because the install directory was not a project).
+      const why = lastStderr.length > 0 ? " — " + clip(lastStderr) : "";
       warn(
         "vibeflow notifications stopped (" +
           how +
           ")" +
+          why +
           (typeof lastEventTs === "string"
             ? " — restarting from the last delivered event"
             : " — restarting") +

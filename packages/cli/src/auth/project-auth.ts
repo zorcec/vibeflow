@@ -79,6 +79,35 @@ export async function resolveProjectAuth(
     pointer = null;
   }
   if (!pointer) {
+    // WALK UP, like git (ticket jnvy30lo180ttvxklp0m9vai). A CLI started inside
+    // a subdirectory of a project is still IN that project: without this, a
+    // follower launched with cwd=<repo>/packages/cli read no pointer, sent no
+    // credential, got HTTP 403 from the board and restarted in a loop. Explicit
+    // flags and env vars still win — this only fills a gap the caller left.
+    const enclosing = findEnclosingProject(abs);
+    if (enclosing !== null) {
+      let enclosingPointer: { apiUrl: string; id: string } | null = null;
+      try {
+        enclosingPointer = readProjectPointer(enclosing);
+      } catch {
+        enclosingPointer = null;
+      }
+      if (enclosingPointer !== null) {
+        // The resolved projectDir is the ENCLOSING one, not the subdirectory we
+        // were started in: every downstream reader (the board-scope header, the
+        // feed's board id, the store path) derives from it, and a token without
+        // its board is exactly the 403 this walk-up exists to avoid.
+        return {
+          apiUrl,
+          projectDir: enclosing,
+          mode: "saas",
+          unlinked: false,
+          token: (await readCredential(enclosingPointer.apiUrl))?.token ?? null,
+          workspaceId: enclosingPointer.id,
+          notice: null,
+        };
+      }
+    }
     return {
       ...base,
       mode: "local",
@@ -136,6 +165,27 @@ export async function resolveProjectAuth(
     workspaceId: pointer.id,
     notice: null,
   };
+}
+
+
+/**
+ * The nearest ANCESTOR (never `dir` itself) holding a project pointer. Bounded
+ * so a pathological tree cannot make this walk forever, and never past the
+ * filesystem root.
+ */
+export function findEnclosingProject(dir: string): string | null {
+  let current = dir;
+  for (let depth = 0; depth < 32; depth += 1) {
+    const parent = resolve(current, "..");
+    if (parent === current) return null;
+    current = parent;
+    try {
+      if (readProjectPointer(current) !== null) return current;
+    } catch {
+      // an unreadable pointer is not this walk's problem
+    }
+  }
+  return null;
 }
 
 // ── Legacy global token: ignored, announced once ──────────────────────────

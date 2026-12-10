@@ -45,6 +45,15 @@ export type NotificationTarget = "local" | "online";
  */
 export const NOTIFICATIONS_POLL_INTERVAL_MS = 2000;
 
+/**
+ * How long a FOLLOWER waits after a terminal failure before trying again
+ * (ticket jnvy30lo180ttvxklp0m9vai). Terminal means "this cannot work until
+ * something outside changes" — a wrong project, an expired credential — so the
+ * retry is slow on purpose: the process stays alive (a supervisor that restarts
+ * a dead follower turns this into a restart storm) and one line says why.
+ */
+export const NOTIFICATIONS_TERMINAL_RETRY_MS = 60_000;
+
 /** The v0 route of the feed. The local board serves the same body on `/api/notifications`. */
 export const NOTIFICATIONS_V0_PATH = "/api/v0/notifications";
 

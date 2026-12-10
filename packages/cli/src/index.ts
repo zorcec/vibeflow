@@ -35,6 +35,7 @@ import {
 } from "./core/notifications.js";
 import {
   NOTIFICATIONS_POLL_INTERVAL_MS,
+  NOTIFICATIONS_TERMINAL_RETRY_MS,
   fetchNotifications,
   resolveOnlineAccess,
   type NotificationTarget,
@@ -71,6 +72,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { resolveAgentIdentity } from "./core/agent-identity.js";
 import { createStreamAdapter } from "./core/agents/stream-adapter.js";
+import { findProjectDir } from "./pi-extension/real-deps.js";
 import { nextStoredStream, resolveStreamEnabled } from "./core/agent-stream-setting.js";
 import { createNotificationCoalescer } from "./core/notifications-coalesce.js";
 import {
@@ -8333,33 +8335,9 @@ async function followNotifications(
       setTimeout(resolve, ms);
     });
 
-  /**
-   * The end of a follower that cannot work: stop watching, close the child,
-   * report the reason. Only reached for a failure waiting cannot fix.
-   */
-  const tearDown = async (
-    code: string,
-    message: string,
-  ): Promise<{ ok: false; code: string; message: string }> => {
-    stopHeartbeat();
-    // A terminal failure ends the follower just like Ctrl-C does, so the same
-    // rule holds: a buffered burst is delivered, never dropped on the floor.
-    coalescer.flushAll();
-    if (pendingRegistration !== null) await pendingRegistration;
-    if (registeredTarget !== null) {
-      await unregisterNotificationSubscriber(
-        projectDir,
-        registeredTarget,
-        subscriber.subscriberId,
-      );
-    }
-    try {
-      child?.stdin?.end();
-    } catch {
-      /* already closed */
-    }
-    return { ok: false, code, message };
-  };
+  // `tearDown` used to END the follower on a terminal failure. It is gone with
+  // that behaviour (ticket jnvy30lo180ttvxklp0m9vai): `stop()` above is the one
+  // way out, and flushing/unregistering on a failure would undo the fix.
 
   let cursor = opts.since;
   let target: NotificationTarget | undefined = opts.target;
@@ -8441,7 +8419,26 @@ async function followNotifications(
         continue;
       }
       if (isTerminalNotificationFailure(result)) {
-        return tearDown(result.code, result.message);
+        // A FOLLOWER MUST NOT DIE (ticket jnvy30lo180ttvxklp0m9vai). The pi
+        // extension restarts a follower that exits, so a terminal board failure
+        // — 403 from a wrong project, an expired credential — became a restart
+        // storm in the owner's footer instead of one readable sentence. Say it
+        // once, then keep the process alive on a slow retry: the moment the
+        // cause is fixed the same process recovers, with no restart at all.
+        if (!failureReported) {
+          failureReported = true;
+          console.error(
+            chalk.yellow(
+              "! feed: " +
+                result.message +
+                " — the follower stays up and retries every " +
+                NOTIFICATIONS_TERMINAL_RETRY_MS / 1000 +
+                " s (fix the cause and it resumes by itself)",
+            ),
+          );
+        }
+        await sleep(NOTIFICATIONS_TERMINAL_RETRY_MS);
+        continue;
       }
       failures += 1;
       if (!failureReported) {
@@ -9480,6 +9477,10 @@ program
         const scope = {
           home,
           projectDir,
+          // The follower must read the BOARD, not the directory the install
+          // happened to run in: from a package folder the hosted feed answers
+          // 403 and the extension restarts forever (jnvy30lo180ttvxklp0m9vai).
+          boardProject: findProjectDir(process.cwd()),
           project: opts.project === true,
         };
         const targets = getTargets();
