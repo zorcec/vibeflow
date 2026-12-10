@@ -33,11 +33,16 @@ import {
   type ChatPanelStatus,
   type ChatToolCall,
 } from "../../ChatPanel";
+import { framesToParts, groupFrames } from "./shared/chatParts";
 import {
   historyFor,
   readChatTranscripts,
   writeChatTranscript,
 } from "./shared/chatTranscriptCache";
+
+// groupFrames lives in shared/chatParts (one implementation of the delta-run
+// merge); re-exported here because the panel's tests import it from this module.
+export { groupFrames };
 
 /** A frame as this panel renders it — the shared contract's shape, verbatim. */
 export type ChatFrame = StreamFrame;
@@ -86,48 +91,6 @@ const APPROVALS: ChatApproval[] = [];
 const noop = (): void => {};
 
 /** A row this panel maps: a single frame, or one run of consecutive deltas. */
-type FrameRow = { kind: "run"; frames: ChatFrame[] } | { kind: "single"; frame: ChatFrame };
-
-/**
- * Consecutive `delta` frames become ONE flowing block of text, not a line each
- * (ticket lfet6oktymbs6hj1hpwb3w2h): the extension batches at 100 ms, so a
- * sentence arrives as many small frames and a row per frame rendered the reply
- * as ~4-word lines. The merge happens HERE, as a pure function of the ordered
- * frame list: every viewer computes the same rows from the same frames, so two
- * panels still agree about line breaks.
- *
- * Any non-delta frame ends the run. A `message` frame whose text equals the
- * run it follows is a SETTLEMENT, not new content: the pi extension ends a
- * turn by sending the whole accumulated reply (pi's `message_end`), which the
- * viewer has already read as deltas. The message KEEPS the row and the run it
- * repeats is dropped (dag86qw8bk9wp0owwesd2s1i — in ChatPanel's vocabulary
- * the settled message is the persistent copy and the run was only ever the
- * streaming one), so the reply still prints exactly once. The local adapter
- * settles with an EMPTY `message` (pi-rpc.ts), which never equals a non-empty
- * run and still renders as the turn boundary, so both harnesses look the same
- * on screen.
- */
-function groupFrames(frames: ChatFrame[]): FrameRow[] {
-  const rows: FrameRow[] = [];
-  let run: ChatFrame[] = [];
-  const flush = (dropRun: boolean): void => {
-    if (run.length > 0 && !dropRun) rows.push({ kind: "run", frames: run });
-    run = [];
-  };
-  for (const frame of frames) {
-    if (frame.kind === "delta") {
-      run.push(frame);
-      continue;
-    }
-    const runText = run.map((delta) => delta.text ?? "").join("");
-    const settlesRun =
-      frame.kind === "message" && run.length > 0 && frame.text === runText;
-    flush(settlesRun);
-    rows.push({ kind: "single", frame });
-  }
-  flush(false);
-  return rows;
-}
 
 interface MappedChat {
   messages: ChatMessage[];

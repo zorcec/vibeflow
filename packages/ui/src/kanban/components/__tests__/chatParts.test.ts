@@ -1,0 +1,196 @@
+/**
+ * framesToParts — the chat's rendering contract as data (ticket
+ * iq4q4j72bexmofkzmueiq6wc; owner-approved adoption of the shadcn AI Elements
+ * `Tool`/`Reasoning` pattern as a typed model).
+ *
+ * Every rule in `chatParts.ts`'s header is pinned here, because the parts ARE
+ * the transcript: two hosts that render from these parts cannot disagree about
+ * what a tool call was doing, whether a reply is still streaming, or which call
+ * an approval belongs to.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  EMPTY_CLOSED,
+  EMPTY_SILENT,
+  EMPTY_WAITING,
+  framesToParts,
+  groupFrames,
+  type ChatPart,
+  type FramesToPartsOptions,
+} from "../shared/chatParts";
+import type { ChatFrame } from "../AgentStreamChat";
+
+const at = "2026-12-10T10:00:00.000Z";
+
+function frame(seq: number, kind: ChatFrame["kind"], extra: Partial<ChatFrame> = {}): ChatFrame {
+  return { seq, at, kind, role: "agent", ...extra } as ChatFrame;
+}
+const delta = (seq: number, text: string) => frame(seq, "delta", { text });
+
+/** The minimal options a settled, live chat needs. */
+const base = (over: Partial<FramesToPartsOptions> = {}): FramesToPartsOptions => ({
+  waiting: false,
+  closedReason: null,
+  approvals: [],
+  ...over,
+});
+
+const kinds = (parts: ChatPart[]) => parts.map((part) => part.kind);
+const textOf = (part: ChatPart | undefined) =>
+  part !== undefined && part.kind === "text" ? part : undefined;
+const stateOf = (part: ChatPart | undefined) =>
+  part !== undefined && part.kind === "tool" ? part.state : undefined;
+
+describe("framesToParts — text", () => {
+  it("merges a run of deltas into ONE streaming text part", () => {
+    const parts = framesToParts([delta(1, "hello "), delta(2, "there")], base());
+    expect(kinds(parts)).toEqual(["text"]);
+    expect(parts[0]).toMatchObject({ role: "assistant", text: "hello there", streaming: true });
+  });
+
+  it("drops the run a settling message repeats — the reply prints once", () => {
+    // pi ends a turn with the whole accumulated reply. The viewer already read
+    // it as deltas, so the settled MESSAGE is the persistent copy and the run
+    // it repeats is dropped (dag86qw8bk9wp0owwesd2s1i).
+    const parts = framesToParts(
+      [delta(1, "hello "), delta(2, "there"), frame(3, "message", { text: "hello there" })],
+      base(),
+    );
+    expect(kinds(parts)).toEqual(["text"]);
+    expect(textOf(parts[0])).toMatchObject({ text: "hello there", streaming: false });
+    expect(parts.filter((part) => part.kind === "text")).toHaveLength(1);
+  });
+
+  it("keeps a message that does NOT repeat the run", () => {
+    const parts = framesToParts([delta(1, "part"), frame(2, "message", { text: "whole" })], base());
+    expect(parts.map((part) => (part.kind === "text" ? part.text : ""))).toEqual(["part", "whole"]);
+  });
+
+  it("marks a user frame as the user's, settled", () => {
+    const parts = framesToParts([frame(1, "user", { text: "run the tests" })], base());
+    expect(parts[0]).toMatchObject({ kind: "text", role: "user", streaming: false });
+  });
+
+  it("dedupes a replayed seq and never re-orders", () => {
+    const ordered = framesToParts(
+      [delta(2, "second"), delta(1, "first")].sort((a, b) => a.seq - b.seq).concat(delta(2, "second")),
+      base(),
+    );
+    expect(textOf(ordered[0])?.text).toBe("firstsecond");
+    // First occurrence wins even when handed out of order.
+    const replay = framesToParts([delta(1, "one"), delta(1, "ONE")], base());
+    expect(textOf(replay[0])?.text).toBe("one");
+  });
+});
+
+describe("framesToParts — tools and the AI Elements state vocabulary", () => {
+  it("derives running / output / error from the frame", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "tool", { tool: { name: "bash", status: "running" } }),
+        frame(2, "tool", { tool: { name: "bash", status: "ok" } }),
+        frame(3, "tool", { tool: { name: "bash", status: "error" } }),
+      ],
+      base(),
+    );
+    expect(parts.filter((part) => part.kind === "tool").map(stateOf)).toEqual([
+      "running",
+      "output",
+      "error",
+    ]);
+  });
+
+  it("stamps the MOST RECENT call of a name with its pending approval", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "tool", { tool: { name: "bash", status: "ok" } }),
+        frame(2, "tool", { tool: { name: "bash", status: "running" } }),
+      ],
+      base({ approvals: [{ approvalId: "ap1", toolName: "bash", argsSummary: "{}" }] }),
+    );
+    const states = parts.filter((part) => part.kind === "tool").map(stateOf);
+    expect(states).toEqual(["output", "approval-requested"]);
+    // …and the approval rides along as a part, for the card.
+    expect(kinds(parts).at(-1)).toBe("approval");
+  });
+
+  it("lets a denial win over everything — the call never ran", () => {
+    const parts = framesToParts([frame(1, "tool", { tool: { name: "write", status: "running" } })], base({
+      deniedApprovals: [{ approvalId: "ap2", toolName: "write", argsSummary: "{}" }],
+    }));
+    expect(stateOf(parts[0])).toBe("denied");
+    // A denied approval must NOT offer its buttons again.
+    expect(kinds(parts)).not.toContain("approval");
+  });
+
+  it("ignores a tool frame with no payload", () => {
+    expect(kinds(framesToParts([frame(1, "tool")], base()))).toEqual([]);
+  });
+});
+
+describe("framesToParts — reasoning", () => {
+  it("turns a thinking phase into ONE reasoning part and ONE line", () => {
+    // Two markers can arrive for one phase (batched deltas); two "thinking"
+    // transcript lines is exactly the noise the part exists to avoid.
+    const parts = framesToParts(
+      [frame(1, "status", { text: "thinking" }), frame(2, "status", { text: "thinking" }), delta(3, "answer")],
+      base(),
+    );
+    const reasoning = parts.filter((part) => part.kind === "reasoning");
+    expect(reasoning).toHaveLength(1);
+    expect(reasoning[0]).toMatchObject({ state: "done" });
+    expect(kinds(parts)).toEqual(["reasoning", "status", "text"]);
+  });
+
+  it("leaves the newest marker to the pulse (no duplicate line)", () => {
+    const parts = framesToParts([frame(1, "status", { text: "thinking" })], base());
+    expect(kinds(parts)).toEqual(["reasoning"]);
+    expect(parts[0]).toMatchObject({ state: "thinking" });
+  });
+
+  it("carries reasoning text when a harness sends it", () => {
+    const parts = framesToParts(
+      [frame(1, "status", { text: "thinking", meta: { reasoning: "considering the plan" } })],
+      base(),
+    );
+    expect(parts[0]).toMatchObject({ kind: "reasoning", text: "considering the plan" });
+  });
+});
+
+describe("framesToParts — status, close and empty states", () => {
+  it("drops the chat's own live acknowledgement", () => {
+    expect(kinds(framesToParts([frame(1, "status", { text: "live" })], base()))).toEqual([]);
+  });
+
+  it("marks a transport refusal as an error tone", () => {
+    const parts = framesToParts([frame(1, "status", { text: "STREAM_CHAT_VIEW_ONLY" })], base());
+    expect(parts[0]).toMatchObject({ kind: "status", tone: "error" });
+  });
+
+  it("folds a close frame away — the host owns the closed status", () => {
+    expect(kinds(framesToParts([frame(1, "close", { text: "agent-gone" })], base()))).toEqual([]);
+  });
+
+  it("carries the honest empty states", () => {
+    expect(framesToParts([], base({ waiting: true }))[0]).toMatchObject({ text: EMPTY_WAITING });
+    expect(framesToParts([], base({ waiting: true, closedReason: "gone" }))[0]).toMatchObject({
+      text: EMPTY_CLOSED,
+    });
+    expect(framesToParts([], base())[0]).toMatchObject({ text: EMPTY_SILENT });
+  });
+});
+
+describe("groupFrames — one implementation of the delta-run merge", () => {
+  it("splits a run at a non-delta frame and drops only an identical settle", () => {
+    const rows = groupFrames([
+      delta(1, "a"),
+      delta(2, "b"),
+      frame(3, "tool", { tool: { name: "bash", status: "ok" } }),
+      delta(4, "c"),
+      frame(5, "message", { text: "c" }),
+    ]);
+    // The final message settles "c", so its run disappears and the message is
+    // its own row: run | tool | message.
+    expect(rows.map((row) => row.kind)).toEqual(["run", "single", "single"]);
+  });
+});

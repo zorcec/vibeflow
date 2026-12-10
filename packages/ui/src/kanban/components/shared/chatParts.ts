@@ -1,0 +1,334 @@
+/**
+ * chatParts — the typed parts model the chat renders from (ticket
+ * iq4q4j72bexmofkzmueiq6wc, owner-approved adoption of the shadcn AI Elements
+ * `Tool`/`Reasoning` pattern as a typed model: no runtime dependency, no
+ * Tailwind utility soup).
+ *
+ * WHY PARTS AND NOT PROPS: ChatPanel's `messages`/`streamingText`/`approvals`
+ * props describe the transcript as the HOST happened to accumulate it, so every
+ * host re-derives tool states, streaming and approval placement itself. A
+ * ChatPart list is that derivation AS ONE PURE FUNCTION — `framesToParts` —
+ * computed from the ordered frames, so the board, the overlay and any future
+ * host render the identical transcript from the identical input. This module is
+ * deliberately React-free: it is data in, data out, unit-testable without a
+ * DOM (the rendering lives in ChatPanel.tsx).
+ *
+ * THE MAPPING RULES (all of them — the tests pin each):
+ *   · dedupe by `seq` — FIRST occurrence wins — and NEVER re-order: `seq` is
+ *     the server's order; the caller sorts, this function only drops repeats
+ *     (a reconnect replay must not print a line twice).
+ *   · a run of consecutive `delta` frames becomes ONE `text` part, joined; it
+ *     is `streaming` (caret attached) only while it is the LAST part — the
+ *     run a settled `message` repeats is dropped (groupFrames, below).
+ *   · `message`/`user` frames become `text` parts (assistant/user), settled.
+ *   · a `tool` frame becomes a `tool` part whose state derives from the frame:
+ *     `running` → `running`, `ok` → `output`, `error` → `error` — then the
+ *     approvals refine it: the MOST RECENT tool part matching a pending
+ *     approval's `toolName` → `approval-requested`; matching a DENIED approval
+ *     → `denied` (a denial is the terminal answer, so it wins over pending).
+ *   · a `status "thinking"` frame (pi's `thinking_delta` phase marker) becomes
+ *     ONE `reasoning` part — consecutive markers merge into the same part,
+ *     `state: "thinking"` until any later frame ends the phase (`"done"`), and
+ *     `text` only when a harness sends reasoning content (`meta.reasoning` —
+ *     pi never does, it announces the phase and drops the content). The marker
+ *     ALSO stays a `status` part — the transcript line it has always been —
+ *     EXCEPT while it is the newest frame, where it is consumed by the pulse
+ *     (today's `frame === newest && thinking` drop, unchanged).
+ *   · other `status`/`system` frames become `status` parts; an error-looking
+ *     refusal (`STREAM_CHAT_*`) gets `tone: "error"`, everything else `info`.
+ *     The chat's own `live` acknowledgement is dropped (jrpnca2zez2vlvo4be4xcyyz).
+ *   · a `close` frame becomes NO part — it folds into the panel's closed
+ *     status, which the host derives (mapFramesToChat in AgentStreamChat.tsx).
+ *   · pending `approvals` become `approval` parts, appended last — exactly
+ *     where ChatPanel has always rendered them.
+ *   · an empty frame list becomes ONE `status` part carrying the honest empty
+ *     state (waiting/silent/closed), same copy as the messages path.
+ */
+import type { ChatFrame } from "../AgentStreamChat";
+import type { ChatApproval, ChatToolCall } from "../../../ChatPanel";
+
+/** The AI Elements tool-call state vocabulary (research a7781q0u4o9nzvx5rgyigify). */
+export type ToolState =
+  | "input-streaming"
+  | "running"
+  | "output"
+  | "error"
+  | "approval-requested"
+  | "denied";
+
+export type ChatPart =
+  | { kind: "text"; id: string; role: "user" | "assistant"; text: string; streaming: boolean }
+  | { kind: "reasoning"; id: string; state: "thinking" | "done"; text?: string }
+  | { kind: "tool"; id: string; call: ChatToolCall; state: ToolState }
+  | { kind: "status"; id: string; text: string; tone: "info" | "error" }
+  | { kind: "approval"; id: string; approval: ChatApproval };
+
+/** What `framesToParts` needs from the host beyond the frames themselves. */
+export interface FramesToPartsOptions {
+  /** The panel has produced nothing yet — picks the honest empty copy. */
+  waiting: boolean;
+  /** Why the stream closed, or null while it lives (the empty-state copy). */
+  closedReason: string | null;
+  /** Pending approvals (the host's ChatPanel `approvals` prop). */
+  approvals: ChatApproval[];
+  /**
+   * Approvals the human answered DENY. They produce no card (already
+   * answered) but stamp the tool line they stalled as `denied`, so the
+   * transcript keeps saying WHY that call never ran.
+   */
+  deniedApprovals?: ChatApproval[];
+}
+
+/** The honest states of a chat that has produced nothing yet, verbatim. */
+export const EMPTY_WAITING = "Opening a fresh session — nothing is sent to the agent until now.";
+export const EMPTY_SILENT = "No output yet.";
+export const EMPTY_CLOSED = "The stream closed before the agent said anything.";
+
+/** pi's `thinking_delta` phase marker — one status frame per thinking phase. */
+const THINKING_MARKER = "thinking";
+
+/** A refusal the transport spells as a code — error tone, not quiet info. */
+const REFUSAL_PREFIX = "STREAM_CHAT_";
+
+/** One frame → one row: a single frame, or one run of consecutive deltas. */
+export type FrameRow = { kind: "run"; frames: ChatFrame[] } | { kind: "single"; frame: ChatFrame };
+
+/**
+ * Consecutive `delta` frames become ONE flowing block of text, not a line each
+ * (ticket lfet6oktymbs6hj1hpwb3w2h): the extension batches at 100 ms, so a
+ * sentence arrives as many small frames and a row per frame rendered the reply
+ * as ~4-word lines. The merge happens HERE, as a pure function of the ordered
+ * frame list: every viewer computes the same rows from the same frames, so two
+ * panels still agree about line breaks.
+ *
+ * Any non-delta frame ends the run. A `message` frame whose text equals the
+ * run it follows is a SETTLEMENT, not new content: the pi extension ends a
+ * turn by sending the whole accumulated reply (pi's `message_end`), which the
+ * viewer has already read as deltas. The message KEEPS the row and the run it
+ * repeats is dropped (dag86qw8bk9wp0owwesd2s1i), so the reply still prints
+ * exactly once. The local adapter settles with an EMPTY `message` (pi-rpc.ts),
+ * which never equals a non-empty run and still renders as the turn boundary.
+ */
+export function groupFrames(frames: ChatFrame[]): FrameRow[] {
+  const rows: FrameRow[] = [];
+  let run: ChatFrame[] = [];
+  const flush = (dropRun: boolean): void => {
+    if (run.length > 0 && !dropRun) rows.push({ kind: "run", frames: run });
+    run = [];
+  };
+  for (const frame of frames) {
+    if (frame.kind === "delta") {
+      run.push(frame);
+      continue;
+    }
+    const runText = run.map((delta) => delta.text ?? "").join("");
+    const settlesRun =
+      frame.kind === "message" && run.length > 0 && frame.text === runText;
+    flush(settlesRun);
+    rows.push({ kind: "single", frame });
+  }
+  flush(false);
+  return rows;
+}
+
+/** First occurrence of each `seq` wins; input order is never changed. */
+function dedupeBySeq(frames: ChatFrame[]): ChatFrame[] {
+  const seen = new Set<number>();
+  const out: ChatFrame[] = [];
+  for (const frame of frames) {
+    if (seen.has(frame.seq)) continue;
+    seen.add(frame.seq);
+    out.push(frame);
+  }
+  return out;
+}
+
+function textPart(frame: ChatFrame, streaming: boolean): ChatPart {
+  return {
+    kind: "text",
+    id: `frame-${frame.seq}`,
+    role: frame.kind === "user" ? "user" : "assistant",
+    text: frame.text ?? "",
+    streaming,
+  };
+}
+
+function statusPart(frame: ChatFrame): ChatPart {
+  const text = frame.text ?? "";
+  return {
+    kind: "status",
+    id: `frame-${frame.seq}`,
+    text,
+    tone: text.startsWith(REFUSAL_PREFIX) ? "error" : "info",
+  };
+}
+
+function toolPart(frame: ChatFrame): Extract<ChatPart, { kind: "tool" }> | null {
+  const tool = frame.tool;
+  // A tool frame without a payload has no call to show — the old messages
+  // path drew an empty bubble for it; there is nothing honest to render.
+  if (tool === undefined) return null;
+  const call: ChatToolCall = {
+    toolCallId: `frame-${frame.seq}`,
+    toolName: tool.name,
+    // `detail` is the only payload a tool frame carries — it becomes the
+    // card's args preview (the mapping's argsSummary).
+    args: tool.detail ?? {},
+    done: tool.status !== "running",
+    isError: tool.status === "error",
+  };
+  const state: ToolState =
+    tool.status === "running" ? "running" : tool.status === "ok" ? "output" : "error";
+  return { kind: "tool", id: `frame-${frame.seq}`, call, state };
+}
+
+/** The reasoning content a harness MAY attach; pi sends the bare marker. */
+function reasoningText(frame: ChatFrame): string | undefined {
+  const reasoning = frame.meta?.reasoning;
+  return typeof reasoning === "string" && reasoning.length > 0 ? reasoning : undefined;
+}
+
+/**
+ * Stamp the MOST RECENT tool part with this name — an approval belongs to the
+ * call it is about, not to every earlier run of the same tool.
+ */
+function markLastTool(
+  parts: ChatPart[],
+  toolName: string,
+  state: ToolState,
+): void {
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const part = parts[i];
+    if (part?.kind === "tool" && part.call.toolName === toolName) {
+      part.state = state;
+      return;
+    }
+  }
+}
+
+/**
+ * FRAMES → PARTS. Pure, ordered, deduped — the whole mapping contract in the
+ * file header. The host keeps deriving the panel's CLOSED status separately
+ * (a close frame is not a part), and passes the result to ChatPanel's
+ * optional `parts` prop; without `parts` ChatPanel renders `messages` as
+ * before, so hosts migrate one at a time.
+ */
+export function framesToParts(
+  frames: ChatFrame[],
+  opts: FramesToPartsOptions,
+): ChatPart[] {
+  const unique = dedupeBySeq(frames);
+  if (unique.length === 0) {
+    return [
+      {
+        kind: "status",
+        id: "empty",
+        text: opts.waiting
+          ? opts.closedReason !== null
+            ? EMPTY_CLOSED
+            : EMPTY_WAITING
+          : EMPTY_SILENT,
+        tone: "info",
+      },
+    ];
+  }
+
+  const rows = groupFrames(unique);
+  const parts: ChatPart[] = [];
+  const lastRow = rows.length - 1;
+  // The reasoning part the current thinking phase is writing into; any later
+  // frame ends the phase and flips it to "done" (the part object IS the one
+  // already in `parts`).
+  let openReasoning: Extract<ChatPart, { kind: "reasoning" }> | null = null;
+  const endPhase = (): void => {
+    if (openReasoning !== null) {
+      openReasoning.state = "done";
+      openReasoning = null;
+    }
+  };
+
+  rows.forEach((row, index) => {
+    if (row.kind === "run") {
+      endPhase();
+      const text = row.frames.map((delta) => delta.text ?? "").join("");
+      parts.push({
+        kind: "text",
+        id: `run-${row.frames[0]?.seq ?? 0}`,
+        role: "assistant",
+        text,
+        streaming: index === lastRow,
+      });
+      return;
+    }
+    const frame = row.frame;
+    switch (frame.kind) {
+      case "close":
+        endPhase(); // folded into the panel's closed status, never a part
+        return;
+      case "message":
+      case "user":
+        endPhase();
+        parts.push(textPart(frame, false));
+        return;
+      case "tool": {
+        endPhase();
+        const part = toolPart(frame);
+        if (part !== null) parts.push(part);
+        return;
+      }
+      case "system":
+        endPhase();
+        parts.push(statusPart(frame));
+        return;
+      case "status": {
+        // The open acknowledgement is not a line of the transcript
+        // (jrpnca2zez2vlvo4be4xcyyyz); genuine status lines still render.
+        if (frame.text === "live") {
+          endPhase();
+          return;
+        }
+        if (frame.text === THINKING_MARKER) {
+          if (openReasoning !== null) {
+            // Same phase, another marker — one reasoning part, ever, and NO
+            // second transcript line: the batch may deliver several markers
+            // for one phase, and a stack of "thinking" lines is exactly the
+            // noise this part exists to avoid.
+            openReasoning.text ??= reasoningText(frame);
+          } else {
+            openReasoning = {
+              kind: "reasoning",
+              id: `frame-${frame.seq}`,
+              state: "thinking",
+              ...(reasoningText(frame) === undefined ? {} : { text: reasoningText(frame) }),
+            };
+            parts.push(openReasoning);
+            // The phase marker keeps its transcript line — except while it is
+            // the newest frame, where the pulse consumes it.
+            if (index !== lastRow) parts.push(statusPart(frame));
+          }
+          return;
+        }
+        endPhase();
+        parts.push(statusPart(frame));
+        return;
+      }
+      default:
+        endPhase();
+        return;
+    }
+  });
+
+  // Approvals refine the tool line they belong to (most recent matching
+  // call), then ride along as parts — pending ones only: a denied approval
+  // already has its answer and must not offer the buttons again.
+  for (const approval of opts.approvals) {
+    markLastTool(parts, approval.toolName, "approval-requested");
+  }
+  for (const approval of opts.deniedApprovals ?? []) {
+    markLastTool(parts, approval.toolName, "denied");
+  }
+  for (const approval of opts.approvals) {
+    parts.push({ kind: "approval", id: approval.approvalId, approval });
+  }
+  return parts;
+}
