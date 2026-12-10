@@ -94,6 +94,20 @@
   flex-direction: column;
   gap: 10px;
 }
+/* A system row: the board speaking (refusals, "closed · <reason>"), centred
+   and quiet — never an avatar and a bubble, which read as the agent's words
+   (jrpnca2zez2vlvo4be4xcyyyz). */
+.vf-chat-system {
+  align-self: center;
+  max-width: 92%;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--vibeflow-chat-system, var(--t-text-muted));
+  overflow-wrap: anywhere;
+}
+
 .vf-chat-msg {
   display: flex;
   gap: 8px;

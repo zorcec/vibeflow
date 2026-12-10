@@ -61,6 +61,26 @@ describe("ChatPanel", () => {
     expect(card).toHaveAttribute("data-done", "true");
   });
 
+  it("renders a system row as a quiet line, never as the agent's bubble", () => {
+    // The board speaks too ("closed · forbidden", a refusal, "package manager in
+    // use"). Attributed to the agent, those read as model output
+    // (jrpnca2zez2vlvo4be4xcyyyz).
+    renderPanel(
+      baseProps({
+        messages: [
+          { id: "s1", role: "system", text: "closed · forbidden" },
+          { id: "a1", role: "assistant", text: "on it" },
+        ],
+      }),
+    );
+    const line = screen.getByTestId("chat-system-line");
+    expect(line).toHaveTextContent("closed · forbidden");
+    // No avatar, no bubble: exactly one bubble on the panel, the assistant's.
+    expect(line.querySelector(".vf-chat-avatar")).toBeNull();
+    expect(line.querySelector(".vf-chat-bubble")).toBeNull();
+    expect(document.querySelectorAll(".vf-chat-bubble")).toHaveLength(1);
+  });
+
   it("shows streaming text with the caret while streaming", () => {
     renderPanel(baseProps({ streamingText: "partial…" }));
     const el = screen.getByTestId("chat-streaming");

@@ -186,6 +186,14 @@ function mapFramesToChat(
       const frame = row.frame;
       if (frame.kind === "close") return; // folded into status/statusMessage
       if (frame === newest && thinking) return; // consumed by the pulse
+      // The OPEN ACKNOWLEDGEMENT is not a message from the agent. Every chat
+      // begins with a `live` status frame (the adapter's "the session is
+      // attached" signal) and the panel header already shows `live` — the
+      // transcript repeated it in a bubble carrying the agent's avatar and its
+      // copy/edit actions, which reads as the agent having replied with the
+      // word "live" (jrpnca2zez2vlvo4be4xcyyyz). Genuine status lines
+      // (refusals, "closed · <reason>") still come through below.
+      if (frame.kind === "status" && frame.text === "live") return;
       messages.push(frameToMessage(frame));
     });
   }

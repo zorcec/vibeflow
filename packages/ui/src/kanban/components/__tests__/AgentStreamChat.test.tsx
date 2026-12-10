@@ -55,9 +55,15 @@ function frame(seq: number, text: string, kind: ChatFrame["kind"] = "message"): 
   return { seq, at: "2026-12-06T10:00:00.000Z", kind, role: "agent", text };
 }
 
-/** Every rendered transcript line, in DOM order (bubbles carry no frame attrs). */
+/**
+ * Every rendered transcript line, in DOM order (bubbles carry no frame attrs).
+ * A system line is a transcript line too — it just renders quietly instead of
+ * as the agent's bubble.
+ */
 function transcriptTexts(): Array<string | null> {
-  return [...document.querySelectorAll(".vf-chat-text")].map((el) => el.textContent);
+  return [...document.querySelectorAll(".vf-chat-text, .vf-chat-system")].map(
+    (el) => el.textContent,
+  );
 }
 
 afterEach(() => {
@@ -86,6 +92,26 @@ describe("AgentStreamChat", () => {
     // dedupe are asserted on the rendered transcript instead: exactly these
     // two lines, in seq order, "second" once.
     expect(transcriptTexts()).toEqual(["first", "second"]);
+  });
+
+  it("does not put the chat's own open acknowledgement in the transcript", async () => {
+    // Every chat starts with a `live` status frame — the adapter saying the
+    // session is attached. The header already shows it; as a message it read as
+    // the agent replying with the word "live" (jrpnca2zez2vlvo4be4xcyyyz).
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
+    );
+    t.push([{ seq: 1, kind: "status", text: "live" }]);
+    t.push([frame(2, "reading the spec")]);
+    await screen.findByText("reading the spec");
+    expect(transcriptTexts()).toEqual(["reading the spec"]);
+
+    // A status line that says something the header does not still appears —
+    // as a quiet system row, not the agent's bubble.
+    t.push([{ seq: 3, kind: "status", text: "STREAM_CHAT_VIEW_ONLY" }]);
+    const systemLine = await screen.findByTestId("chat-system-line");
+    expect(systemLine).toHaveTextContent("STREAM_CHAT_VIEW_ONLY");
   });
 
   it("sends a typed line to the transport and clears the field", () => {

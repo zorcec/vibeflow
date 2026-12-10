@@ -277,7 +277,16 @@ export function ChatPanel({
       )}
 
       <div ref={listRef} className="vf-chat-list" data-testid="chat-messages">
-        {messages.map((m) => (
+        {messages.map((m) =>
+          // A SYSTEM row is the board talking, not the agent: it gets a muted
+          // line instead of an avatar and a bubble, so "closed · <reason>" or a
+          // refusal cannot be misread as the agent having said it
+          // (jrpnca2zez2vlvo4be4xcyyyz).
+          m.role === "system" ? (
+            <div key={m.id} className="vf-chat-system" data-testid="chat-system-line">
+              {m.text.length > 0 && renderChatMarkdown(m.text)}
+            </div>
+          ) : (
           <div key={m.id} className={`vf-chat-msg vf-chat-msg-${m.role}`}>
             <span className="vf-chat-avatar" aria-hidden="true">
               {m.role === "user" ? <User size={13} /> : <Bot size={13} />}
@@ -291,7 +300,8 @@ export function ChatPanel({
               ))}
             </div>
           </div>
-        ))}
+          ),
+        )}
         {(streamingText.length > 0 || thinking === true) && (
           <div className="vf-chat-msg vf-chat-msg-assistant">
             <span className="vf-chat-avatar" aria-hidden="true">
