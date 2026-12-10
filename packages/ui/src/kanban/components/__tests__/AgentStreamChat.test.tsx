@@ -68,6 +68,10 @@ function transcriptTexts(): Array<string | null> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // The panel now rehydrates its agent's conversation from sessionStorage
+  // (j0pdujxqahbncilwyhmoa0mn), so one test's transcript would otherwise open
+  // the next test's panel with history it never sent.
+  sessionStorage.clear();
 });
 
 describe("AgentStreamChat", () => {
@@ -112,6 +116,70 @@ describe("AgentStreamChat", () => {
     t.push([frame(3, "STREAM_CHAT_VIEW_ONLY", "status")]);
     const systemLine = await screen.findByTestId("chat-system-line");
     expect(systemLine).toHaveTextContent("STREAM_CHAT_VIEW_ONLY");
+  });
+
+  it("reopens on the conversation this agent already had", async () => {
+    // Owner, 2026-12-10: what was sent and received must survive the panel.
+    const first = fakeTransport();
+    const view = render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={first.transport} onClose={() => {}} />,
+    );
+    first.push([frame(1, "what the owner said", "user")]);
+    first.push([frame(2, "what the agent answered")]);
+    await screen.findByText("what the agent answered");
+    view.unmount();
+
+    // Reopened — a FRESH component with an empty transport, exactly what a
+    // closed-then-clicked panel is. Nothing is pushed: the text is the cache.
+    const second = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={second.transport} onClose={() => {}} />,
+    );
+    expect(screen.getByText("what the agent answered")).toBeInTheDocument();
+    expect(screen.getByText("what the owner said")).toBeInTheDocument();
+
+    // The board replays the same window on reconnect; seq dedupe means the
+    // rehydrated lines are not printed twice.
+    second.push([frame(1, "what the owner said", "user"), frame(2, "what the agent answered")]);
+    await screen.findByText("what the agent answered");
+    expect(transcriptTexts().filter((t) => t === "what the agent answered")).toHaveLength(1);
+  });
+
+  it("keeps an EARLIER chat as history when the board opens a new one", async () => {
+    const first = fakeTransport();
+    const view = render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={first.transport} onClose={() => {}} />,
+    );
+    first.push([frame(1, "the old conversation")]);
+    await screen.findByText("the old conversation");
+    view.unmount();
+
+    const second = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_2" transport={second.transport} onClose={() => {}} />,
+    );
+    second.push([frame(1, "the new conversation")]);
+    await screen.findByText("the new conversation");
+    // Order is history first, then the live chat — the seq bands keep a new
+    // chat's numbering from sorting into the middle of an older one.
+    expect(transcriptTexts()).toEqual(["the old conversation", "the new conversation"]);
+  });
+
+  it("never shows one agent another agent's conversation", async () => {
+    const first = fakeTransport();
+    const view = render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={first.transport} onClose={() => {}} />,
+    );
+    first.push([frame(1, "private to pi-1479")]);
+    await screen.findByText("private to pi-1479");
+    view.unmount();
+
+    const other = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-2000" chatId="chat_9" transport={other.transport} onClose={() => {}} />,
+    );
+    expect(screen.queryByText("private to pi-1479")).toBeNull();
+    expect(screen.getByText(/nothing is sent to the agent until now/i)).toBeInTheDocument();
   });
 
   it("sends a typed line to the transport and clears the field", () => {

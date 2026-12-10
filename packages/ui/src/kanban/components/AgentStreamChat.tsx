@@ -33,6 +33,11 @@ import {
   type ChatPanelStatus,
   type ChatToolCall,
 } from "../../ChatPanel";
+import {
+  historyFor,
+  readChatTranscripts,
+  writeChatTranscript,
+} from "./shared/chatTranscriptCache";
 
 /** A frame as this panel renders it — the shared contract's shape, verbatim. */
 export type ChatFrame = StreamFrame;
@@ -249,7 +254,14 @@ export function AgentStreamChat({
   // map keyed by seq and appends whatever is new. A replay after reconnect
   // therefore cannot duplicate a line, and a gap cannot be silently papered
   // over (the empty state renders until the first frame batch arrives).
-  const [frames, setFrames] = React.useState<ChatFrame[]>([]);
+  // Rehydrate this agent's conversation (j0pdujxqahbncilwyhmoa0mn): the chats
+  // BEFORE this one render as history, and the chat being opened continues from
+  // its own stored frames when the board hands back the same chatId — replay
+  // then dedupes by seq, so nothing is printed twice.
+  const [history] = React.useState<ChatFrame[]>(() => historyFor(agent, chatId));
+  const [frames, setFrames] = React.useState<ChatFrame[]>(
+    () => readChatTranscripts(agent).find((chat) => chat.chatId === chatId)?.frames ?? [],
+  );
   const [open, setOpen] = React.useState(true);
   const [closedReason, setClosedReason] = React.useState<string | null>(null);
   const [waiting, setWaiting] = React.useState(true);
@@ -275,6 +287,14 @@ export function AgentStreamChat({
     return unsubscribe;
   }, [transport]);
 
+  // Persist the LIVE conversation only: the cached history's frames carry
+  // shifted seq bands that must never be written back (they are re-derived on
+  // read), and an empty cache entry would erase a stored conversation.
+  React.useEffect(() => {
+    if (frames.length === 0) return;
+    writeChatTranscript(agent, chatId, frames);
+  }, [agent, chatId, frames]);
+
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -287,8 +307,8 @@ export function AgentStreamChat({
   // message identity, so a fresh array on every board re-render would yank
   // the transcript to the bottom under someone reading up there.
   const chat = React.useMemo(
-    () => mapFramesToChat(frames, { waiting, open, closedReason }),
-    [frames, waiting, open, closedReason],
+    () => mapFramesToChat([...history, ...frames], { waiting, open, closedReason }),
+    [history, frames, waiting, open, closedReason],
   );
 
   const handleSend = (text: string) => {
