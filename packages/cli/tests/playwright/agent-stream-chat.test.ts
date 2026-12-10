@@ -159,10 +159,25 @@ describe("click an agent → live chat", () => {
     );
     const panelText = await page.innerText("#agent-stream-panel");
     expect(panelText.split("reading the spec").length - 1).toBe(1);
-    await page.waitForSelector(
-      '[data-testid="chat-tool-card"][data-tool-name="bash"]',
+    // Tools arrive as ONE collapsed run (owner, 2026-12-10: "same as thinking
+    // … agent text is the only visible thing"), so the browser sees the run's
+    // toggle first and the per-call card only after opening it.
+    const run = await page.waitForSelector('[data-testid="chat-tool-run"]', { timeout: 8000 });
+    // Settled (not the running dots), named, and collapsed by default.
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="chat-tool-run"]')
+          ?.getAttribute("data-running") === "false",
+      undefined,
       { timeout: 8000 },
     );
+    expect(await run.evaluate((el) => el.textContent ?? "")).toContain("bash");
+    expect(await page.$('[data-testid="chat-tool-card"]')).toBeNull();
+    await page.click('[data-testid="chat-tool-run"] button');
+    await page.waitForSelector('[data-testid="chat-tool-card"][data-tool-name="bash"]', {
+      timeout: 8000,
+    });
 
     // Typing reaches the agent socket.
     await page.fill("#agent-stream-input", "run the tests");

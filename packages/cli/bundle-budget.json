@@ -27,9 +27,9 @@
       "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019); +944 B from mock #5a/#5b (CardActivityLine + SendToAgentButton bundle in through the overlay's ui/kanban barrel import) — re-measured 1,996,543 B on 2026-11-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,995,599 → 2,036,736"
     },
     "packages/cli/src/client/overlay-css.gen.ts": {
-      "bytes": 73673,
-      "budget": 75264,
-      "why": "OVERLAY_CSS + OVERLAY_UTIL_CSS sources (P7.2 subset is part of this); +3,357 B from the chat region gaining its source header, :host raw declarations and var(--vibeflow-chat-*, var(--t-*)) spelling (the rules themselves were already here) — re-measured 73673 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 73673 → 75264"
+      "bytes": 76221,
+      "budget": 77824,
+      "why": "OVERLAY_CSS + OVERLAY_UTIL_CSS sources (P7.2 subset is part of this); +3,357 B from the chat region gaining its source header, :host raw declarations and var(--vibeflow-chat-*, var(--t-*)) spelling (the rules themselves were already here) — re-measured 73673 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 73673 → 75264; +957 B from the tool-run CSS (`.vf-chat-tool-run*` toggle + `.vf-chat-thinking*` pulse rules, ticket uup0u0s7a3o374q8ky9owp4j) — re-measured 76221 B on 2026-12-10, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 76221 → 77824"
     }
   },
   "overlayUtilitySubset": {

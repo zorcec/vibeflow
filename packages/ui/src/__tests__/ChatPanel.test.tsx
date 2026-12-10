@@ -9,7 +9,7 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { ChatPanel, type ChatPanelProps } from "../ChatPanel";
+import { ChatPanel, type ChatPanelProps, type ChatToolCall } from "../ChatPanel";
 
 afterEach(cleanup);
 
@@ -56,6 +56,8 @@ describe("ChatPanel", () => {
     );
     expect(screen.getByText("annotate this")).toBeInTheDocument();
     expect(screen.getByText("on it")).toBeInTheDocument();
+    // Tools are a collapsed toggle until asked (owner, 2026-12-10).
+    fireEvent.click(screen.getByTestId("chat-tool-run").querySelector("button")!);
     const card = screen.getByTestId("chat-tool-card");
     expect(card).toHaveAttribute("data-tool-name", "read_page_dom");
     expect(card).toHaveAttribute("data-done", "true");
@@ -81,31 +83,110 @@ describe("ChatPanel", () => {
     expect(document.querySelectorAll(".vf-chat-bubble")).toHaveLength(1);
   });
 
-  it("draws a tool call as one quiet line, with its arguments one click away", () => {
-    // Owner, 2026-12-10: tool calls must be "barely noticeable" — the reply is
-    // what matters. The line is name + state and nothing else; the args are a
-    // disclosure, so a run of tools reads as a footnote rather than a stack of
-    // cards.
-    renderPanel(
+  it("draws a tool RUN as the thinking animation, then a barely visible toggle", () => {
+    // Owner, 2026-12-10: tool calls look like thinking — an animation that can
+    // be collapsed — and the agent's text is the only loud thing in the panel.
+    const { rerender } = renderPanel(
       baseProps({
         messages: [
           {
             id: "a1",
             role: "assistant",
-            text: "done",
+            text: "",
+            toolCalls: [{ toolCallId: "c1", toolName: "bash", args: { cmd: "ls" }, done: false }],
+          },
+        ],
+      }),
+    );
+    const running = screen.getByTestId("chat-tool-run");
+    expect(running).toHaveAttribute("data-running", "true");
+    // The SAME three-dot pulse a thinking turn shows …
+    expect(running.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+    expect(screen.getByText("bash")).toBeInTheDocument();
+    // … and no per-call card is mounted until the reader asks.
+    expect(screen.queryByTestId("chat-tool-card")).toBeNull();
+
+    // Once it settles, one tiny toggle is all that is left.
+    rerender(
+      <ChatPanel
+        {...baseProps({
+          messages: [
+            {
+              id: "a1",
+              role: "assistant",
+              text: "",
+              toolCalls: [{ toolCallId: "c1", toolName: "bash", args: { cmd: "ls" }, done: true }],
+            },
+          ],
+        })}
+      />,
+    );
+    const settled = screen.getByTestId("chat-tool-run");
+    expect(settled).toHaveAttribute("data-running", "false");
+    expect(settled.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+    const toggle = screen.getByRole("button", { name: /bash, show details/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    // Opening it reveals the call, and the arguments are one more click away.
+    fireEvent.click(toggle);
+    const card = screen.getByTestId("chat-tool-card");
+    expect(card).toHaveAttribute("data-done", "true");
+    fireEvent.click(card.querySelector("button")!);
+    expect(card.querySelector(".vf-chat-tool-args")?.textContent).toContain("ls");
+  });
+
+  it("names a multi-tool run by its size, and stamps its state", () => {
+    // Run state: running while any call is unfinished, output when all settled
+    // cleanly, error when any settled call failed (AI Elements vocabulary).
+    const { rerender } = renderPanel(
+      baseProps({
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            text: "",
             toolCalls: [
-              { toolCallId: "c1", toolName: "bash", args: { cmd: "ls" }, done: true },
+              { toolCallId: "c1", toolName: "bash", args: {}, done: true },
+              { toolCallId: "c2", toolName: "read", args: {}, done: false },
+              { toolCallId: "c3", toolName: "grep", args: {}, done: false },
             ],
           },
         ],
       }),
     );
-    const card = screen.getByTestId("chat-tool-card");
-    expect(card).toHaveTextContent("bash");
-    expect(card).toHaveTextContent("done");
-    expect(card.querySelector(".vf-chat-tool-args")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /bash/i }));
-    expect(card.querySelector(".vf-chat-tool-args")?.textContent).toContain("ls");
+    const running = screen.getByTestId("chat-tool-run");
+    expect(running).toHaveTextContent("3 tools");
+    expect(running).toHaveAttribute("data-running", "true");
+    expect(running).toHaveAttribute("data-state", "running");
+
+    const runWith = (toolCalls: ChatToolCall[]) =>
+      rerender(
+        <ChatPanel
+          {...baseProps({
+            messages: [{ id: "a1", role: "assistant", text: "", toolCalls }],
+          })}
+        />,
+      );
+
+    runWith([
+      { toolCallId: "c1", toolName: "bash", args: {}, done: true },
+      { toolCallId: "c2", toolName: "read", args: {}, done: true },
+      { toolCallId: "c3", toolName: "grep", args: {}, done: true },
+    ]);
+    const output = screen.getByTestId("chat-tool-run");
+    expect(output).toHaveAttribute("data-state", "output");
+    expect(output).toHaveAttribute("data-failed", "false");
+
+    runWith([
+      { toolCallId: "c1", toolName: "bash", args: {}, done: true },
+      { toolCallId: "c2", toolName: "read", args: {}, done: true, isError: true },
+      { toolCallId: "c3", toolName: "grep", args: {}, done: true },
+    ]);
+    const failed = screen.getByTestId("chat-tool-run");
+    expect(failed).toHaveTextContent("3 tools");
+    expect(failed).toHaveAttribute("data-state", "error");
+    expect(failed).toHaveAttribute("data-failed", "true");
+    expect(failed).toHaveTextContent("failed");
   });
 
   it("shows streaming text with the caret while streaming", () => {

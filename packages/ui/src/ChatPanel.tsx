@@ -118,13 +118,52 @@ function argsPreview(args: unknown): string {
 }
 
 /**
- * A tool call, drawn as a whisper (owner, 2026-12-10: "barely noticeable").
+ * The three-dot pulse — ONE animation, used by "thinking" and by a running tool
+ * call (owner, 2026-12-10: "tool calls should be shown same as thinking").
  *
- * NOT a card: no border, no background, no box shadow — one muted line with a
- * dot that turns green only when the call finished, so a run of tools reads as
- * a footnote under the reply instead of competing with it. The arguments stay
- * one click away (the same disclosure as before) because they are the reason
- * anyone opens it at all.
+ * Kept inline rather than in the stylesheet for the animation-delay values, and
+ * the ease is spelled as its cubic-bezier equivalent on purpose:
+ * gen-overlay-css.mjs @source-scans THIS file, so any literal timing-class token
+ * would emit that utility into the size-budgeted shadow-root subset
+ * (bundle-budget.json). Same curve, same pulse, zero subset growth
+ * (luxscyloiydtiq0wse2to97f).
+ */
+function ThinkingDots({
+  testId = "chat-thinking",
+  label = "thinking",
+}: {
+  testId?: string;
+  label?: string;
+}): React.ReactElement {
+  return (
+    <span
+      data-testid={testId}
+      data-thinking-dots=""
+      aria-label={label}
+      role="status"
+      className="vf-chat-thinking"
+    >
+      {[0, 1, 2].map((dot) => (
+        <span
+          key={dot}
+          className="vf-chat-thinking-dot"
+          style={{
+            animationDelay: `${dot * 0.2}s`,
+            animationTimingFunction: "cubic-bezier(0.4, 0, 0.6, 1)",
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * One tool call's details — the EXPANDED half of a tool run.
+ *
+ * Owner, 2026-12-10: agent text must be the only loud thing in the transcript.
+ * This is therefore a whisper inside a whisper: name + state on one muted line,
+ * arguments behind its own click, and it is only mounted when the run's toggle
+ * is open.
  */
 function ToolCard({ call }: { call: ChatToolCall }) {
   const [open, setOpen] = React.useState(false);
@@ -150,6 +189,50 @@ function ToolCard({ call }: { call: ChatToolCall }) {
         </span>
       </Button>
       {open && <pre className="vf-chat-tool-args">{argsPreview(call.args)}</pre>}
+    </div>
+  );
+}
+
+/**
+ * A tool run: while it works it IS the thinking animation (same dots, same
+ * pulse, the tool's name in 10px), and once it settles it leaves one barely
+ * visible toggle — "bash" or "3 tools" — whose only job is to be there if
+ * someone wants to look. Nothing here competes with the reply.
+ */
+function ToolRun({ calls }: { calls: ChatToolCall[] }): React.ReactElement {
+  const [open, setOpen] = React.useState(false);
+  const running = calls.some((call) => !call.done);
+  const failed = calls.some((call) => call.done && call.isError);
+  // Run state vocabulary matches the shadcn AI Elements `Tool` states we adopted.
+  const state = failed ? "error" : running ? "running" : "output";
+  const label = calls.length === 1 ? (calls[0]?.toolName ?? "tool") : `${calls.length} tools`;
+  return (
+    <div
+      className="vf-chat-tool-run"
+      data-testid="chat-tool-run"
+      data-running={running ? "true" : "false"}
+      data-state={state}
+      data-failed={failed ? "true" : "false"}
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        type="button"
+        className="vf-chat-tool-run-toggle"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={running ? `${label}, running` : `${label}, show details`}
+      >
+        {running ? (
+          <ThinkingDots testId="chat-tool-run-dots" label={`${label} running`} />
+        ) : (
+          <span className="vf-chat-tool-run-dot" aria-hidden="true" />
+        )}
+        <span className="vf-chat-tool-run-label">{label}</span>
+        {!running && failed && <span className="vf-chat-tool-run-state">failed</span>}
+      </Button>
+      {open &&
+        calls.map((call) => <ToolCard key={call.toolCallId} call={call} />)}
     </div>
   );
 }
@@ -302,9 +385,7 @@ export function ChatPanel({
               {m.text.length > 0 && (
                 <div className="vf-chat-text">{renderChatMarkdown(m.text)}</div>
               )}
-              {(m.toolCalls ?? []).map((c) => (
-                <ToolCard key={c.toolCallId} call={c} />
-              ))}
+              {(m.toolCalls ?? []).length > 0 && <ToolRun calls={m.toolCalls ?? []} />}
             </div>
           </div>
           ),
@@ -321,35 +402,7 @@ export function ChatPanel({
                   <span className="vf-chat-caret" aria-hidden="true" />
                 </div>
               )}
-              {thinking === true && (
-                // THREE DOTS AND NOTHING ELSE (owner, 2026-12-10): no bubble, no
-                // label, no padding block — it must cost the reply no space and
-                // vanish the moment text arrives.
-                <span
-                  data-testid="chat-thinking"
-                  data-thinking-dots=""
-                  aria-label="thinking"
-                  role="status"
-                  className="vf-chat-thinking"
-                >
-                  {[0, 1, 2].map((dot) => (
-                    <span
-                      key={dot}
-                      className="vf-chat-thinking-dot"
-                      style={{
-                        animationDelay: `${dot * 0.2}s`,
-                        // The pulse curve is spelled as its cubic-bezier
-                        // equivalent on purpose: gen-overlay-css.mjs
-                        // @source-scans THIS file, so any literal timing-class
-                        // token would emit that utility into the size-budgeted
-                        // shadow-root subset (bundle-budget.json). Same curve,
-                        // same pulse, zero subset growth (luxscyloiydtiq0wse2to97f).
-                        animationTimingFunction: "cubic-bezier(0.4, 0, 0.6, 1)",
-                      }}
-                    />
-                  ))}
-                </span>
-              )}
+              {thinking === true && <ThinkingDots />}
             </div>
           </div>
         )}

@@ -2358,11 +2358,56 @@
 @keyframes vf-chat-blink {
   50% { opacity: 0; }
 }
-/* A tool call is a FOOTNOTE (owner, 2026-12-10: "barely noticeable"). No
-   border, no fill, no radius — one muted line that recedes under the reply and
-   only brightens its dot when the call finished. */
+/* A tool RUN is the thinking animation while it works, then one barely visible
+   toggle (owner, 2026-12-10: "tool calls should be shown same as thinking …
+   agent text responses should be the only visible thing"). Nothing in here is
+   allowed to compete with the reply: 10px, ~55% opacity, no box, no colour
+   until the run FAILED. */
+.vf-chat-tool-run {
+  margin-top: 3px;
+}
+.vf-chat-tool-run-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--vibeflow-text-faint, var(--t-text-faint));
+  opacity: 0.55;
+  cursor: pointer;
+}
+.vf-chat-tool-run-toggle:hover,
+.vf-chat-tool-run-toggle:focus-visible {
+  opacity: 1;
+}
+.vf-chat-tool-run-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--vibeflow-text-faint, var(--t-text-faint));
+  flex: none;
+}
+.vf-chat-tool-run[data-failed="true"] .vf-chat-tool-run-dot {
+  background: var(--vibeflow-chat-tool-bad, var(--t-chip-red-400));
+}
+.vf-chat-tool-run-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.vf-chat-tool-run-state {
+  color: var(--vibeflow-chat-tool-bad, var(--t-chip-red-400));
+  font-size: 10px;
+}
+/* The expanded half: still a whisper, just legible on demand. */
 .vf-chat-tool {
   margin-top: 2px;
+  padding-left: 8px;
 }
 .vf-chat-tool-head {
   display: flex;
@@ -2372,12 +2417,12 @@
   border: none;
   background: none;
   color: var(--vibeflow-text-muted, var(--t-text-muted));
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.4;
   padding: 0 2px;
   cursor: pointer;
   font-family: inherit;
-  opacity: 0.75;
+  opacity: 0.7;
 }
 .vf-chat-tool-head:hover,
 .vf-chat-tool-head:focus-visible {
@@ -2402,11 +2447,11 @@
 .vf-chat-tool-state {
   margin-left: auto;
   color: var(--vibeflow-text-faint, var(--t-text-faint));
-  font-size: 10px;
+  font-size: 9px;
   flex: none;
 }
-/* Thinking: three hairline dots, no label, no padding block — it must cost the
-   reply no space and disappear the instant text arrives. */
+/* Thinking: three hairline dots, no label, no padding block — the same
+   animation a running tool run shows, so "working" looks like one thing. */
 .vf-chat-thinking {
   display: inline-flex;
   align-items: center;
