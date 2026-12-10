@@ -107,7 +107,9 @@ export const ToolRun: Story = {
     // them, iq4q4j72bexmofkzmueiq6wc): the run says how many calls it holds,
     // pulses while any of them is unfinished, and stays collapsed until the
     // reader opens it.
-    await expect(canvas.getByText(/2 tools/i)).toBeInTheDocument();
+    // TWO calls of the SAME tool are ONE line with a counter (owner,
+    // 2026-12-10: "show repeated tool calls all inlined, do not repeat").
+    await expect(canvas.getByText(/bash ×2/i)).toBeInTheDocument();
     await expect(canvas.getByText(/both pinned the removed behaviour/i)).toBeInTheDocument();
     const runs = canvasElement.querySelectorAll('[data-testid="chat-tool-run"]');
     await expect(runs).toHaveLength(1);

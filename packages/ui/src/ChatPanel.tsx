@@ -139,9 +139,12 @@ function argsPreview(args: unknown): string {
 function ThinkingDots({
   testId = "chat-thinking",
   label = "thinking",
+  showLabel = false,
 }: {
   testId?: string;
   label?: string;
+  /** Render the word too — the pulse alone was too easy to miss. */
+  showLabel?: boolean;
 }): React.ReactElement {
   return (
     <span
@@ -161,6 +164,7 @@ function ThinkingDots({
           }}
         />
       ))}
+      {showLabel && <span className="vf-chat-thinking-label">{label}</span>}
     </span>
   );
 }
@@ -227,7 +231,16 @@ function ToolRun({
     (running ? "running" : failed ? "error" : (states?.at(-1) ?? "output"));
   // Only `running` pulses; asking for approval is a still, quiet line.
   const pulsing = state === "running";
-  const label = calls.length === 1 ? (calls[0]?.toolName ?? "tool") : `${calls.length} tools`;
+  // ONE line per run, and never the same name twice (owner, 2026-12-10: "all
+  // inlined, do not repeat"). Repeated calls of a tool collapse into a counter,
+  // so a hundred `bash` calls are "bash ×100" on the same line instead of a
+  // hundred rows that push the reply away.
+  const tally = new Map<string, number>();
+  for (const call of calls) tally.set(call.toolName, (tally.get(call.toolName) ?? 0) + 1);
+  const chips = [...tally.entries()].map(([name, count]) => ({ name, count }));
+  const label = chips
+    .map((chip) => (chip.count === 1 ? chip.name : `${chip.name} ×${chip.count}`))
+    .join(" · ");
   return (
     <div
       className="vf-chat-tool-run"
@@ -621,7 +634,7 @@ export function ChatPanel({
                   <span className="vf-chat-caret" aria-hidden="true" />
                 </div>
               )}
-              {thinking === true && <ThinkingDots />}
+              {thinking === true && <ThinkingDots showLabel />}
             </div>
           </div>
         )}

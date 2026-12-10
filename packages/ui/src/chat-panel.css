@@ -195,7 +195,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 220px;
+  max-width: 260px;
 }
 .vf-chat-tool-run-state {
   color: var(--vibeflow-chat-tool-bad, var(--t-chip-red-400));
@@ -255,9 +255,17 @@
   gap: 3px;
   padding: 1px 0;
 }
+/* The word beside the dots: the pulse alone was too easy to miss (owner,
+   2026-12-10: "show me clear thinking animation"). 10px, muted, never loud. */
+.vf-chat-thinking-label {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
+  margin-left: 2px;
+}
 .vf-chat-thinking-dot {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--vibeflow-text-faint, var(--t-text-faint));
   animation: chat-panel-thinking 1.4s infinite;

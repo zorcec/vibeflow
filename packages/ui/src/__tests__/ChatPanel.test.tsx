@@ -155,7 +155,8 @@ describe("ChatPanel", () => {
       }),
     );
     const running = screen.getByTestId("chat-tool-run");
-    expect(running).toHaveTextContent("3 tools");
+    // Repeated names collapse into a counter; the run is ONE line.
+    expect(running).toHaveTextContent("bash · read · grep");
     expect(running).toHaveAttribute("data-running", "true");
     expect(running).toHaveAttribute("data-state", "running");
 
@@ -183,7 +184,7 @@ describe("ChatPanel", () => {
       { toolCallId: "c3", toolName: "grep", args: {}, done: true },
     ]);
     const failed = screen.getByTestId("chat-tool-run");
-    expect(failed).toHaveTextContent("3 tools");
+    expect(failed).toHaveTextContent("bash · read · grep");
     expect(failed).toHaveAttribute("data-state", "error");
     expect(failed).toHaveAttribute("data-failed", "true");
     expect(failed).toHaveTextContent("failed");
@@ -253,12 +254,14 @@ describe("ChatPanel", () => {
     // being hidden outright (owner, 2026-12-10: it must stay but take no room).
     expect(dots).toHaveAttribute("role", "status");
     expect(dots).toHaveAttribute("aria-label", "thinking");
-    expect(dots.querySelectorAll("span")).toHaveLength(3);
+    expect(dots.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
     // one <style> element, opacity-only keyframes, var(--t-*) colours only
     const styles = document.querySelectorAll("#chat-panel-thinking-style");
     expect(styles).toHaveLength(1);
     expect(styles[0]?.textContent).toContain("@keyframes chat-panel-thinking");
     expect(styles[0]?.textContent).not.toContain("color");
+    // The word rides along: the pulse alone was too easy to miss.
+    expect(dots).toHaveTextContent("thinking");
     const firstDot = dots.querySelector("span");
     expect(firstDot).toHaveClass("vf-chat-thinking-dot");
     expect(firstDot).toHaveStyle({ animationDelay: "0s" });
