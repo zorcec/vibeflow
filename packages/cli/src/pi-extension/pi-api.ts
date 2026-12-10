@@ -20,8 +20,9 @@
 export type SendUserMessageOptions = {
   /**
    * Required whenever the agent is NOT idle: without it `sendUserMessage`
-   * throws and the line is lost (verified: `agent-session.js` throws for a
-   * non-idle session and returns void either way, so a caller must pre-check).
+   * throws "Agent is already processing. Specify streamingBehavior ('steer' or
+   * 'followUp')" (verified: `agent-session.js` throws for a streaming session
+   * and returns void either way, so a caller cannot inspect the result).
    */
   deliverAs?: "followUp" | "steer";
   /** Never enabled here: a chat line is prose, not a slash command. */
@@ -42,6 +43,14 @@ export interface ExtensionContext {
   /** `"tui" | "rpc" | "json" | "print"`; only an interactive session attaches. */
   mode: string;
   ui: ExtensionUi;
+  /**
+   * Whether the agent is running (pi 1.5.0 `dist/core/extensions/types.d.ts`,
+   * `ExtensionContext.isIdle`). It lives HERE, on the context — not on the API
+   * the factory receives. Reading it off the API returned `undefined` forever
+   * and every message typed mid-turn threw "Agent is already processing"
+   * (ticket pcfir5slreso7mcw6jiqgo7e). The e2e drift guard pins this ownership.
+   */
+  isIdle?(): boolean;
 }
 
 /** The factory argument: register handlers, send into the session, nothing else. */
@@ -52,8 +61,6 @@ export interface PiExtensionApi {
   ): void;
   /** Inject a user message into THIS session (no new process, no new context). */
   sendUserMessage(text: string, options?: SendUserMessageOptions): void;
-  /** True while the agent is running; the input path pre-checks this. */
-  isIdle?(): boolean;
 }
 
 /**

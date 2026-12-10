@@ -56,25 +56,27 @@ describe("planInput — the rule", () => {
   });
 });
 
-describe("isSessionIdle — a missing probe reads as idle", () => {
-  it("uses the harness probe when it exists", () => {
-    expect(isSessionIdle(fakeApi({ isIdle: () => false }))).toBe(false);
-    expect(isSessionIdle(fakeApi({ isIdle: () => true }))).toBe(true);
+describe("isSessionIdle — read from the CONTEXT, never from the API", () => {
+  it("uses the context probe when it exists", () => {
+    expect(isSessionIdle({ isIdle: () => false })).toBe(false);
+    expect(isSessionIdle({ isIdle: () => true })).toBe(true);
   });
 
-  it("assumes idle when the harness exposes no probe", () => {
-    expect(isSessionIdle(fakeApi())).toBe(true);
+  it("assumes idle when there is no context or no probe (the runtime truth)", () => {
+    // Real pi puts `isIdle` on the handler context only, so the extension has
+    // no probe until a handler fired — and the retry in deliverInput is what
+    // keeps that guess from costing a message.
+    expect(isSessionIdle(undefined)).toBe(true);
+    expect(isSessionIdle({})).toBe(true);
   });
 
   it("assumes idle when the probe throws instead of taking the session down", () => {
     expect(
-      isSessionIdle(
-        fakeApi({
-          isIdle: () => {
-            throw new Error("boom");
-          },
-        }),
-      ),
+      isSessionIdle({
+        isIdle: () => {
+          throw new Error("boom");
+        },
+      }),
     ).toBe(true);
   });
 });
@@ -125,6 +127,68 @@ describe("deliverInput — the action", () => {
       }),
     });
     expect(deliverInput(api, { text: "hello", inputMode: "on", idle: true }).detail).toBe("nope");
+  });
+});
+
+describe("deliverInput — the busy-session throw (ticket pcfir5slreso7mcw6jiqgo7e)", () => {
+  /** pi's real refusal, verbatim from `agent-session.js`. */
+  const BUSY = new Error(
+    "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+  );
+
+  /** A session that behaves like pi: no deliverAs while streaming → throw. */
+  const piLike = (): PiExtensionApi => {
+    let streaming = true;
+    return fakeApi({
+      sendUserMessage: vi.fn((_text: string, options?: { deliverAs?: string }) => {
+        if (streaming && options?.deliverAs === undefined) throw BUSY;
+        streaming = false;
+      }),
+    });
+  };
+
+  it("recovers a stale 'idle' guess by queueing as followUp", () => {
+    const api = piLike();
+    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: true });
+    expect(outcome).toEqual({ delivered: true, mode: "followUp" });
+    expect(api.sendUserMessage).toHaveBeenCalledTimes(2);
+    expect(api.sendUserMessage).toHaveBeenLastCalledWith("hello", {
+      deliverAs: "followUp",
+      expandPromptTemplates: false,
+    });
+  });
+
+  it("delivers on a harness that exposes no idle probe at all", () => {
+    // The production shape: `ctx` is undefined, so the pre-check guesses idle.
+    const api = piLike();
+    expect(deliverInput(api, { text: "hello", inputMode: "on" })).toEqual({
+      delivered: true,
+      mode: "followUp",
+    });
+  });
+
+  it("reports the refusal when even the queued send fails", () => {
+    const api = fakeApi({
+      sendUserMessage: vi.fn(() => {
+        throw BUSY;
+      }),
+    });
+    expect(deliverInput(api, { text: "hello", inputMode: "on", idle: true })).toEqual({
+      delivered: false,
+      refusal: "error",
+      detail: BUSY.message,
+    });
+  });
+
+  it("does NOT retry an unrelated failure — one attempt, honest detail", () => {
+    const api = fakeApi({
+      sendUserMessage: vi.fn(() => {
+        throw new Error("Cannot submit a prompt while compaction is in progress.");
+      }),
+    });
+    const outcome = deliverInput(api, { text: "hello", inputMode: "on", idle: true });
+    expect(api.sendUserMessage).toHaveBeenCalledTimes(1);
+    expect(outcome.refusal).toBe("error");
   });
 });
 

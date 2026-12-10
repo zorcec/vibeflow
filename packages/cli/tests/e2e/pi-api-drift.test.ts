@@ -18,8 +18,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+
+/** This test lives in `<pkg>/tests/e2e/`, so the package root is two up. */
+const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const HAS_PI = spawnSync("pi", ["--version"], { encoding: "utf8" }).status === 0;
 const PI_VERSION = HAS_PI ? spawnSync("pi", ["--version"], { encoding: "utf8" }).stdout.trim() : "";
@@ -85,4 +89,54 @@ describe.skipIf(!HAS_PI)("pi extension API drift", () => {
     expect(aiTypes).toContain('type: "text_delta"');
     expect(aiTypes).toMatch(/delta\??:/);
   });
+
+  it("declares isIdle on the CONTEXT, not on the extension API", () => {
+    // The bug this pins (ticket pcfir5slreso7mcw6jiqgo7e): the extension read
+    // `api.isIdle?.()`, which is `undefined` in real pi, so a line typed while
+    // the agent was mid-turn was sent without `deliverAs` and pi threw "Agent is
+    // already processing" into the session. A unit test cannot catch that — it
+    // asserts against our own vendored types. This reads pi's.
+    const path = piTypesPath();
+    if (path === null) {
+      expect(path, "pi types not readable — the real-pi e2e legs cover this machine").toBeNull();
+      return;
+    }
+    const blocks = interfaceBlocks(readFileSync(path, "utf8"));
+    // `isIdle()` must exist somewhere in the surface (the probe is real) …
+    expect(blocks.get("ExtensionContext") ?? "").toMatch(/isIdle\s*\(\s*\)\s*:/);
+    // … and must NOT be a member of the API object the factory receives.
+    const api = blocks.get("ExtensionAPI") ?? blocks.get("PiExtensionApi") ?? "";
+    expect(api, "ExtensionAPI is gone — re-read pi's types before trusting pi-api.ts").not.toBe("");
+    expect(api).not.toMatch(/isIdle/);
+
+    // The vendored subset must agree. Without this half, re-adding
+    // `isIdle?()` to PiExtensionApi compiles clean and the production bug
+    // returns silently (nothing else reads pi's file).
+    const ours = interfaceBlocks(readFileSync(join(PACKAGE_ROOT, "src", "pi-extension", "pi-api.ts"), "utf8"));
+    expect(ours.get("ExtensionContext") ?? "", "our ExtensionContext lost isIdle").toMatch(/isIdle/);
+    expect(ours.get("PiExtensionApi") ?? "", "our PiExtensionApi must NOT declare isIdle").not.toMatch(/isIdle/);
+  });
 });
+
+/**
+ * Split a `.d.ts` into `interface Name { … }` bodies, brace-matched. Enough for
+ * the ownership check above; a declaration-file parser would be a dependency
+ * to keep for one assertion.
+ */
+function interfaceBlocks(source: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const re = /(?:export\s+)?interface\s+(\w+)(?:<[^>]*>)?\s*(?:extends[^{]+)?\{/g;
+  for (const match of source.matchAll(re)) {
+    const name = match[1];
+    if (name === undefined) continue;
+    let depth = 1;
+    let i = (match.index ?? 0) + match[0].length;
+    const start = i;
+    for (; i < source.length && depth > 0; i += 1) {
+      if (source[i] === "{") depth += 1;
+      else if (source[i] === "}") depth -= 1;
+    }
+    out.set(name, source.slice(start, i - 1));
+  }
+  return out;
+}
