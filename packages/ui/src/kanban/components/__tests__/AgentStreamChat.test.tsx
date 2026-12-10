@@ -102,14 +102,14 @@ describe("AgentStreamChat", () => {
     render(
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
     );
-    t.push([{ seq: 1, kind: "status", text: "live" }]);
+    t.push([frame(1, "live", "status")]);
     t.push([frame(2, "reading the spec")]);
     await screen.findByText("reading the spec");
     expect(transcriptTexts()).toEqual(["reading the spec"]);
 
     // A status line that says something the header does not still appears —
     // as a quiet system row, not the agent's bubble.
-    t.push([{ seq: 3, kind: "status", text: "STREAM_CHAT_VIEW_ONLY" }]);
+    t.push([frame(3, "STREAM_CHAT_VIEW_ONLY", "status")]);
     const systemLine = await screen.findByTestId("chat-system-line");
     expect(systemLine).toHaveTextContent("STREAM_CHAT_VIEW_ONLY");
   });

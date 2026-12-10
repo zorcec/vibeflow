@@ -16,7 +16,7 @@
  */
 
 import React from "react";
-import { X, Send, Check, Ban, Square, Paperclip, Bot, User, AlertTriangle, ImageIcon } from "lucide-react";
+import { X, Send, Check, Ban, Square, Paperclip, Bot, User, AlertTriangle } from "lucide-react";
 import { Button } from "./primitives";
 // SAFE markdown subset parsed to React elements — no HTML strings, ever
 // (ticket luxscyloiydtiq0wse2to97f).
@@ -117,6 +117,15 @@ function argsPreview(args: unknown): string {
   }
 }
 
+/**
+ * A tool call, drawn as a whisper (owner, 2026-12-10: "barely noticeable").
+ *
+ * NOT a card: no border, no background, no box shadow — one muted line with a
+ * dot that turns green only when the call finished, so a run of tools reads as
+ * a footnote under the reply instead of competing with it. The arguments stay
+ * one click away (the same disclosure as before) because they are the reason
+ * anyone opens it at all.
+ */
 function ToolCard({ call }: { call: ChatToolCall }) {
   const [open, setOpen] = React.useState(false);
   return (
@@ -137,12 +146,10 @@ function ToolCard({ call }: { call: ChatToolCall }) {
         <span className="vf-chat-tool-dot" aria-hidden="true" />
         <span className="vf-chat-tool-name">{call.toolName}</span>
         <span className="vf-chat-tool-state">
-          {call.done ? (call.isError ? "failed" : "done") : "running…"}
+          {call.done ? (call.isError ? "failed" : "done") : "running"}
         </span>
       </Button>
-      {open && (
-        <pre className="vf-chat-tool-args">{argsPreview(call.args)}</pre>
-      )}
+      {open && <pre className="vf-chat-tool-args">{argsPreview(call.args)}</pre>}
     </div>
   );
 }
@@ -315,26 +322,22 @@ export function ChatPanel({
                 </div>
               )}
               {thinking === true && (
+                // THREE DOTS AND NOTHING ELSE (owner, 2026-12-10): no bubble, no
+                // label, no padding block — it must cost the reply no space and
+                // vanish the moment text arrives.
                 <span
                   data-testid="chat-thinking"
                   data-thinking-dots=""
-                  aria-hidden="true"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 3,
-                    padding: "3px 0",
-                  }}
+                  aria-label="thinking"
+                  role="status"
+                  className="vf-chat-thinking"
                 >
                   {[0, 1, 2].map((dot) => (
                     <span
                       key={dot}
+                      className="vf-chat-thinking-dot"
                       style={{
-                        width: 4,
-                        height: 4,
-                        borderRadius: "50%",
-                        background: "var(--t-text-faint)",
-                        animation: "chat-panel-thinking 1.4s infinite",
+                        animationDelay: `${dot * 0.2}s`,
                         // The pulse curve is spelled as its cubic-bezier
                         // equivalent on purpose: gen-overlay-css.mjs
                         // @source-scans THIS file, so any literal timing-class
@@ -342,7 +345,6 @@ export function ChatPanel({
                         // shadow-root subset (bundle-budget.json). Same curve,
                         // same pulse, zero subset growth (luxscyloiydtiq0wse2to97f).
                         animationTimingFunction: "cubic-bezier(0.4, 0, 0.6, 1)",
-                        animationDelay: `${dot * 0.2}s`,
                       }}
                     />
                   ))}
@@ -388,31 +390,6 @@ export function ChatPanel({
           </div>
         ))}
       </div>
-
-      {images.length > 0 && (
-        <div className="vf-chat-previews" data-testid="chat-previews">
-          {images.map((img) => (
-            <span key={img.id} className="vf-chat-preview">
-              <ImageIcon size={13} aria-hidden="true" />
-              <img src={img.previewUrl} alt={img.file.name} />
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                aria-label={`Remove ${img.file.name}`}
-                onClick={() =>
-                  setImages((prev) => {
-                    URL.revokeObjectURL(img.previewUrl);
-                    return prev.filter((p) => p.id !== img.id);
-                  })
-                }
-              >
-                <X size={12} aria-hidden="true" />
-              </Button>
-            </span>
-          ))}
-        </div>
-      )}
 
       <div className="vf-chat-input-row">
         <span className="vf-chat-clip" aria-hidden="true" title="Paste images to attach them">
@@ -479,6 +456,37 @@ export function ChatPanel({
           </Button>
         )}
       </div>
+
+      {images.length > 0 && (
+        // BELOW the field, in the layout (owner, 2026-12-10): an attachment is
+        // part of the composer, not a sticker floating over it. Each is a chip
+        // with its own image, and the remove control sits INSIDE the chip —
+        // the old markup overlaid a stray icon and floated the × outside the
+        // 48 px box, which is what looked broken.
+        <div className="vf-chat-previews" data-testid="chat-previews">
+          {images.map((img) => (
+            <span key={img.id} className="vf-chat-preview">
+              <img src={img.previewUrl} alt={img.file.name} />
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                className="vf-chat-preview-x"
+                aria-label={`Remove ${img.file.name}`}
+                title={`Remove ${img.file.name}`}
+                onClick={() =>
+                  setImages((prev) => {
+                    URL.revokeObjectURL(img.previewUrl);
+                    return prev.filter((p) => p.id !== img.id);
+                  })
+                }
+              >
+                <X size={11} aria-hidden="true" />
+              </Button>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

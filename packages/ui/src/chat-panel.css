@@ -155,47 +155,69 @@
 @keyframes vf-chat-blink {
   50% { opacity: 0; }
 }
+/* A tool call is a FOOTNOTE (owner, 2026-12-10: "barely noticeable"). No
+   border, no fill, no radius — one muted line that recedes under the reply and
+   only brightens its dot when the call finished. */
 .vf-chat-tool {
-  margin-top: 6px;
-  border: 1px solid var(--vibeflow-border-subtle, var(--t-border-faint));
-  border-radius: 8px;
-  background: var(--vibeflow-chat-scrim, color-mix(in srgb, var(--t-bg) 20%, transparent));
+  margin-top: 2px;
 }
 .vf-chat-tool-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   border: none;
   background: none;
-  color: var(--vibeflow-text-secondary, var(--t-text-body));
-  font-size: 12px;
-  padding: 6px 8px;
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 0 2px;
   cursor: pointer;
   font-family: inherit;
+  opacity: 0.75;
+}
+.vf-chat-tool-head:hover,
+.vf-chat-tool-head:focus-visible {
+  opacity: 1;
 }
 .vf-chat-tool-dot {
-  width: 7px;
-  height: 7px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: var(--vibeflow-accent-strong, var(--t-accent-strong));
+  background: var(--vibeflow-text-faint, var(--t-text-faint));
   flex: none;
 }
 .vf-chat-tool[data-done="true"] .vf-chat-tool-dot {
   background: var(--vibeflow-chat-tool-ok, var(--t-chip-green-400));
 }
 .vf-chat-tool-name {
-  font-family: monospace;
+  font-family: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .vf-chat-tool-state {
   margin-left: auto;
-  color: var(--vibeflow-text-muted, var(--t-text-muted));
-  font-size: 11px;
+  color: var(--vibeflow-text-faint, var(--t-text-faint));
+  font-size: 10px;
   flex: none;
 }
+/* Thinking: three hairline dots, no label, no padding block — it must cost the
+   reply no space and disappear the instant text arrives. */
+.vf-chat-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 0;
+}
+.vf-chat-thinking-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--vibeflow-text-faint, var(--t-text-faint));
+  animation: chat-panel-thinking 1.4s infinite;
+}
+
 .vf-chat-tool-args,
 .vf-chat-approval-args {
   margin: 0 8px 8px;
@@ -250,40 +272,52 @@
   border-color: var(--vibeflow-accent-strong, var(--t-accent-strong));
   color: var(--vibeflow-chat-on-accent, var(--t-on-accent));
 }
+/* Attachment chips: BELOW the field and inside the layout. The old rules
+   floated a × outside the 48 px box and overlaid a stray icon on the image,
+   which is what read as broken. */
 .vf-chat-previews {
   display: flex;
-  gap: 6px;
-  padding: 6px 12px 0;
+  gap: 8px;
+  padding: 0 12px 10px;
   flex-wrap: wrap;
 }
 .vf-chat-preview {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
+  background: var(--vibeflow-chat-scrim, color-mix(in srgb, var(--t-bg) 20%, transparent));
 }
 .vf-chat-preview img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
+  display: block;
 }
-.vf-chat-preview button {
+.vf-chat-preview-x {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
   border-radius: 50%;
   border: none;
   background: var(--vibeflow-chat-chip, var(--t-control-surface));
   color: var(--vibeflow-chat-on-accent, var(--t-on-accent));
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  opacity: 0.85;
 }
+.vf-chat-preview-x:hover,
+.vf-chat-preview-x:focus-visible {
+  opacity: 1;
+}
+
 .vf-chat-input-row {
   display: flex;
   align-items: flex-end;

@@ -81,6 +81,33 @@ describe("ChatPanel", () => {
     expect(document.querySelectorAll(".vf-chat-bubble")).toHaveLength(1);
   });
 
+  it("draws a tool call as one quiet line, with its arguments one click away", () => {
+    // Owner, 2026-12-10: tool calls must be "barely noticeable" — the reply is
+    // what matters. The line is name + state and nothing else; the args are a
+    // disclosure, so a run of tools reads as a footnote rather than a stack of
+    // cards.
+    renderPanel(
+      baseProps({
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            text: "done",
+            toolCalls: [
+              { toolCallId: "c1", toolName: "bash", args: { cmd: "ls" }, done: true },
+            ],
+          },
+        ],
+      }),
+    );
+    const card = screen.getByTestId("chat-tool-card");
+    expect(card).toHaveTextContent("bash");
+    expect(card).toHaveTextContent("done");
+    expect(card.querySelector(".vf-chat-tool-args")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /bash/i }));
+    expect(card.querySelector(".vf-chat-tool-args")?.textContent).toContain("ls");
+  });
+
   it("shows streaming text with the caret while streaming", () => {
     renderPanel(baseProps({ streamingText: "partial…" }));
     const el = screen.getByTestId("chat-streaming");
@@ -90,9 +117,11 @@ describe("ChatPanel", () => {
   it("shows the thinking pulse while thinking and settles when it stops", () => {
     const { rerender } = renderPanel(baseProps({ thinking: true }));
     const dots = screen.getByTestId("chat-thinking");
-    // decorative by design: the pulse is visual, the aria-hidden matches the
-    // AgentStreamChat indicator it was stolen from (81ad792d)
-    expect(dots).toHaveAttribute("aria-hidden", "true");
+    // The pulse is decoration WITH a name: three dots say nothing to a screen
+    // reader, so the row carries role=status and the word "thinking" instead of
+    // being hidden outright (owner, 2026-12-10: it must stay but take no room).
+    expect(dots).toHaveAttribute("role", "status");
+    expect(dots).toHaveAttribute("aria-label", "thinking");
     expect(dots.querySelectorAll("span")).toHaveLength(3);
     // one <style> element, opacity-only keyframes, var(--t-*) colours only
     const styles = document.querySelectorAll("#chat-panel-thinking-style");
@@ -100,7 +129,7 @@ describe("ChatPanel", () => {
     expect(styles[0]?.textContent).toContain("@keyframes chat-panel-thinking");
     expect(styles[0]?.textContent).not.toContain("color");
     const firstDot = dots.querySelector("span");
-    expect(firstDot).toHaveStyle({ background: "var(--t-text-faint)" });
+    expect(firstDot).toHaveClass("vf-chat-thinking-dot");
     expect(firstDot).toHaveStyle({ animationDelay: "0s" });
     // settles: no indicator, no style when the host drops the flag
     rerender(<ChatPanel {...baseProps({ thinking: false })} />);
@@ -267,5 +296,38 @@ describe("ChatPanel", () => {
     expect(
       container.querySelector('[data-testid="chat-previews"]'),
     ).not.toBeInTheDocument();
+  });
+
+  it("puts an attachment BELOW the field, in the layout, with its remove control inside", () => {
+    // Owner, 2026-12-10: the strip must take its own place under the input and
+    // stop floating over it. This pins the DOM order (field, then strip) and the
+    // chip's anatomy — the old markup floated a × outside the thumbnail and
+    // overlaid a stray icon, which is what looked broken.
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    renderPanel(baseProps());
+    fireEvent.paste(screen.getByTestId("chat-input"), {
+      clipboardData: {
+        items: [
+          {
+            kind: "file",
+            type: "image/png",
+            getAsFile: () => new File(["x"], "shot.png", { type: "image/png" }),
+          },
+        ],
+      },
+    });
+    const strip = screen.getByTestId("chat-previews");
+    const field = screen.getByTestId("chat-input");
+    // Field first, strip after: DOCUMENT_POSITION_FOLLOWING on the strip.
+    expect(field.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const chip = strip.querySelector(".vf-chat-preview");
+    expect(chip).not.toBeNull();
+    const remove = screen.getByRole("button", { name: /remove shot\.png/i });
+    expect(chip?.contains(remove)).toBe(true);
+    // One image in the chip, and nothing else drawn on top of it.
+    expect(chip?.querySelectorAll("img")).toHaveLength(1);
+    expect(chip?.querySelectorAll("svg")).toHaveLength(1); // only the × icon
   });
 });
