@@ -43,6 +43,8 @@ function withSubscribers(
     registeredAt: number;
     lastSeenAt: number;
     activity?: { type?: string; taskId?: string; at: number };
+    /** The server's socket-backed liveness (absent = board does not report it). */
+    streaming?: boolean;
   }>,
 ) {
   return {
@@ -389,6 +391,80 @@ describe("WatchingBadge — clicking an agent opens its chat", () => {
     fireEvent.keyDown(rows[0], { key: "Enter" });
     expect(onOpenChat).toHaveBeenCalledTimes(2);
     expect(onOpenChat.mock.calls[1][0].subscriberId).toBe("sub_1");
+  });
+
+  it("lists only agents that can be chatted with, and names the rest", async () => {
+    // Ticket jrpnca2zez2vlvo4be4xcyyz: a follower whose stream socket is gone
+    // stayed in the popover, so the "old agent" was still offered as a target
+    // long after it could answer. It must leave the list — and leave a COUNT
+    // behind, so nobody believes the board is unattended.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        ok(
+          withSubscribers([
+            {
+              subscriberId: "sub_live",
+              user: "Alice",
+              agent: "pi-788346",
+              registeredAt: Date.now() - 60_000,
+              lastSeenAt: Date.now() - 1_000,
+              streaming: true,
+            },
+            {
+              subscriberId: "sub_dead",
+              user: "Alice",
+              agent: "pi-297523",
+              registeredAt: Date.now() - 900_000,
+              lastSeenAt: Date.now() - 800_000,
+              streaming: false,
+            },
+          ]),
+        ),
+      ) as unknown as typeof fetch,
+    );
+    render(<WatchingBadge endpoint="/api/notifications/subscribers" onOpenChat={vi.fn()} />);
+
+    // The badge counts what the popover offers: one live agent, not two rows.
+    const badge = await screen.findByRole("button", { name: "Watching 1 agent" });
+    expect(badge).toHaveTextContent("1");
+    fireEvent.click(badge);
+
+    const rows = screen.getAllByTestId("watching-agent");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].getAttribute("id")).toBe("watching-row-sub_live");
+    expect(screen.queryByText("pi-297523")).toBeNull();
+
+    // The offline follower is still accounted for, by name in the tooltip.
+    const note = screen.getByTestId("watching-offline-note");
+    expect(note).toHaveTextContent("1 not streaming");
+    expect(note.getAttribute("title")).toBe("pi-297523");
+  });
+
+  it("says nothing is streaming when every follower is offline", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        ok(
+          withSubscribers([
+            {
+              subscriberId: "sub_dead",
+              user: "Alice",
+              agent: "pi-297523",
+              registeredAt: Date.now() - 900_000,
+              lastSeenAt: Date.now() - 800_000,
+              streaming: false,
+            },
+          ]),
+        ),
+      ) as unknown as typeof fetch,
+    );
+    render(<WatchingBadge endpoint="/api/notifications/subscribers" onOpenChat={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Watching 0 agents" }));
+    expect(screen.queryAllByTestId("watching-agent")).toHaveLength(0);
+    expect(screen.getByTestId("watching-none-streaming")).toHaveTextContent(
+      "No agent is streaming right now",
+    );
   });
 
   it("leaves the rows inert when the host cannot open a chat", async () => {

@@ -319,8 +319,20 @@ export function WatchingBadge({
 
   if (snapshot === null) return null;
 
-  const label = `Watching ${snapshot.total} ${agentWord(snapshot.total)}`;
   const subscribers = snapshot.subscribers;
+  //
+  // WHAT THE POPOVER LISTS, AND WHY IT IS NOT EVERY REGISTRATION (ticket
+  // jrpnca2zez2vlvo4be4xcyyz): a row is a follower that can be CHATTED with, so
+  // an agent whose stream socket is gone does not belong in the list — it looks
+  // like a live target, reads as noise ("the old agent is still there"), and
+  // every click on it can only fail. `streaming === false` is the server's own
+  // "no socket right now"; ABSENT stays listed, because a board that does not
+  // report the flag must not lose rows (ticket vu8exw9elop8mhmmejzxty7r).
+  // Nothing is hidden silently: the count of hidden followers is named below.
+  const listed = subscribers.filter((subscriber) => subscriber.streaming !== false);
+  const offline = subscribers.filter((subscriber) => subscriber.streaming === false);
+  const count = offline.length > 0 || listed.length > 0 ? listed.length : snapshot.total;
+  const label = `Watching ${count} ${agentWord(count)}`;
   // One clock for the whole popover: every row's "12 s ago" agrees.
   const now = Date.now();
 
@@ -341,7 +353,7 @@ export function WatchingBadge({
       >
         <Eye className="w-3.5 h-3.5" aria-hidden="true" />
         <span className="kb-watching-label">Watching</span>
-        <span id="watching-badge-count">{snapshot.total}</span>
+        <span id="watching-badge-count">{count}</span>
       </Button>
 
       {open && (
@@ -374,13 +386,13 @@ export function WatchingBadge({
           >
             Watching this board
           </div>
-          {subscribers.length > 0
-            ? subscribers.map((subscriber) => {
+          {listed.length > 0
+            ? listed.map((subscriber) => {
                 const when = activityWhen(subscriber.activity, now);
                 const rowStyle: React.CSSProperties = {
                   padding: "4px 0",
                   fontSize: 12,
-                  ...(onOpenChat && subscriber.streaming !== false
+                  ...(onOpenChat
                     ? {
                         display: "block",
                         width: "100%",
@@ -398,13 +410,7 @@ export function WatchingBadge({
                   <div
                     key={subscriber.subscriberId}
                     id={`watching-row-${subscriber.subscriberId}`}
-                    {...(onOpenChat && subscriber.streaming === false
-                      ? {
-                          title:
-                            "not streaming — start `vibeflow agents chat` to make this agent clickable",
-                        }
-                      : {})}
-                    {...(onOpenChat && subscriber.streaming !== false
+                    {...(onOpenChat
                       ? {
                           role: "button",
                           tabIndex: 0,
@@ -469,7 +475,14 @@ export function WatchingBadge({
                   </div>
                 );
               })
-            : snapshot.byUser.length === 0 ? (
+            : offline.length > 0 ? (
+                <div
+                  data-testid="watching-none-streaming"
+                  style={{ fontSize: 12, color: "var(--t-text-muted)" }}
+                >
+                  No agent is streaming right now — start `vibeflow agents chat` to open one.
+                </div>
+              ) : snapshot.byUser.length === 0 ? (
                 <div style={{ fontSize: 12, color: "var(--t-text-muted)" }}>
                   No agents are following this board.
                 </div>
@@ -508,6 +521,22 @@ export function WatchingBadge({
                   </div>
                 ))
               )}
+          {offline.length > 0 && (
+            <div
+              data-testid="watching-offline-note"
+              title={offline.map((subscriber) => subscriber.agent).join(", ")}
+              style={{
+                marginTop: 6,
+                fontSize: 11,
+                color: "var(--t-text-faint)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {offline.length} not streaming
+            </div>
+          )}
           <div
             style={{
               marginTop: 8,

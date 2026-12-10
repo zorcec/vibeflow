@@ -12,6 +12,7 @@
     "./kanban/imageTransform": "./src/kanban/imageTransform.ts",
     "./kanban/imageCodecs": "./src/kanban/imageCodecs.ts",
     "./kanban.css": "./src/kanban/kanban.css",
+    "./chat-panel.css": "./src/chat-panel.css",
     "./kanban/themes.css": "./src/kanban/themes.css",
     "./primitives": "./src/primitives/index.ts",
     "./primitives/theme.css": "./src/primitives/theme.css"
