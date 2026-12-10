@@ -278,19 +278,30 @@ describe("notifications --follow resilience (e2e, failing HTTP double)", () => {
     }
   });
 
-  it("stops for a 401 — a bad credential is not a transient condition", async () => {
+  it("KEEPS RUNNING for a 401 — one honest line, then a slow retry", async () => {
+    // The contract CHANGED on purpose (ticket jnvy30lo180ttvxklp0m9vai). This
+    // used to stop, on the theory that a bad credential is not transient. In
+    // production that meant the pi extension's restart supervision saw an exit
+    // and restarted the follower — every second, forever, because a CLI notice
+    // on stdout reset its backoff ladder. A follower now reports the failure
+    // ONCE, stays alive, and retries on a one-minute timer: the same process
+    // recovers when the credential is fixed, and no supervisor can turn it into
+    // a storm.
     respond = (res) => json(res, 401, { error: "unauthorized" });
 
     const follower = startFollower();
     try {
-      const status = await follower.exit(20_000);
-      expect(status, follower.stderr()).not.toBe(0);
-      // Exactly one attempt: retrying a credential that will never change is a
-      // busy loop with a friendly face.
+      // Still alive well past the first failure, with the reason on stderr.
+      await expect
+        .poll(() => follower.stderr(), { timeout: 15_000 })
+        .toContain("HTTP 401");
+      expect(follower.child.exitCode, "a follower must not die of a bad credential").toBeNull();
+      expect(follower.stderr()).toContain("stays up");
+      // Reported once, not once per second: the retry interval is a minute.
+      expect(follower.stderr().match(/HTTP 401/g) ?? []).toHaveLength(1);
       expect(feedRequests().length).toBe(1);
-      expect(follower.stderr()).toContain("HTTP 401");
     } finally {
-      if (follower.child.exitCode === null) follower.child.kill("SIGKILL");
+      if (follower.child.exitCode === null) follower.child.kill("SIGTERM");
     }
   });
 });
