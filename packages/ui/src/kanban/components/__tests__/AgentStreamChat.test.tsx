@@ -335,20 +335,18 @@ describe("AgentStreamChat", () => {
     expect(document.querySelector('[data-testid="chat-streaming"]')).toBeNull();
   });
 
-  it("keeps the adapter's empty message frame as the turn boundary", async () => {
+  it("does not draw a bubble for the adapter's empty settle frame", async () => {
     const t = fakeTransport();
     render(
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
     );
     // The local adapter (pi-rpc.ts) settles with an EMPTY message on purpose:
-    // it marks the boundary without repeating the text, so it is never a
-    // duplicate and must still render — both harnesses end up looking alike.
+    // it marks the boundary without repeating the text. A boundary is not a
+    // response — mounting a bubble for it is exactly the blank agent row the
+    // owner reported (ticket mz16a1mfwhpb3xgvvt67jwnt).
     t.push([frame(1, "Hi there.", "delta"), frame(2, "", "message")]);
     await screen.findByText("Hi there.");
-    const bubbles = document.querySelectorAll(".vf-chat-msg-assistant");
-    expect(bubbles).toHaveLength(2);
-    // Second bubble = the empty settled message (the boundary itself).
-    expect(bubbles[1].querySelector(".vf-chat-text")).toBeNull();
+    expect(document.querySelectorAll(".vf-chat-msg-assistant")).toHaveLength(1);
     expect(document.querySelector('[data-testid="chat-streaming"]')).toBeNull();
   });
 

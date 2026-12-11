@@ -279,14 +279,18 @@ function ToolRun({
 }
 
 /**
- * The transcript rendered from PARTS (ticket iq4q4j72bexmofkzmueiq6wc). Same
- * visual pieces as the messages path — the agent's bubbles, the quiet system
- * line, the tool run, the approval card — so adopting the model changes what
- * the panel KNOWS, not how it looks.
+ * The transcript rendered from PARTS (ticket iq4q4j72bexmofkzmueiq6wc).
  *
- * Consecutive tool parts are ONE run, and the run reports the most urgent state
- * among its calls: a denial is terminal, an approval request is what the human
- * must answer, then running, then a failure, then plain output.
+ * ONE AGENT TURN IS ONE VISUAL UNIT (owner, 2026-12-11: "the tool calls I would
+ * add it visually as part of the agent message. so we do not have multiple
+ * ones"). Text and the tool calls that belong to the same turn are grouped into
+ * a single message: the tools render INSIDE its bubble as a quiet footer, never
+ * as a row of their own between messages. A turn that has only tools (no text
+ * yet) still renders as one row — the counted line — because it has no message
+ * to belong to.
+ *
+ * Anything that is not the agent speaking ends the turn: a user message, a
+ * system line, an approval, a reasoning part.
  */
 function PartsTranscript({
   parts,
@@ -297,24 +301,51 @@ function PartsTranscript({
   onApprove: (approvalId: string) => void;
   onDeny: (approvalId: string) => void;
 }): React.ReactElement {
-  const blocks: Array<
-    | { kind: "tools"; key: string; calls: ChatToolCall[]; states: ToolState[] }
-    | { kind: "part"; key: string; part: ChatPart }
-  > = [];
+  type Turn = {
+    kind: "turn";
+    key: string;
+    role: "user" | "assistant";
+    text: string;
+    streaming: boolean;
+    calls: ChatToolCall[];
+    states: ToolState[];
+  };
+  const blocks: Array<Turn | { kind: "part"; key: string; part: ChatPart }> = [];
+
+  const openTurn = (role: "user" | "assistant"): Turn => {
+    const turn: Turn = {
+      kind: "turn",
+      key: `turn-${blocks.length}`,
+      role,
+      text: "",
+      streaming: false,
+      calls: [],
+      states: [],
+    };
+    blocks.push(turn);
+    return turn;
+  };
+  const currentAssistantTurn = (): Turn | null => {
+    const last = blocks.at(-1);
+    return last !== undefined && last.kind === "turn" && last.role === "assistant" ? last : null;
+  };
+
   for (const part of parts) {
     if (part.kind === "tool") {
-      const last = blocks.at(-1);
-      if (last !== undefined && last.kind === "tools") {
-        last.calls.push(part.call);
-        last.states.push(part.state);
-      } else {
-        blocks.push({
-          kind: "tools",
-          key: `run-${part.id}`,
-          calls: [part.call],
-          states: [part.state],
-        });
-      }
+      // Belongs to the message it follows; a run with no message yet opens its
+      // own turn (the counted line).
+      const turn = currentAssistantTurn() ?? openTurn("assistant");
+      turn.calls.push(part.call);
+      turn.states.push(part.state);
+      continue;
+    }
+    if (part.kind === "text") {
+      if (part.text.trim().length === 0) continue; // boundary, not a row
+      // A text part is its own message: two settled messages are two bubbles,
+      // never one merged paragraph. Only TOOLS attach to the message above them.
+      const turn = openTurn(part.role);
+      turn.text = part.text;
+      turn.streaming = part.streaming;
       continue;
     }
     blocks.push({ kind: "part", key: part.id, part });
@@ -323,33 +354,42 @@ function PartsTranscript({
   return (
     <>
       {blocks.map((block) => {
-        if (block.kind === "tools") {
-          return <ToolRun key={block.key} calls={block.calls} states={block.states} />;
-        }
-        const part = block.part;
-        switch (part.kind) {
-          case "text":
-            return (
-              <div key={block.key} className={`vf-chat-msg vf-chat-msg-${part.role}`}>
+        if (block.kind === "turn") {
+          // Tools-only turn: the counted line is the row (no empty bubble).
+          if (block.text.length === 0) {
+            return block.calls.length === 0 ? null : (
+              <div key={block.key} className="vf-chat-msg vf-chat-msg-assistant">
                 <span className="vf-chat-avatar" aria-hidden="true">
-                  {part.role === "user" ? <User size={13} /> : <Bot size={13} />}
+                  <Bot size={13} />
                 </span>
                 <div className="vf-chat-bubble">
-                  {/* An empty settled message (the local adapter's turn
-                      boundary) is a bubble with nothing in it — never a blank
-                      text node. */}
-                  {part.text.length > 0 && (
-                    <div
-                      className="vf-chat-text"
-                      data-testid={part.streaming ? "chat-streaming" : undefined}
-                    >
-                      {renderChatMarkdown(part.text)}
-                      {part.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
-                    </div>
-                  )}
+                  <ToolRun calls={block.calls} states={block.states} />
                 </div>
               </div>
             );
+          }
+          return (
+            <div key={block.key} className={`vf-chat-msg vf-chat-msg-${block.role}`}>
+              <span className="vf-chat-avatar" aria-hidden="true">
+                {block.role === "user" ? <User size={13} /> : <Bot size={13} />}
+              </span>
+              <div className="vf-chat-bubble">
+                <div
+                  className="vf-chat-text"
+                  data-testid={block.streaming ? "chat-streaming" : undefined}
+                >
+                  {renderChatMarkdown(block.text)}
+                  {block.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
+                </div>
+                {block.calls.length > 0 && (
+                  <ToolRun calls={block.calls} states={block.states} />
+                )}
+              </div>
+            </div>
+          );
+        }
+        const part = block.part;
+        switch (part.kind) {
           case "reasoning":
             return <Reasoning key={block.key} part={part} />;
           case "status":
@@ -608,7 +648,7 @@ export function ChatPanel({
             <div key={m.id} className="vf-chat-system" data-testid="chat-system-line">
               {m.text.length > 0 && renderChatMarkdown(m.text)}
             </div>
-          ) : (
+          ) : m.text.trim().length === 0 && (m.toolCalls ?? []).length === 0 ? null : (
           <div key={m.id} className={`vf-chat-msg vf-chat-msg-${m.role}`}>
             <span className="vf-chat-avatar" aria-hidden="true">
               {m.role === "user" ? <User size={13} /> : <Bot size={13} />}
