@@ -82,7 +82,7 @@ describe("MCP transport/session lifecycle", () => {
     expect(res.status).toBe(200);
   });
 
-  it("4: tools/list returns exactly 17 tools", async () => {
+  it("4: tools/list returns exactly 18 tools", async () => {
     await initialize(client);
     const res = await listTools(client);
     expect(res.status).toBe(200);
@@ -91,7 +91,10 @@ describe("MCP transport/session lifecycle", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // Then `pull` was added (board -> local additive sync), back to 12.
     // Then `get_file` (attachment download, mirror of attach_file), now 13.
-    expect(tools.length).toBe(17);
+    // Then the agents/team tools (`list_agents`, `delegate_task`,
+    // `get_integration_guide`, `list_boards`) took it to 17, and `steer_agent`
+    // (P2-5) to 18.
+    expect(tools.length).toBe(18);
     for (const tool of tools) {
       expect(tool.name).toBeDefined();
       expect(tool.description).toBeDefined();

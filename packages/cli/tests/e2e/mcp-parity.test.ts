@@ -49,14 +49,15 @@ describe("MCP-from-manifest parity", () => {
     await env.cleanup();
   });
 
-  it("1: names parity — tools/list === manifest, exactly 17, no extras", () => {
+  it("1: names parity — tools/list === manifest, exactly 18, no extras", () => {
     const listed = tools.map((t) => t.name).sort();
     const manifestNames = manifest.map((m) => m.name).sort();
     expect(listed).toEqual(manifestNames);
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // Then `pull` was added (board -> local additive sync), back to 12.
     // Then `get_file` (attachment download, mirror of attach_file), now 13.
-    expect(tools.length).toBe(17);
+    // Then the agents/team tools took it to 17, and `steer_agent` (P2-5) to 18.
+    expect(tools.length).toBe(18);
   });
 
   it("1b: push_tasks is absent from tools/list (hidden CLI push, no MCP tool)", () => {
@@ -117,6 +118,10 @@ describe("MCP-from-manifest parity", () => {
       // happens before any lookup (so no board state is touched).
       delegate_task: { taskId: "abc", agent: 42 },
       list_agents: { nonsense: true },
+      // `agent` is a non-empty string on `steer_agent` too; a number must be
+      // refused BEFORE any registry lookup, so a bad probe cannot deliver a
+      // line into a running turn.
+      steer_agent: { agent: 42, text: "x" },
     };
     for (const m of manifest) {
       const bad = invalidArgs[m.name];
