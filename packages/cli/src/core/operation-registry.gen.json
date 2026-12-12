@@ -5,6 +5,57 @@
       "flags": [],
       "positionals": []
     },
+    "agents add": {
+      "flags": [
+        "--json",
+        "--notify",
+        "--role"
+      ],
+      "positionals": []
+    },
+    "agents chat": {
+      "flags": [
+        "--force",
+        "--input",
+        "--json",
+        "--local",
+        "--no-stream",
+        "--online",
+        "--stream"
+      ],
+      "positionals": []
+    },
+    "agents front": {
+      "flags": [
+        "--clear",
+        "--json"
+      ],
+      "positionals": [
+        "[name]"
+      ]
+    },
+    "agents list": {
+      "flags": [
+        "--json"
+      ],
+      "positionals": []
+    },
+    "agents promote": {
+      "flags": [
+        "--json"
+      ],
+      "positionals": [
+        "<name>"
+      ]
+    },
+    "agents remove": {
+      "flags": [
+        "--json"
+      ],
+      "positionals": [
+        "<name>"
+      ]
+    },
     "agents status": {
       "flags": [
         "--clear",
@@ -101,6 +152,7 @@
       "flags": [
         "--exec",
         "--filter-actor",
+        "--filter-mention",
         "--filter-reset",
         "--filter-status",
         "--filter-taskId",
@@ -113,6 +165,19 @@
         "--no-filter",
         "--online",
         "--since"
+      ],
+      "positionals": []
+    },
+    "notifications filter": {
+      "flags": [
+        "--add",
+        "--check",
+        "--clear",
+        "--global",
+        "--json",
+        "--set",
+        "--show",
+        "--unset"
       ],
       "positionals": []
     },
@@ -386,6 +451,11 @@
         "fields",
         "id"
       ]
+    },
+    "list_agents": {
+      "cliCommand": "agents list",
+      "cliFlags": [],
+      "inputFields": []
     },
     "list_boards": {
       "cliCommand": "status",
@@ -726,6 +796,18 @@
       ],
       "operationFn": "linkCommitAuthors",
       "requirement": "local-only"
+    },
+    "listAgents": {
+      "mapping": "intentionally-different",
+      "mcpTools": [
+        "list_agents"
+      ],
+      "mode": "local",
+      "cli": [
+        "agents list"
+      ],
+      "operationFn": "listAgentsOp",
+      "requirement": "none"
     },
     "listBoards": {
       "mapping": "intentionally-different",

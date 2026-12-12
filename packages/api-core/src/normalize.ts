@@ -344,6 +344,35 @@ export function normalizeFileRef(
   return out;
 }
 
+
+/**
+ * One agent row, normalized for cross-surface comparison.
+ *
+ * Deliberately NOT scrubbing `live`, `role` or `name`: those three ARE the
+ * contract (presence is computed, a name is an identifier, one orchestrator).
+ * Timestamps are scrubbed because two surfaces seed rows at different instants.
+ */
+function normalizeAgentRecord(body: unknown, where: string): JsonValue {
+  if (typeof body !== "object" || body === null) {
+    throw new NormalizeError(`expected agent object in ${where}`);
+  }
+  const rec = body as Record<string, unknown>;
+  const field = (key: string): JsonValue =>
+    (rec[key] ?? null) as JsonValue;
+  return {
+    id: "<agent-id>",
+    name: field("name"),
+    role: field("role"),
+    harness: field("harness"),
+    harnessVersion: field("harnessVersion"),
+    notify: field("notify"),
+    live: field("live"),
+    settings: field("settings") ?? {},
+    createdAt: "<timestamp>",
+    updatedAt: "<timestamp>",
+  };
+}
+
 /**
  * Normalize a full operation response envelope.
  * `shape` selects the envelope: task | task-list | comment-list |
@@ -585,6 +614,32 @@ export function normalizeResponse(
         byUser: scrubUrl(rec["byUser"]),
         byAgent: scrubUrl(rec["byAgent"]),
         subscribers: rows,
+      };
+    }
+    // Agent registry (ADR-0008). `live` is a READ-TIME fact from the socket
+    // roster, so it is carried through as a boolean rather than scrubbed: a
+    // conformance run compares two surfaces in the same instant, and masking it
+    // would hide the one field the registry exists to keep honest.
+    case "agent-list": {
+      if (typeof body !== "object" || body === null) {
+        throw new NormalizeError(`expected agent-list object in ${where}`);
+      }
+      const rec = body as Record<string, unknown>;
+      return {
+        agents: Array.isArray(rec["agents"])
+          ? rec["agents"].map((a, i) => normalizeAgentRecord(a, `${where}.agents[${i}]`))
+          : (rec["agents"] as JsonValue),
+        orchestrator: (rec["orchestrator"] ?? null) as JsonValue,
+        frontDoor: (rec["frontDoor"] ?? null) as JsonValue,
+      };
+    }
+    case "agent":
+      return normalizeAgentRecord(body, where);
+    case "agent-removal": {
+      const rec = (body ?? {}) as Record<string, unknown>;
+      return {
+        removed: (rec["removed"] ?? null) as JsonValue,
+        unassigned: (rec["unassigned"] ?? 0) as JsonValue,
       };
     }
     case "raw-bytes":

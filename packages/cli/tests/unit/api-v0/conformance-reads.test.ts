@@ -173,7 +173,9 @@ describe("conformance manifest: local reads green, writes explicitly skipped", (
     ).toEqual([]);
     // 11 runnable entries, 21 runnable cases — pinned so a silently
     // deselected entry fails loudly instead of shrinking coverage.
-    expect(report.passed).toHaveLength(21);
+    // 21 phase-0 reads + the two agent-registry reads (list-agents green and
+    // empty, ADR-0008). Pinned so a read case cannot appear or vanish silently.
+    expect(report.passed).toHaveLength(23);
     expect(report.skipped.length).toBeGreaterThan(0);
     const skippedIds = new Set(report.skipped.map((s) => s.entryId));
     for (const writeOp of [

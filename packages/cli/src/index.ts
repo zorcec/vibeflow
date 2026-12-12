@@ -89,6 +89,18 @@ import { resolveListLimit } from "./core/task-listing.js";
 import { DEFAULT_LIST_LIMIT } from "@vibeflow-tools/api-core";
 import { readConfig, writeConfig, getCurrentBranch } from "./core/config.js";
 import {
+  addAgent,
+  findAgentById,
+  findAgentByName,
+  getOrchestrator,
+  listAgents,
+  promoteAgent,
+  removeAgent,
+} from "./core/agents/registry.js";
+import { unassignAgentTickets } from "./core/agents/assignments.js";
+import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
+import { resolveFrontDoor } from "@vibeflow-tools/shared";
+import {
   resolveProjectRoot,
   formatProjectRootAnnouncement,
   type ProjectRootResult,
@@ -9074,6 +9086,303 @@ notificationsCommand
 const agentsCommand = program
   .command("agents")
   .description("Agent-facing helpers for the board's Watching roster");
+
+// ── The local agent registry (ADR-0008; tickets w02s7o5d, kotpo37lb, bbhdhsx2,
+// kd7tccvr) ──────────────────────────────────────────────────────────────
+// Four commands, because the registry has four acts: look, add, move the front
+// door, remove. Nothing here talks to a server — a local board's agents live in
+// `.vibeflow/agents.json`, and the hosted twin is driven from the Team panel.
+/**
+ * A registry refusal, in the surface the caller asked for (ticket kotpo37lb).
+ *
+ * `--json` is a contract: a script that asked for machine output must get a
+ * machine refusal, not a stderr line and an exit code it has to guess at. Same
+ * envelope and same exit code the rest of the CLI uses for a usage refusal.
+ */
+function refuseAgentUsage(
+  message: string,
+  suggestion: string,
+  json: boolean | undefined,
+): void {
+  outputEnvelope({ ok: false, code: "E_USAGE", message, suggestion, json });
+  process.exitCode = ExitCode.USAGE;
+}
+
+agentsCommand
+  .command("list")
+  .description("List this board's registered agents, who is live, and the front door")
+  .option("--json", "Emit machine-readable JSON instead of the human table")
+  .action(
+    toolAction("agents.list", async (_handle, opts: { json?: boolean }) => {
+      capture("command_run", { surface: "cli", command: "agents list" });
+      const projectDir = resolve(".");
+      const rows = listAgents(projectDir);
+      const live = new Set(
+        (getStreamStore()?.listAgents() ?? [])
+          .filter((agent) => isAgentSocketLive(agent.agentId))
+          .map((agent) => agent.agent),
+      );
+      const orchestrator = getOrchestrator(projectDir);
+      const front = resolveFrontDoor({
+        orchestrator: orchestrator
+          ? { id: orchestrator.id, name: orchestrator.name }
+          : null,
+        frontAgent: readConfig(projectDir).frontAgent ?? null,
+        live,
+      });
+      if (opts.json) {
+        console.log(
+          JSON.stringify(
+            {
+              agents: rows.map((r) => ({ ...r, live: live.has(r.name) })),
+              orchestrator: orchestrator?.name ?? null,
+              frontDoor: front,
+            },
+            null,
+            2,
+          ),
+        );
+        return;
+      }
+      if (rows.length === 0) {
+        console.log(
+          "No agents registered on this board.\n" +
+            "  Add one:  vibeflow agents add --name <name> [--role orchestrator]",
+        );
+        return;
+      }
+      for (const row of rows) {
+        const dot = live.has(row.name) ? "●" : "○";
+        const role = row.role === "orchestrator" ? "  (orchestrator)" : "";
+        const notify = row.notify ? "" : "  · notifications off";
+        console.log(`  ${dot} ${row.name}${role}${notify}`);
+      }
+      console.log(
+        front
+          ? `\nFront door: ${front.name}`
+          : "\nFront door: none — the header shows the Watching list until one is chosen.",
+      );
+    }),
+  );
+
+agentsCommand
+  .command("add")
+  .description("Register an agent on this board (worker unless --role orchestrator)")
+  .requiredOption(
+    "--name <name>",
+    "The agent's name — it is the identifier chat and delegate_task use",
+  )
+  .option("--role <role>", "orchestrator | worker (default worker)")
+  .option("--notify <on|off>", "Whether the board wakes this agent (default on)")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.add",
+      async (
+        _handle,
+        opts: { name: string; role?: string; notify?: string; json?: boolean },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents add" });
+        const projectDir = resolve(".");
+        const role = opts.role?.trim();
+        if (role !== undefined && role !== "worker" && role !== "orchestrator") {
+          refuseAgentUsage(
+            `--role must be orchestrator or worker, not "${role}".`,
+            "vibeflow agents add --name Ana --role orchestrator",
+            opts.json,
+          );
+          return;
+        }
+        const notify =
+          opts.notify === undefined ? undefined : opts.notify.trim() !== "off";
+        try {
+          const row = addAgent(projectDir, {
+            name: opts.name,
+            ...(role ? { role: role as "worker" | "orchestrator" } : {}),
+            ...(notify === undefined ? {} : { notify }),
+          });
+          if (opts.json) {
+            console.log(JSON.stringify({ ...row, live: false }, null, 2));
+          } else {
+            console.log(
+              `Registered ${row.name} as ${row.role}.\n` +
+                `  Front door: ${
+                  getOrchestrator(projectDir)?.name ??
+                  readConfig(projectDir).frontAgent ??
+                  "none"
+                }`,
+            );
+          }
+        } catch (err) {
+          refuseAgentUsage(
+            (err as Error).message,
+            "Names are identifiers: an existing name means a different agent, not a second one.",
+            opts.json,
+          );
+        }
+      },
+    ),
+  );
+
+agentsCommand
+  .command("promote")
+  .description(
+    "Make an agent the board's front door — demotes the current orchestrator in the same write",
+  )
+  .argument("<name>", "The agent to promote (name or id)")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.promote",
+      async (_handle, name: string, opts: { json?: boolean }) => {
+        capture("command_run", { surface: "cli", command: "agents promote" });
+        const projectDir = resolve(".");
+        const target =
+          findAgentById(projectDir, name) ?? findAgentByName(projectDir, name);
+        if (!target) {
+          refuseAgentUsage(
+            `No agent "${name}" on this board.`,
+            "vibeflow agents list",
+            opts.json,
+          );
+          return;
+        }
+        const row = promoteAgent(projectDir, target.id);
+        if (opts.json) {
+          console.log(JSON.stringify({ ...row, live: false }, null, 2));
+        } else {
+          console.log(`${row.name} is now the board's orchestrator.`);
+        }
+      },
+    ),
+  );
+
+agentsCommand
+  .command("remove")
+  .description(
+    "Remove an agent and release its tickets back to the pool (manual, inactive agents only)",
+  )
+  .argument("<name>", "The agent to remove (name or id)")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.remove",
+      async (_handle, name: string, opts: { json?: boolean }) => {
+        capture("command_run", { surface: "cli", command: "agents remove" });
+        const projectDir = resolve(".");
+        const target =
+          findAgentById(projectDir, name) ?? findAgentByName(projectDir, name);
+        if (!target) {
+          refuseAgentUsage(
+            `No agent "${name}" on this board.`,
+            "vibeflow agents list",
+            opts.json,
+          );
+          return;
+        }
+        const live = new Set(
+          (getStreamStore()?.listAgents() ?? [])
+            .filter((agent) => isAgentSocketLive(agent.agentId))
+            .map((agent) => agent.agent),
+        );
+        if (live.has(target.name)) {
+          refuseAgentUsage(
+            `"${target.name}" is streaming right now — stop it first, then remove it.`,
+            "Stop the agent (Ctrl-C in its terminal), then remove it.",
+            opts.json,
+          );
+          return;
+        }
+        const unassigned = unassignAgentTickets(projectDir, target.name);
+        removeAgent(projectDir, target.id);
+        if (opts.json) {
+          console.log(
+            JSON.stringify({ removed: target.name, unassigned }, null, 2),
+          );
+        } else {
+          console.log(
+            `Removed ${target.name}.` +
+              (unassigned > 0
+                ? ` ${unassigned} ticket${unassigned === 1 ? "" : "s"} returned to the pool.`
+                : ""),
+          );
+        }
+      },
+    ),
+  );
+
+agentsCommand
+  .command("front")
+  .description(
+    "Show or set the board's front door before any agent exists (the seed the registry later replaces)",
+  )
+  .argument(
+    "[name]",
+    "Agent name to set as the front door; omit to show the current one",
+  )
+  .option("--clear", "Forget the seed — the header falls back to the Watching list")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.front",
+      async (
+        _handle,
+        name: string | undefined,
+        opts: { clear?: boolean; json?: boolean },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents front" });
+        const projectDir = resolve(".");
+        const config = readConfig(projectDir);
+        if (name === undefined && opts.clear !== true) {
+          const orchestrator = getOrchestrator(projectDir);
+          const front = resolveFrontDoor({
+            orchestrator: orchestrator
+              ? { id: orchestrator.id, name: orchestrator.name }
+              : null,
+            frontAgent: config.frontAgent ?? null,
+          });
+          if (opts.json) {
+            console.log(
+              JSON.stringify(
+                {
+                  frontAgent: config.frontAgent ?? null,
+                  orchestrator: orchestrator?.name ?? null,
+                  frontDoor: front,
+                },
+                null,
+                2,
+              ),
+            );
+          } else if (front) {
+            console.log(
+              `Front door: ${front.name}` +
+                (orchestrator ? " (from the registry)" : " (from config.json)"),
+            );
+          } else {
+            console.log("Front door: none — the header shows the Watching list.");
+          }
+          return;
+        }
+        if (opts.clear === true) {
+          delete config.frontAgent;
+          writeConfig(projectDir, config);
+          if (opts.json) console.log(JSON.stringify({ frontAgent: null }));
+          else console.log("Cleared the front-door seed.");
+          return;
+        }
+        config.frontAgent = (name ?? "").trim();
+        writeConfig(projectDir, config);
+        if (opts.json) {
+          console.log(JSON.stringify({ frontAgent: config.frontAgent }));
+        } else {
+          console.log(`Front-door seed set to ${config.frontAgent}.`);
+          console.log(
+            "  The seed is a bootstrap: once this board has an orchestrator row, that row wins.",
+          );
+        }
+      },
+    ),
+  );
 
 agentsCommand
   .command("chat")

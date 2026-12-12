@@ -91,7 +91,7 @@ describe("MCP drift test", () => {
     expect(unique.size).toBe(names.length);
   });
 
-  it("all 15 MCP tools are registered", () => {
+  it("all 16 MCP tools are registered", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // get_task covers the single-task read, `vibeflow tasks --get` the render.
     // `pull` (board → local additive sync) brings the count back to 12, and
@@ -110,6 +110,7 @@ describe("MCP drift test", () => {
       "get_notifications",
       "get_project",
       "get_task",
+      "list_agents",
       "list_boards",
       "list_tasks",
       "pull",
@@ -123,6 +124,7 @@ describe("MCP drift test", () => {
 
   it("read-only tools have readOnlyHint=true", () => {
     const readOnlyTools = [
+      "list_agents",
       "list_boards",
       "list_tasks",
       "get_task",
@@ -338,7 +340,10 @@ describe("MCP drift test", () => {
       ).toBeDefined();
     }
     for (const key of Object.keys(intentionallyNotExposed.flags)) {
-      const sep = key.indexOf(" ");
+      // Split at the FIRST " --": a command path may contain spaces
+      // ("agents list"), a flag never does. Splitting at the first space would
+      // read the nested path as a command plus a flag.
+      const sep = key.indexOf(" --");
       const command = key.slice(0, sep);
       const flag = key.slice(sep + 1);
       const cmd = resolveCommand(program, command);
@@ -356,9 +361,10 @@ describe("MCP drift test", () => {
   it("G1 reverse — every cliRef command exists and every cliRef flag exists on that command", () => {
     const program = createProgram();
     for (const tool of manifest) {
-      const cmd = program.commands.find(
-        (c) => c.name() === tool.cliRef.command,
-      );
+      // Path-resolved, like intentionallyNotExposed.commands: a tool may map to
+      // a NESTED command ("agents list"), and a flat top-level lookup would call
+      // that a missing command (found when list_agents was added).
+      const cmd = resolveCommand(program, tool.cliRef.command);
       expect(
         cmd,
         `${tool.name}: cliRef.command "${tool.cliRef.command}" is not a CLI command`,

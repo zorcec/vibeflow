@@ -141,6 +141,7 @@ import { getGitUser } from "../core/git-user.js";
 import { OPENAPI_JSON } from "./openapi.gen.js";
 import { apiError, type ApiErrorDetails } from "@vibeflow-tools/api-core";
 import { registerV0ReadAlias } from "./v0.js";
+import { createAgentRoutes } from "./agents-api.js";
 import { registerDocsViewer } from "./docs.js";
 import { isLoopbackOrigin } from "../core/loopback.js";
 import {
@@ -2861,6 +2862,15 @@ async function serveApiOnly(
     });
 
     registerPagesApi(app, []);
+    // One factory: v0.ts mounts these under /api/v0/agents (the canonical path
+    // on BOTH surfaces) and the alias under /api/agents, so they cannot drift.
+    const agentRoutes = createAgentRoutes(projectDir);
+    // Literal paths (not a loop): the local-handler scan in drift-guards reads
+    // registrations from source, and an indirect mount is invisible to it.
+    app.get("/api/agents", agentRoutes.getAgents);
+    app.post("/api/agents", agentRoutes.postAgents);
+    app.patch("/api/agents/:agentId", agentRoutes.patchAgent);
+    app.delete("/api/agents/:agentId", agentRoutes.deleteAgent);
     // P1: the /api/v0 read alias + docs viewer mount BEFORE the legacy
     // registrations — the alias rewrites to legacy paths and continues down
     // the stack, so its layers must precede the handlers they delegate to.
@@ -2868,8 +2878,8 @@ async function serveApiOnly(
     registerV0ReadAlias(
       app,
       options._testResolvePrincipal
-        ? { resolvePrincipal: options._testResolvePrincipal }
-        : undefined,
+        ? { resolvePrincipal: options._testResolvePrincipal, agents: agentRoutes }
+        : { agents: agentRoutes },
     );
     registerDocsViewer(app);
     registerTaskApi(app, projectDir, broadcast);
@@ -3194,13 +3204,19 @@ li{margin:8px 0}</style></head>
   // ── Task API ─────────────────────────────────────────────────────────────
   const pageRoutes = htmlFiles.map((f) => `/${basename(f)}`);
   registerPagesApi(app, isDir ? pageRoutes : []);
+  // Same rule as the API-only branch above.
+  const agentRoutes = createAgentRoutes(projectDir);
+  app.get("/api/agents", agentRoutes.getAgents);
+  app.post("/api/agents", agentRoutes.postAgents);
+  app.patch("/api/agents/:agentId", agentRoutes.patchAgent);
+  app.delete("/api/agents/:agentId", agentRoutes.deleteAgent);
   // P1: same read-alias + docs mount as the API-only branch (see above) —
   // the alias layers must precede the legacy handlers they delegate to.
   registerV0ReadAlias(
     app,
     options._testResolvePrincipal
-      ? { resolvePrincipal: options._testResolvePrincipal }
-      : undefined,
+      ? { resolvePrincipal: options._testResolvePrincipal, agents: agentRoutes }
+      : { agents: agentRoutes },
   );
   registerDocsViewer(app);
   registerTaskApi(app, projectDir, broadcast);

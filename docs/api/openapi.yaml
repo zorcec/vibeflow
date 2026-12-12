@@ -3212,6 +3212,272 @@ paths:
       x-vibeflow-example-request:
         method: POST
         path: "/api/v0/stream/agents/{agentId}/chats"
+  "/api/v0/agents":
+    get:
+      operationId: list-agents
+      summary: "List the board's registered agents with live presence and the front door"
+      description: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored."
+      tags:
+        - Tasks
+      x-vibeflow-scope: "tasks:read"
+      x-vibeflow-local: GET /api/agents
+      x-plan-row: 0
+      parameters:
+        []
+      responses:
+        "200":
+          description: "List the board's registered agents with live presence and the front door — success"
+          content:
+            application/json:
+              schema:
+                type: object
+              examples:
+                documented:
+                  value:
+                    agents:
+                      - id: ag_8f2k
+                        name: Ada
+                        role: orchestrator
+                        harness: pi
+                        harnessVersion: 1.4.0
+                        notify: true
+                        settings:
+                          {}
+                        createdAt: "2026-12-12T09:00:00.000Z"
+                        updatedAt: "2026-12-12T09:00:00.000Z"
+                        live: true
+                    orchestrator: Ada
+                    frontDoor:
+                      id: ag_8f2k
+                      name: Ada
+        "401":
+          description: Missing or invalid principal
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: Lacking scope or membership
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - bearerAuth:
+            []
+      x-vibeflow-example-request:
+        method: GET
+        path: "/api/v0/agents"
+    post:
+      operationId: create-agent
+      summary: Register an agent on the board
+      description: Defaults to worker; a duplicate name is 409 AGENT_NAME_TAKEN and a second orchestrator is 409 ORCHESTRATOR_EXISTS, never a 500 from the unique index.
+      tags:
+        - Tasks
+      x-vibeflow-scope: "tasks:write"
+      x-vibeflow-local: POST /api/agents
+      x-plan-row: 0
+      parameters:
+        []
+      responses:
+        "200":
+          description: "Register an agent on the board — success"
+          content:
+            application/json:
+              schema:
+                type: object
+              examples:
+                documented:
+                  value:
+                    id: ag_9c1m
+                    name: Bo
+                    role: worker
+                    harness: pi
+                    harnessVersion: null
+                    notify: true
+                    settings:
+                      {}
+                    createdAt: "2026-12-12T09:05:00.000Z"
+                    updatedAt: "2026-12-12T09:05:00.000Z"
+                    live: false
+        "400":
+          description: Malformed request (includes invalid task/comment id form)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: Missing or invalid principal
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: Lacking scope or membership
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: Unknown id
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - bearerAuth:
+            []
+      x-vibeflow-example-request:
+        method: POST
+        path: "/api/v0/agents"
+  "/api/v0/agents/{agentId}":
+    patch:
+      operationId: update-agent
+      summary: Update an agent; role orchestrator is a promotion (swap in one write)
+      description: Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none.
+      tags:
+        - Tasks
+      x-vibeflow-scope: "tasks:write"
+      x-vibeflow-local: "PATCH /api/agents/:agentId"
+      x-plan-row: 0
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Update an agent; role orchestrator is a promotion (swap in one write) — success"
+          content:
+            application/json:
+              schema:
+                type: object
+              examples:
+                documented:
+                  value:
+                    id: ag_9c1m
+                    name: Bo
+                    role: orchestrator
+                    harness: pi
+                    harnessVersion: null
+                    notify: true
+                    settings:
+                      {}
+                    createdAt: "2026-12-12T09:05:00.000Z"
+                    updatedAt: "2026-12-12T09:10:00.000Z"
+                    live: false
+        "400":
+          description: Malformed request (includes invalid task/comment id form)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: Missing or invalid principal
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: Lacking scope or membership
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: Unknown id
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - bearerAuth:
+            []
+      x-vibeflow-example-request:
+        method: PATCH
+        path: "/api/v0/agents/ag_9c1m"
+    delete:
+      operationId: delete-agent
+      summary: Remove an inactive agent and release its tickets
+      description: 409 AGENT_STREAMING for a live agent (stop it first); its tickets unassign back to the pool in the same act.
+      tags:
+        - Tasks
+      x-vibeflow-scope: "tasks:write"
+      x-vibeflow-local: "DELETE /api/agents/:agentId"
+      x-plan-row: 0
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Remove an inactive agent and release its tickets — success"
+          content:
+            application/json:
+              schema:
+                type: object
+              examples:
+                documented:
+                  value:
+                    removed: Bo
+                    unassigned: 2
+        "400":
+          description: Malformed request (includes invalid task/comment id form)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "401":
+          description: Missing or invalid principal
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "403":
+          description: Lacking scope or membership
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "404":
+          description: Unknown id
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        "429":
+          description: "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      security:
+        - bearerAuth:
+            []
+      x-vibeflow-example-request:
+        method: DELETE
+        path: "/api/v0/agents/ag_9c1m"
 components:
   securitySchemes:
     bearerAuth:

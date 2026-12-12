@@ -228,6 +228,16 @@ export interface ProtoConfig {
    * running the command.
    */
   stream?: boolean;
+  /**
+   * The board's front door, as a NAME (ADR-0008, ticket w02s7o5d).
+   *
+   * A DECISION, not an inference: the chip must never be derived from "the
+   * streaming agent", because that hands the front door to whichever worker
+   * happens to be busy. Once the registry exists the orchestrator ROW wins and
+   * this value is only the bootstrap seed (resolveFrontDoor); on a board with no
+   * agent rows it is the whole answer.
+   */
+  frontAgent?: string;
 }
 
 export const PROTO_DIR = ".vibeflow";

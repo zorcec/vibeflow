@@ -134,7 +134,7 @@
           },
           "expect": {
             "status": 404,
-            "conformance": "well-formed but unknown id → 404 { error }"
+            "conformance": "well-formed but unknown id \u2192 404 { error }"
           }
         },
         {
@@ -145,7 +145,7 @@
           },
           "expect": {
             "status": 400,
-            "conformance": "router-level id guard rejects before the handler (local app.param guard; v0 documents 404 for get-task, which the cloud answers — see expectCloud)"
+            "conformance": "router-level id guard rejects before the handler (local app.param guard; v0 documents 404 for get-task, which the cloud answers \u2014 see expectCloud)"
           },
           "expectCloud": {
             "status": 404
@@ -183,7 +183,7 @@
           "expect": {
             "status": 200,
             "shape": "task",
-            "conformance": "v0: selector OPTIONAL (annotation is local-only); local handler requires it today — convergence item"
+            "conformance": "v0: selector OPTIONAL (annotation is local-only); local handler requires it today \u2014 convergence item"
           },
           "expectCloud": {
             "status": 201
@@ -246,7 +246,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "batch honesty (ticket b4c525fa): envelope 200, per-item [{ id } | { error }] in request order — 2 created + 1 INVALID_TITLE; exact per-item pinning lives in the private v0-batch unit suite (quota-hit, cap boundary)"
+            "conformance": "batch honesty (ticket b4c525fa): envelope 200, per-item [{ id } | { error }] in request order \u2014 2 created + 1 INVALID_TITLE; exact per-item pinning lives in the private v0-batch unit suite (quota-hit, cap boundary)"
           }
         },
         {
@@ -543,7 +543,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "atomic claim; cloud needs SELECT FOR UPDATE SKIP LOCKED — real design work, listed so it is not dropped"
+            "conformance": "atomic claim; cloud needs SELECT FOR UPDATE SKIP LOCKED \u2014 real design work, listed so it is not dropped"
           }
         }
       ]
@@ -650,7 +650,7 @@
           "expect": {
             "status": 200,
             "shape": "comment-list",
-            "conformance": "DIVERGENCE NOTED: local returns 200 empty for an unknown task; v0 error convention says 404 unknown id (the cloud answers 404 — see expectCloud) — convergence item for Phase 1/3, asserted here so the difference cannot slip through silently"
+            "conformance": "DIVERGENCE NOTED: local returns 200 empty for an unknown task; v0 error convention says 404 unknown id (the cloud answers 404 \u2014 see expectCloud) \u2014 convergence item for Phase 1/3, asserted here so the difference cannot slip through silently"
           },
           "expectCloud": {
             "status": 404
@@ -808,7 +808,7 @@
           "expect": {
             "status": 200,
             "shape": "file-list",
-            "conformance": "DIVERGENCE NOTED: local returns 200 empty for an unknown task; v0 error convention says 404 unknown id (the cloud answers 404 — see expectCloud) — convergence item, see list-comments"
+            "conformance": "DIVERGENCE NOTED: local returns 200 empty for an unknown task; v0 error convention says 404 unknown id (the cloud answers 404 \u2014 see expectCloud) \u2014 convergence item, see list-comments"
           },
           "expectCloud": {
             "status": 404
@@ -853,7 +853,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "raw body accepted; multipart also accepted (both, not either). Cloud takes the v0 shape (POST .../files + x-filename header) — the filename-in-path case path is the local shape"
+            "conformance": "raw body accepted; multipart also accepted (both, not either). Cloud takes the v0 shape (POST .../files + x-filename header) \u2014 the filename-in-path case path is the local shape"
           }
         },
         {
@@ -914,7 +914,7 @@
           "expect": {
             "status": 200,
             "shape": "raw-bytes",
-            "conformance": "bytes round-trip against the seeded content. Cloud addresses files by id (v0 path) — the filename case path is the local shape"
+            "conformance": "bytes round-trip against the seeded content. Cloud addresses files by id (v0 path) \u2014 the filename case path is the local shape"
           }
         },
         {
@@ -925,7 +925,7 @@
           },
           "expect": {
             "status": 404,
-            "conformance": "unknown filename → 404"
+            "conformance": "unknown filename \u2192 404"
           }
         }
       ]
@@ -964,7 +964,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "system trace comment records the removal. Cloud addresses files by id (v0 path) — the filename case path is the local shape"
+            "conformance": "system trace comment records the removal. Cloud addresses files by id (v0 path) \u2014 the filename case path is the local shape"
           }
         }
       ]
@@ -1147,7 +1147,7 @@
           },
           "expect": {
             "status": 501,
-            "conformance": "LOCAL_ONLY on cloud — truthful 501 with machine code, never silent divergence"
+            "conformance": "LOCAL_ONLY on cloud \u2014 truthful 501 with machine code, never silent divergence"
           }
         }
       ]
@@ -1276,7 +1276,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "v0 PATCH vs local POST — method convergence item"
+            "conformance": "v0 PATCH vs local POST \u2014 method convergence item"
           }
         }
       ]
@@ -1564,7 +1564,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "board row gone; tasks/comments/files cascade via onDelete FKs — never orphaned (D7 parity)"
+            "conformance": "board row gone; tasks/comments/files cascade via onDelete FKs \u2014 never orphaned (D7 parity)"
           }
         }
       ]
@@ -1769,7 +1769,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "{subscriberId,total} — identical across hosts; the heartbeat is idempotent"
+            "conformance": "{subscriberId,total} \u2014 identical across hosts; the heartbeat is idempotent"
           }
         }
       ]
@@ -1800,7 +1800,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "{removed,total} — a second delete answers removed:false, never an error"
+            "conformance": "{removed,total} \u2014 a second delete answers removed:false, never an error"
           }
         }
       ]
@@ -1836,7 +1836,7 @@
           },
           "expect": {
             "status": 200,
-            "conformance": "refusals share codes (INVALID_MESSAGE, NO_LIVE_AGENT); success bodies DIVERGE — hosted bare comment, local {success,comment,agent} (contract notes, phase 5)"
+            "conformance": "refusals share codes (INVALID_MESSAGE, NO_LIVE_AGENT); success bodies DIVERGE \u2014 hosted bare comment, local {success,comment,agent} (contract notes, phase 5)"
           }
         }
       ]
@@ -1869,6 +1869,210 @@
           "expect": {
             "status": 404,
             "conformance": "404 STREAM_AGENT_UNKNOWN on both hosts; 409 STREAM_AGENT_OFFLINE for a registration whose socket is gone"
+          }
+        }
+      ]
+    },
+    {
+      "id": "list-agents",
+      "v0": {
+        "method": "GET",
+        "path": "/api/v0/agents"
+      },
+      "local": {
+        "method": "GET",
+        "path": "/api/agents"
+      },
+      "runnable": "local-read",
+      "phase": 0,
+      "surfaces": [
+        "local",
+        "cloud"
+      ],
+      "shape": "agent-list",
+      "cases": [
+        {
+          "name": "green",
+          "request": {
+            "method": "GET",
+            "path": "/api/agents"
+          },
+          "expect": {
+            "status": 200,
+            "shape": "agent-list",
+            "conformance": "the local registry's rows, each with a computed `live` flag"
+          }
+        },
+        {
+          "name": "empty",
+          "request": {
+            "method": "GET",
+            "path": "/api/agents"
+          },
+          "expect": {
+            "status": 200,
+            "shape": "agent-list",
+            "conformance": "a board with no agents answers an empty list and a null orchestrator \u2014 never an error"
+          }
+        }
+      ]
+    },
+    {
+      "id": "create-agent",
+      "v0": {
+        "method": "POST",
+        "path": "/api/v0/agents"
+      },
+      "local": {
+        "method": "POST",
+        "path": "/api/agents"
+      },
+      "runnable": "local-write",
+      "phase": 0,
+      "surfaces": [
+        "local",
+        "cloud"
+      ],
+      "shape": "agent",
+      "cases": [
+        {
+          "name": "create-worker",
+          "request": {
+            "method": "POST",
+            "path": "/api/agents",
+            "body": {
+              "name": "Bo"
+            }
+          },
+          "expect": {
+            "status": 201,
+            "shape": "agent",
+            "conformance": "role defaults to worker; notify defaults to true"
+          }
+        },
+        {
+          "name": "duplicate-name",
+          "request": {
+            "method": "POST",
+            "path": "/api/agents",
+            "body": {
+              "name": " bo "
+            }
+          },
+          "expect": {
+            "status": 409,
+            "code": "AGENT_NAME_TAKEN",
+            "conformance": "names are identifiers, case- and whitespace-insensitive"
+          }
+        },
+        {
+          "name": "second-orchestrator",
+          "request": {
+            "method": "POST",
+            "path": "/api/agents",
+            "body": {
+              "name": "Cy",
+              "role": "orchestrator"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "code": "ORCHESTRATOR_EXISTS",
+            "conformance": "a board has exactly one front door; promotion is how it moves"
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-agent",
+      "v0": {
+        "method": "PATCH",
+        "path": "/api/v0/agents/{agentId}"
+      },
+      "local": {
+        "method": "PATCH",
+        "path": "/api/agents/:agentId"
+      },
+      "runnable": "local-write",
+      "phase": 0,
+      "surfaces": [
+        "local",
+        "cloud"
+      ],
+      "shape": "agent",
+      "cases": [
+        {
+          "name": "promote-swaps",
+          "request": {
+            "method": "PATCH",
+            "path": "/api/agents/:agentId",
+            "body": {
+              "role": "orchestrator"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "shape": "agent",
+            "conformance": "the incumbent is demoted to worker in the same write; exactly one orchestrator afterwards"
+          }
+        },
+        {
+          "name": "unknown",
+          "request": {
+            "method": "PATCH",
+            "path": "/api/agents/nope",
+            "body": {
+              "notify": false
+            }
+          },
+          "expect": {
+            "status": 404,
+            "code": "AGENT_NOT_FOUND",
+            "conformance": "no cross-board or invented id"
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-agent",
+      "v0": {
+        "method": "DELETE",
+        "path": "/api/v0/agents/{agentId}"
+      },
+      "local": {
+        "method": "DELETE",
+        "path": "/api/agents/:agentId"
+      },
+      "runnable": "local-write",
+      "phase": 0,
+      "surfaces": [
+        "local",
+        "cloud"
+      ],
+      "shape": "agent-removal",
+      "cases": [
+        {
+          "name": "release-tickets",
+          "request": {
+            "method": "DELETE",
+            "path": "/api/agents/:agentId"
+          },
+          "expect": {
+            "status": 200,
+            "shape": "agent-removal",
+            "conformance": "answers { removed, unassigned }; its tickets return to the pool"
+          }
+        },
+        {
+          "name": "unknown",
+          "request": {
+            "method": "DELETE",
+            "path": "/api/agents/nope"
+          },
+          "expect": {
+            "status": 404,
+            "code": "AGENT_NOT_FOUND",
+            "conformance": "a typo is a refusal, not a silent success"
           }
         }
       ]

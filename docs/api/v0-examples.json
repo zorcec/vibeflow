@@ -1,7 +1,7 @@
 {
   "$schema": "https://vibeflow.tools/schemas/v0-examples.json",
   "title": "Vibeflow API v0 per-endpoint examples (Phase 5 docs polish)",
-  "description": "Illustrative request/response examples for EVERY registry operation, keyed by operation id. Merged into the OpenAPI document by packages/api-core/scripts/gen-api-artifacts.mjs — never hand-edit the emitted examples. The §6.4 docs coverage guard fails if an operation id here does not match the registry exactly (both directions), or if an emitted operation lacks its example. Ids, tokens and timestamps below are illustrative, not fixtures.",
+  "description": "Illustrative request/response examples for EVERY registry operation, keyed by operation id. Merged into the OpenAPI document by packages/api-core/scripts/gen-api-artifacts.mjs \u2014 never hand-edit the emitted examples. The \u00a76.4 docs coverage guard fails if an operation id here does not match the registry exactly (both directions), or if an emitted operation lacks its example. Ids, tokens and timestamps below are illustrative, not fixtures.",
   "examples": {
     "list-tasks": {
       "request": {
@@ -376,7 +376,7 @@
       },
       "response": {
         "status": 200,
-        "note": "Binary download (application/octet-stream) — no JSON body to example."
+        "note": "Binary download (application/octet-stream) \u2014 no JSON body to example."
       }
     },
     "delete-file": {
@@ -570,7 +570,7 @@
       "response": {
         "status": 200,
         "body": {
-          "prompt": "Implement: Annotate the checkout button (status todo) …"
+          "prompt": "Implement: Annotate the checkout button (status todo) \u2026"
         }
       }
     },
@@ -612,7 +612,7 @@
       "response": {
         "status": 201,
         "body": {
-          "token": "vbf_pat_9f2c_<redacted — returned once>",
+          "token": "vbf_pat_9f2c_<redacted \u2014 returned once>",
           "id": "tok_01H",
           "name": "CI runner",
           "prefix": "vbf_pat_9f2c",
@@ -888,6 +888,98 @@
           "chatId": "chat_ab12cd34ef56gh78ij90",
           "since": 0,
           "input": true
+        }
+      }
+    },
+    "list-agents": {
+      "request": {
+        "method": "GET",
+        "path": "/api/v0/agents"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "agents": [
+            {
+              "id": "ag_8f2k",
+              "name": "Ada",
+              "role": "orchestrator",
+              "harness": "pi",
+              "harnessVersion": "1.4.0",
+              "notify": true,
+              "settings": {},
+              "createdAt": "2026-12-12T09:00:00.000Z",
+              "updatedAt": "2026-12-12T09:00:00.000Z",
+              "live": true
+            }
+          ],
+          "orchestrator": "Ada",
+          "frontDoor": {
+            "id": "ag_8f2k",
+            "name": "Ada"
+          }
+        }
+      }
+    },
+    "create-agent": {
+      "request": {
+        "method": "POST",
+        "path": "/api/v0/agents",
+        "body": {
+          "name": "Bo"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "ag_9c1m",
+          "name": "Bo",
+          "role": "worker",
+          "harness": "pi",
+          "harnessVersion": null,
+          "notify": true,
+          "settings": {},
+          "createdAt": "2026-12-12T09:05:00.000Z",
+          "updatedAt": "2026-12-12T09:05:00.000Z",
+          "live": false
+        }
+      }
+    },
+    "update-agent": {
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v0/agents/ag_9c1m",
+        "body": {
+          "role": "orchestrator"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "ag_9c1m",
+          "name": "Bo",
+          "role": "orchestrator",
+          "harness": "pi",
+          "harnessVersion": null,
+          "notify": true,
+          "settings": {},
+          "createdAt": "2026-12-12T09:05:00.000Z",
+          "updatedAt": "2026-12-12T09:10:00.000Z",
+          "live": false
+        }
+      },
+      "notes": "Promotion is a swap: the previous orchestrator is demoted in the same transaction, and the response carries the promoted row."
+    },
+    "delete-agent": {
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v0/agents/ag_9c1m"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "removed": "Bo",
+          "unassigned": 2
         }
       }
     }

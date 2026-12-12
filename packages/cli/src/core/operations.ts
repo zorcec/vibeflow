@@ -206,6 +206,8 @@ import {
   type GetProjectInputType,
   GetTaskInput,
   type GetTaskInputType,
+  ListAgentsInput,
+  type ListAgentsInputType,
   ListBoardsInput,
   type ListBoardsInputType,
   ListTasksInput,
@@ -238,6 +240,8 @@ export {
   type GetProjectInputType,
   GetTaskInput,
   type GetTaskInputType,
+  ListAgentsInput,
+  type ListAgentsInputType,
   ListBoardsInput,
   type ListBoardsInputType,
   ListTasksInput,
@@ -630,3 +634,7 @@ export {
   type StartKanbanCliOptions,
   type StartKanbanPorts,
 } from "./operations/kanban.js";
+export {
+  listAgentsOp,
+  type ListAgentsOperationResult,
+} from "./operations/agents.js";

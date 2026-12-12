@@ -11,6 +11,7 @@ import type { OperationContext, OperationResult } from "../core/operations.js";
 import {
   ListBoardsInput,
   ListTasksInput,
+  ListAgentsInput,
   GetTaskInput,
   GetProjectInput,
   CreateTaskInput,
@@ -25,6 +26,7 @@ import {
   StartKanbanInput,
   GetIntegrationGuideInput,
   listBoards,
+  listAgentsOp,
   listTasks,
   getTask,
   getProject,
@@ -96,6 +98,14 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "sets or --clears the status the Watching badge renders for THIS agent's live follower: it refuses E_USAGE unless the caller's own follower is registered, never refreshes the row's liveness clock, and dies with the row at the heartbeat TTL — so the writer must be the agent's own CLI session, never a remote MCP call speaking for another agent's follower",
     "agents chat":
       "attaches THIS machine's terminal to the board as a streaming agent and starts a fresh pi session per chat; a remote MCP caller has no session to stream and no terminal to keep alive, so the socket must be owned by the agent's own CLI process",
+    "agents add":
+      "REGISTRY GOVERNANCE. Adding an agent decides who may work on this board — owner rule (P0-4): a human adds agents, an agent does not add agents. Exposing it would let any MCP client mint a peer that claims tickets, which is the one capability that must never be delegable",
+    "agents remove":
+      "REGISTRY GOVERNANCE. Removal releases the agent's tickets back to the pool and is refused for a streaming agent, so it must be a human act with the stop-it-first refusal in front of it; an agent removing a peer (or itself when busy) is exactly the unilateral move the rule forbids",
+    "agents promote":
+      "REGISTRY GOVERNANCE. Promotion moves the board's FRONT DOOR and demotes the incumbent in the same write. Who owns the front door is a board decision a human makes; a tool that lets an agent take it would make 'one orchestrator' a race rather than a rule",
+    "agents front":
+      "writes this project's front-door SEED into .vibeflow/config.json — a local file that only matters before the registry has an orchestrator, i.e. a provisioning step for the machine's owner, not board state an MCP client acts on",
     "notifications filter":
       "shows/sets/clears THIS machine's follower filter files (project + user-level) so the follower narrows what it reads; it edits a local file the follower owns and writes no board state, so there is nothing for a remote MCP call to configure — a remote consumer applies its own rule to the window it reads (see `get_notifications`)",
     auth: "canonical online-auth group (login/logout/status) plus the encrypted per-task Playwright auth-state file utilities; credential management, not a task operation",
@@ -121,6 +131,11 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "prints login state, connection info and task counts for a human; its --json form is for shell scripting, and no MCP tool needs a synchronous health probe — every tool reports its own errors",
   },
   flags: {
+    // `--json` is a RENDERING switch for a human or a shell script; the MCP
+    // tool's answer is already the machine form, so there is nothing for an
+    // input field to carry. Same rule the other read commands' --json follows.
+    "agents list --json":
+      "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
     // `demo` is a human first-run affordance: it seeds a disposable example
     // store and opens a browser (see the `demo` command entry above). Its
     // flags tune that one boot — port/host/browser opening and a reseed — and
@@ -417,6 +432,24 @@ export const manifest: ToolManifest[] = [
     schema: ListBoardsInput.strict(),
     run: (ctx, input) =>
       listBoards(ctx, input as z.infer<typeof ListBoardsInput>),
+  },
+  {
+    name: "list_agents",
+    title: "List agents",
+    description:
+      "List the agents registered on this board: name, role, harness, whether notifications wake them, the live/offline presence right now, and which one owns the FRONT DOOR. Read-only; changes nothing. Use it to VALIDATE a target before `delegate_task` — delegation resolves an agent BY NAME, and a name you invented assigns the ticket to nobody. It deliberately does NOT answer \"what is each agent doing\": there is no stored status or last-seen (a stored last-seen outlives the process that wrote it), so an agent's work is read from its tickets and leases with `list_tasks(assignee)`. `live` means a socket is open this second, not that a registration exists.",
+    cliRef: { command: "agents list", flags: [] },
+    category: "task-read",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    input: ListAgentsInput.shape,
+    schema: ListAgentsInput.strict(),
+    run: (ctx, input) =>
+      listAgentsOp(ctx, input as z.infer<typeof ListAgentsInput>),
   },
   {
     name: "list_tasks",

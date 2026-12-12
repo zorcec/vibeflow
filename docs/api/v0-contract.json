@@ -1,12 +1,12 @@
 {
   "$schema": "https://vibeflow.tools/schemas/v0-contract.json",
   "title": "Vibeflow API v0 contract source (Phase 2)",
-  "description": "Single source of truth for the /api/v0 contract, derived from the local surface per plan api-v1-unification.md §1.1/§1.2. The OpenAPI document (docs/api/openapi.yaml + docs/api/openapi.json), the generated route registry (packages/api-core/src/route-registry.gen.ts) and the served spec embed (packages/cli/src/server/openapi.gen.ts) are all generated from THIS file by packages/api-core/scripts/gen-api-artifacts.mjs — never hand-edited. Plan section references below are to docs/plans/api-v1-unification.md in the private repo. Per-op `parity: \"identical\"` marks the two hosts as answering the same status and bytes (docs/api/parity.md, generated); an op WITHOUT that field is an intentional difference whose reason is its `notes`.",
+  "description": "Single source of truth for the /api/v0 contract, derived from the local surface per plan api-v1-unification.md \u00a71.1/\u00a71.2. The OpenAPI document (docs/api/openapi.yaml + docs/api/openapi.json), the generated route registry (packages/api-core/src/route-registry.gen.ts) and the served spec embed (packages/cli/src/server/openapi.gen.ts) are all generated from THIS file by packages/api-core/scripts/gen-api-artifacts.mjs \u2014 never hand-edited. Plan section references below are to docs/plans/api-v1-unification.md in the private repo. Per-op `parity: \"identical\"` marks the two hosts as answering the same status and bytes (docs/api/parity.md, generated); an op WITHOUT that field is an intentional difference whose reason is its `notes`.",
   "openapi": {
     "version": "3.1.0",
     "title": "Vibeflow API v0",
     "apiVersion": "0.1.0",
-    "description": "Unified local + cloud task API. Locally the Phase 1 read alias (/api/v0, GET only) delegates to the local handler in localPath, and GET /api/docs renders this document. On the cloud surface, bearer calls carry per-token quotas — reads 300/min, writes 60/min, token creation 10/hour — and a quota-exceeding call answers 429 with Retry-After. Quota counters are PER-REPLICA in-memory counters, so the effective limit is the configured value × replicas (a shared store such as Redis is the future path if cross-replica enforcement is ever needed)."
+    "description": "Unified local + cloud task API. Locally the Phase 1 read alias (/api/v0, GET only) delegates to the local handler in localPath, and GET /api/docs renders this document. On the cloud surface, bearer calls carry per-token quotas \u2014 reads 300/min, writes 60/min, token creation 10/hour \u2014 and a quota-exceeding call answers 429 with Retry-After. Quota counters are PER-REPLICA in-memory counters, so the effective limit is the configured value \u00d7 replicas (a shared store such as Redis is the future path if cross-replica enforcement is ever needed)."
   },
   "conventions": {
     "statusVocabulary": [
@@ -17,19 +17,19 @@
       "done",
       "cancelled"
     ],
-    "statusNote": "D6 resolution: v0 speaks the local hyphenated set on write; 'cancelled' is an accepted v0 value passed through on read, never lossily read-mapped to 'done' (plan §1.3). Local never emits 'cancelled'; the normalizer accepts it so the same battery runs against both surfaces.",
+    "statusNote": "D6 resolution: v0 speaks the local hyphenated set on write; 'cancelled' is an accepted v0 value passed through on read, never lossily read-mapped to 'done' (plan \u00a71.3). Local never emits 'cancelled'; the normalizer accepts it so the same battery runs against both surfaces.",
     "commentAuthors": [
       "user",
       "agent"
     ],
-    "commentAuthorNote": "Ledger L1 resolution: a comment carries an explicit author field ('user' | 'agent'); the token-driven actor question is decided as author-preserved — the normalizer MUST NOT strip or rewrite 'author', and a manifest case asserts the written author reads back verbatim.",
+    "commentAuthorNote": "Ledger L1 resolution: a comment carries an explicit author field ('user' | 'agent'); the token-driven actor question is decided as author-preserved \u2014 the normalizer MUST NOT strip or rewrite 'author', and a manifest case asserts the written author reads back verbatim.",
     "externalIdNote": "D3 (still OPEN on namespace choice): v0 task responses carry BOTH 'id' and 'externalId'. Locally they are equal (the local id IS the universal external id). Resolution order cli_id-first + 409 AMBIGUOUS_TASK_ID is a cloud-adapter rule (Phase 3); the Phase 0 assertion is presence + equality on the local surface.",
     "errorShape": {
       "error": "string",
       "code?": "string",
       "details?": "object"
     },
-    "pagination": "Every collection endpoint is cursor-paginated (?limit=&cursor=) returning { items, nextCursor }. No cursor exists on either side today; the contract fixes it before freeze (plan §1.3). Phase 0 local reads still return the legacy envelope — the manifest records the delta per operation."
+    "pagination": "Every collection endpoint is cursor-paginated (?limit=&cursor=) returning { items, nextCursor }. No cursor exists on either side today; the contract fixes it before freeze (plan \u00a71.3). Phase 0 local reads still return the legacy envelope \u2014 the manifest records the delta per operation."
   },
   "operations": [
     {
@@ -56,7 +56,7 @@
       "scope": "tasks:read",
       "planRow": 2,
       "summary": "Get one task by id",
-      "notes": "Cloud must add GET-by-id (PATCH-only today). Unknown id → 404; malformed id → 400 (local app.param guard)."
+      "notes": "Cloud must add GET-by-id (PATCH-only today). Unknown id \u2192 404; malformed id \u2192 400 (local app.param guard)."
     },
     {
       "id": "create-task",
@@ -69,7 +69,7 @@
       "scope": "tasks:write",
       "planRow": 3,
       "summary": "Create a task",
-      "notes": "v0 makes 'selector' optional (annotation is local-only); local requires it today. Write — Phase 3."
+      "notes": "v0 makes 'selector' optional (annotation is local-only); local requires it today. Write \u2014 Phase 3."
     },
     {
       "id": "batch-create-tasks",
@@ -79,7 +79,7 @@
       "scope": "tasks:write",
       "planRow": 3,
       "summary": "Create up to 100 tasks in one chunk",
-      "notes": "Ticket b4c525fa: { items: [...] } (max 100/req, named constant V0_BATCH_MAX_ITEMS) runs the single-create validation + quota + plan checks PER ITEM and returns per-item results [{ id } | { error: { code, message } }] in request order — one bad item never sinks the batch and the ordered array is the idMap the links phase needs. One multi-row insert per chunk; quota consumes per created item; quota-hit items fail per-item with 402 TASK_LIMIT. Runner marks NOT-RUNNABLE locally."
+      "notes": "Ticket b4c525fa: { items: [...] } (max 100/req, named constant V0_BATCH_MAX_ITEMS) runs the single-create validation + quota + plan checks PER ITEM and returns per-item results [{ id } | { error: { code, message } }] in request order \u2014 one bad item never sinks the batch and the ordered array is the idMap the links phase needs. One multi-row insert per chunk; quota consumes per created item; quota-hit items fail per-item with 402 TASK_LIMIT. Runner marks NOT-RUNNABLE locally."
     },
     {
       "id": "batch-preflight",
@@ -102,7 +102,7 @@
       "scope": "tasks:write",
       "planRow": 4,
       "summary": "Update a task",
-      "notes": "Unify the accepted field set with the cloud cliPatchSchema subset. Write — Phase 3."
+      "notes": "Unify the accepted field set with the cloud cliPatchSchema subset. Write \u2014 Phase 3."
     },
     {
       "id": "delete-task",
@@ -115,7 +115,7 @@
       "scope": "tasks:write",
       "planRow": 5,
       "summary": "Delete a task (cascade)",
-      "notes": "Local cascade-deletes descendants + child links; cloud adapter must implement or v0 refuses (D7). Write — Phase 3."
+      "notes": "Local cascade-deletes descendants + child links; cloud adapter must implement or v0 refuses (D7). Write \u2014 Phase 3."
     },
     {
       "id": "mark-opened",
@@ -128,7 +128,7 @@
       "scope": "tasks:write",
       "planRow": 6,
       "summary": "Record presence/telemetry open",
-      "notes": "Write — Phase 3."
+      "notes": "Write \u2014 Phase 3."
     },
     {
       "id": "mark-expanded",
@@ -141,7 +141,7 @@
       "scope": "tasks:write",
       "planRow": 7,
       "summary": "Record card expanded state",
-      "notes": "Write — Phase 3."
+      "notes": "Write \u2014 Phase 3."
     },
     {
       "id": "add-link",
@@ -154,7 +154,7 @@
       "scope": "tasks:write",
       "planRow": 8,
       "summary": "Add a task link",
-      "notes": "New endpoint shape (biggest genuine gap). Locally links ride on create/update/detach today. Write — Phase 3."
+      "notes": "New endpoint shape (biggest genuine gap). Locally links ride on create/update/detach today. Write \u2014 Phase 3."
     },
     {
       "id": "remove-link",
@@ -167,7 +167,7 @@
       "scope": "tasks:write",
       "planRow": 8,
       "summary": "Remove a task link",
-      "notes": "Local detach is the pre-image of the typed v0 removal. Write — Phase 3."
+      "notes": "Local detach is the pre-image of the typed v0 removal. Write \u2014 Phase 3."
     },
     {
       "id": "claim-next",
@@ -177,7 +177,7 @@
       "scope": "tasks:write",
       "planRow": 9,
       "summary": "Atomically claim the next actionable task",
-      "notes": "No local HTTP handler — local claim lives in core claimNextTaskAtomic + MCP claim_next_task. Cloud needs SELECT FOR UPDATE SKIP LOCKED (Phase 3). Runner marks NOT-RUNNABLE locally."
+      "notes": "No local HTTP handler \u2014 local claim lives in core claimNextTaskAtomic + MCP claim_next_task. Cloud needs SELECT FOR UPDATE SKIP LOCKED (Phase 3). Runner marks NOT-RUNNABLE locally."
     },
     {
       "id": "verify-task",
@@ -187,7 +187,7 @@
       "scope": "tasks:write",
       "planRow": 10,
       "summary": "Attest a verify verdict (pass/fail/cannot)",
-      "notes": "No local HTTP handler — CLI 'vibeflow verify' + --set-verify + MCP verify_task. 'cannot' also writes the '**Cannot verify:**' comment. Runner marks NOT-RUNNABLE locally."
+      "notes": "No local HTTP handler \u2014 CLI 'vibeflow verify' + --set-verify + MCP verify_task. 'cannot' also writes the '**Cannot verify:**' comment. Runner marks NOT-RUNNABLE locally."
     },
     {
       "id": "list-comments",
@@ -214,7 +214,7 @@
       "scope": "comments:write",
       "planRow": 11,
       "summary": "Add a comment",
-      "notes": "Author semantics (L1): author preserved verbatim. Write — Phase 3."
+      "notes": "Author semantics (L1): author preserved verbatim. Write \u2014 Phase 3."
     },
     {
       "id": "patch-comment",
@@ -227,7 +227,7 @@
       "scope": "comments:write",
       "planRow": 12,
       "summary": "Edit a comment",
-      "notes": "Cloud must add. Write — Phase 3."
+      "notes": "Cloud must add. Write \u2014 Phase 3."
     },
     {
       "id": "delete-comment",
@@ -240,7 +240,7 @@
       "scope": "comments:write",
       "planRow": 12,
       "summary": "Delete a comment",
-      "notes": "Cloud must add. Write — Phase 3."
+      "notes": "Cloud must add. Write \u2014 Phase 3."
     },
     {
       "id": "list-files",
@@ -267,7 +267,7 @@
       "scope": "files:write",
       "planRow": 13,
       "summary": "Upload a file",
-      "notes": "Both multipart and raw body accepted; residual divergence is the allowlist (extension vs MIME) + freemium checks, not the wire encoding. Write — Phase 3."
+      "notes": "Both multipart and raw body accepted; residual divergence is the allowlist (extension vs MIME) + freemium checks, not the wire encoding. Write \u2014 Phase 3."
     },
     {
       "id": "get-file",
@@ -295,7 +295,7 @@
       "planRow": 14,
       "summary": "Delete a file",
       "parity": "identical",
-      "notes": "Match. Write — Phase 3."
+      "notes": "Match. Write \u2014 Phase 3."
     },
     {
       "id": "put-screenshot",
@@ -308,7 +308,7 @@
       "scope": "tasks:write",
       "planRow": 15,
       "summary": "Attach a screenshot",
-      "notes": "Cloud stores as a system file. Write — Phase 3."
+      "notes": "Cloud stores as a system file. Write \u2014 Phase 3."
     },
     {
       "id": "delete-screenshot",
@@ -321,7 +321,7 @@
       "scope": "tasks:write",
       "planRow": 15,
       "summary": "Remove the screenshot",
-      "notes": "Write — Phase 3."
+      "notes": "Write \u2014 Phase 3."
     },
     {
       "id": "put-baseline",
@@ -334,7 +334,7 @@
       "scope": "files:write",
       "planRow": 16,
       "summary": "Store baseline snapshot envelope",
-      "notes": "Merges the two local routes (baseline-element + baseline-page) into one envelope. The page-wide sibling handler POST /api/tasks/:id/baseline-page is classified under put-baseline-page. Write — Phase 3."
+      "notes": "Merges the two local routes (baseline-element + baseline-page) into one envelope. The page-wide sibling handler POST /api/tasks/:id/baseline-page is classified under put-baseline-page. Write \u2014 Phase 3."
     },
     {
       "id": "put-baseline-page",
@@ -347,7 +347,7 @@
       "scope": "tasks:write",
       "planRow": 16,
       "summary": "Store page-wide baseline snapshot as a system file",
-      "notes": "P3-A cutover: the second local baseline handler (POST /api/tasks/:id/baseline-page) keeps its own op — stores { page: { version: 1, elements, capturedAt, truncated } } as the baseline-page.json system file. Scope tasks:write per the published CLI online-mode call. Write — Phase 3."
+      "notes": "P3-A cutover: the second local baseline handler (POST /api/tasks/:id/baseline-page) keeps its own op \u2014 stores { page: { version: 1, elements, capturedAt, truncated } } as the baseline-page.json system file. Scope tasks:write per the published CLI online-mode call. Write \u2014 Phase 3."
     },
     {
       "id": "put-auth-state",
@@ -360,7 +360,7 @@
       "scope": "tasks:write",
       "planRow": 17,
       "summary": "Store encrypted auth state (LOCAL-ONLY)",
-      "notes": "Local-only concept (§2.5) — cloud answers 501 { code: LOCAL_ONLY }. Write — Phase 3."
+      "notes": "Local-only concept (\u00a72.5) \u2014 cloud answers 501 { code: LOCAL_ONLY }. Write \u2014 Phase 3."
     },
     {
       "id": "get-project",
@@ -414,7 +414,7 @@
       "scope": "settings:write",
       "planRow": 20,
       "summary": "Update settings",
-      "notes": "v0 uses PATCH; local uses POST today. Cloud must add PATCH. Write — Phase 3."
+      "notes": "v0 uses PATCH; local uses POST today. Cloud must add PATCH. Write \u2014 Phase 3."
     },
     {
       "id": "get-changelog",
@@ -438,7 +438,7 @@
       "scope": "tasks:read",
       "planRow": 22,
       "summary": "Export the structured agent prompt",
-      "notes": "MCP export_prompt REMOVED (ticket 53b622fc, BREAKING) — no MCP tool and no local handler remain. Endpoint unbuilt; runner marks NOT-RUNNABLE locally. Future v0 work must define its own shape."
+      "notes": "MCP export_prompt REMOVED (ticket 53b622fc, BREAKING) \u2014 no MCP tool and no local handler remain. Endpoint unbuilt; runner marks NOT-RUNNABLE locally. Future v0 work must define its own shape."
     },
     {
       "id": "list-tokens",
@@ -448,7 +448,7 @@
       "scope": "tokens:manage",
       "planRow": 0,
       "summary": "List personal access tokens (prefix only, never secrets)",
-      "notes": "Plan §4.5 account endpoint (not a §1.2 task-surface row, hence planRow 0): cloud-only, no local handler — token management is online-only. Returns rows with prefix, name, scopes, lastUsedAt, expiresAt, revokedAt."
+      "notes": "Plan \u00a74.5 account endpoint (not a \u00a71.2 task-surface row, hence planRow 0): cloud-only, no local handler \u2014 token management is online-only. Returns rows with prefix, name, scopes, lastUsedAt, expiresAt, revokedAt."
     },
     {
       "id": "create-token",
@@ -458,7 +458,7 @@
       "scope": "tokens:manage",
       "planRow": 0,
       "summary": "Create a personal access token (secret returned once)",
-      "notes": "Plan §4.5: {name, scopes, expiresAt?} returns the plaintext vbf_pat_ secret exactly once, plus the prefix-only row. Session-authenticated for bootstrap, or bearer with tokens:manage."
+      "notes": "Plan \u00a74.5: {name, scopes, expiresAt?} returns the plaintext vbf_pat_ secret exactly once, plus the prefix-only row. Session-authenticated for bootstrap, or bearer with tokens:manage."
     },
     {
       "id": "revoke-token",
@@ -468,7 +468,7 @@
       "scope": "tokens:manage",
       "planRow": 0,
       "summary": "Revoke a personal access token (soft revoke, audit trail kept)",
-      "notes": "Plan §4.5/H1: sets revoked_at; api_tokens is the single authority so revocation is structurally authoritative — no fallback path can authenticate the string."
+      "notes": "Plan \u00a74.5/H1: sets revoked_at; api_tokens is the single authority so revocation is structurally authoritative \u2014 no fallback path can authenticate the string."
     },
     {
       "id": "list-boards",
@@ -488,7 +488,7 @@
       "scope": "boards:read",
       "planRow": 0,
       "summary": "Get one board by id",
-      "notes": "P3-A cutover: membership-scoped — a board the principal is not a member of is 404/403, never a leak. Unknown id → 404."
+      "notes": "P3-A cutover: membership-scoped \u2014 a board the principal is not a member of is 404/403, never a leak. Unknown id \u2192 404."
     },
     {
       "id": "create-board",
@@ -498,7 +498,7 @@
       "scope": "boards:write",
       "planRow": 0,
       "summary": "Create a board (caller becomes owner)",
-      "notes": "P3-A cutover: mirrors the workspace createWithBoard single source (board + owner membership + default project + kanban board) so a v0 board is immediately task-ready. Write — Phase 3."
+      "notes": "P3-A cutover: mirrors the workspace createWithBoard single source (board + owner membership + default project + kanban board) so a v0 board is immediately task-ready. Write \u2014 Phase 3."
     },
     {
       "id": "patch-board",
@@ -508,7 +508,7 @@
       "scope": "boards:write",
       "planRow": 0,
       "summary": "Update a board (name/icon/description)",
-      "notes": "P3-A cutover: same field set and NULL-vs-'' icon rule as the workspace update surface. Membership required; settings management may additionally require owner/admin per the role rule. Write — Phase 3."
+      "notes": "P3-A cutover: same field set and NULL-vs-'' icon rule as the workspace update surface. Membership required; settings management may additionally require owner/admin per the role rule. Write \u2014 Phase 3."
     },
     {
       "id": "delete-board",
@@ -518,7 +518,7 @@
       "scope": "boards:write",
       "planRow": 0,
       "summary": "Delete a board (tasks cascade, never orphaned)",
-      "notes": "P3-A cutover: no session-side delete exists to mirror — deletion relies on the schema onDelete:cascade FKs (tasks, comments, files, kanban boards go with the board), the same cascade the task delete op documents per-row (D7). Membership required. Write — Phase 3."
+      "notes": "P3-A cutover: no session-side delete exists to mirror \u2014 deletion relies on the schema onDelete:cascade FKs (tasks, comments, files, kanban boards go with the board), the same cascade the task delete op documents per-row (D7). Membership required. Write \u2014 Phase 3."
     },
     {
       "id": "mcp-get",
@@ -557,7 +557,7 @@
       "scope": "tasks:read",
       "planRow": 0,
       "summary": "Read the notification feed",
-      "notes": "Feed bodies are identical local vs hosted (plan phase 3). The ERROR envelope on a bad `since` still differs per host — ticket 0045949e phase 1."
+      "notes": "Feed bodies are identical local vs hosted (plan phase 3). The ERROR envelope on a bad `since` still differs per host \u2014 ticket 0045949e phase 1."
     },
     {
       "id": "list-subscribers",
@@ -612,7 +612,7 @@
       "scope": "comments:write",
       "planRow": 0,
       "summary": "Send a task-scoped chat message to a live follower",
-      "notes": "Refusals share codes on both hosts. Success bodies DIVERGE by design of each host's comment convention: hosted answers the bare serialized comment, local answers {success, comment, agent} — known drift, ticket 0045949e phase 5."
+      "notes": "Refusals share codes on both hosts. Success bodies DIVERGE by design of each host's comment convention: hosted answers the bare serialized comment, local answers {success, comment, agent} \u2014 known drift, ticket 0045949e phase 5."
     },
     {
       "id": "open-stream-chat",
@@ -626,106 +626,158 @@
       "planRow": 0,
       "summary": "Open (idempotent) the 1-1 stream chat for an agent",
       "notes": "Transport difference by design: the hosted surface is /api/v0/stream/*, the local board serves /api/stream/*, and the CLI/UI branch on mode. Refusals: 404 STREAM_AGENT_UNKNOWN, 409 STREAM_AGENT_OFFLINE on both."
+    },
+    {
+      "id": "list-agents",
+      "method": "GET",
+      "v0Path": "/api/v0/agents",
+      "local": {
+        "method": "GET",
+        "path": "/api/agents"
+      },
+      "scope": "tasks:read",
+      "summary": "List the board's registered agents with live presence and the front door",
+      "notes": "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored.",
+      "planRow": 0
+    },
+    {
+      "id": "create-agent",
+      "method": "POST",
+      "v0Path": "/api/v0/agents",
+      "local": {
+        "method": "POST",
+        "path": "/api/agents"
+      },
+      "scope": "tasks:write",
+      "summary": "Register an agent on the board",
+      "notes": "Defaults to worker; a duplicate name is 409 AGENT_NAME_TAKEN and a second orchestrator is 409 ORCHESTRATOR_EXISTS, never a 500 from the unique index.",
+      "planRow": 0
+    },
+    {
+      "id": "update-agent",
+      "method": "PATCH",
+      "v0Path": "/api/v0/agents/{agentId}",
+      "local": {
+        "method": "PATCH",
+        "path": "/api/agents/:agentId"
+      },
+      "scope": "tasks:write",
+      "summary": "Update an agent; role orchestrator is a promotion (swap in one write)",
+      "notes": "Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none.",
+      "planRow": 0
+    },
+    {
+      "id": "delete-agent",
+      "method": "DELETE",
+      "v0Path": "/api/v0/agents/{agentId}",
+      "local": {
+        "method": "DELETE",
+        "path": "/api/agents/:agentId"
+      },
+      "scope": "tasks:write",
+      "summary": "Remove an inactive agent and release its tickets",
+      "notes": "409 AGENT_STREAMING for a live agent (stop it first); its tickets unassign back to the pool in the same act.",
+      "planRow": 0
     }
   ],
   "localOnly": [
     {
       "method": "GET",
       "path": "/api/pages",
-      "reason": "Browser-only overlay concept (§2.5) — never in v0."
+      "reason": "Browser-only overlay concept (\u00a72.5) \u2014 never in v0."
     },
     {
       "method": "GET",
       "path": "/api/health",
-      "reason": "Loopback infra probe (overlay/kanban polling) — not part of the public contract."
+      "reason": "Loopback infra probe (overlay/kanban polling) \u2014 not part of the public contract."
     },
     {
       "method": "GET",
       "path": "/api/push/workspaces",
-      "reason": "Local→cloud push stays a CLI command (§2.5) — not v0."
+      "reason": "Local\u2192cloud push stays a CLI command (\u00a72.5) \u2014 not v0."
     },
     {
       "method": "POST",
       "path": "/api/push",
-      "reason": "Local→cloud push stays a CLI command (§2.5) — not v0."
+      "reason": "Local\u2192cloud push stays a CLI command (\u00a72.5) \u2014 not v0."
     },
     {
       "method": "GET",
       "path": "/api/github-url",
-      "reason": "Folded into GET /api/v0/project scope description — not a standalone v0 op."
+      "reason": "Folded into GET /api/v0/project scope description \u2014 not a standalone v0 op."
     },
     {
       "method": "DELETE",
       "path": "/api/mcp",
-      "reason": "MCP session teardown — local transport detail, classified under mcp-get/mcp-post."
+      "reason": "MCP session teardown \u2014 local transport detail, classified under mcp-get/mcp-post."
     },
     {
       "method": "POST",
       "path": "/api/tasks/remove-tag",
-      "reason": "Kanban Tags-filter bulk removal — board-local UI mutation (confirm, mutate, refresh); the portable mutation stays PATCH /api/tasks/:id — not v0."
+      "reason": "Kanban Tags-filter bulk removal \u2014 board-local UI mutation (confirm, mutate, refresh); the portable mutation stays PATCH /api/tasks/:id \u2014 not v0."
     },
     {
       "method": "GET",
       "path": "/api/notifications",
-      "reason": "Local notification feed for on-machine agents (ticket ecba6126) — the portable contract is v0 GET /api/v0/notifications with the identical body; this route reads the project's own .vibeflow/notifications.jsonl, which does not exist on the hosted side."
+      "reason": "Local notification feed for on-machine agents (ticket ecba6126) \u2014 the portable contract is v0 GET /api/v0/notifications with the identical body; this route reads the project's own .vibeflow/notifications.jsonl, which does not exist on the hosted side."
     },
     {
       "method": "GET",
       "path": "/api/notifications/subscribers",
-      "reason": "Local board's live subscriber roster (watching badge, ticket cgor65lm) — the portable facts are v0 GET /api/v0/notifications/subscribers; this one reads the local board process."
+      "reason": "Local board's live subscriber roster (watching badge, ticket cgor65lm) \u2014 the portable facts are v0 GET /api/v0/notifications/subscribers; this one reads the local board process."
     },
     {
       "method": "POST",
       "path": "/api/notifications/subscribers",
-      "reason": "Local follower registration/heartbeat (watching badge) — v0 POST /api/v0/notifications/subscribers is the portable twin."
+      "reason": "Local follower registration/heartbeat (watching badge) \u2014 v0 POST /api/v0/notifications/subscribers is the portable twin."
     },
     {
       "method": "DELETE",
       "path": "/api/notifications/subscribers/:subscriberId",
-      "reason": "Local follower deregistration (watching badge) — v0 DELETE /api/v0/notifications/subscribers/:subscriberId is the portable twin."
+      "reason": "Local follower deregistration (watching badge) \u2014 v0 DELETE /api/v0/notifications/subscribers/:subscriberId is the portable twin."
     },
     {
       "method": "POST",
       "path": "/api/notifications/message",
-      "reason": "Task-scoped chat write (mock #3, ticket owcp3ed9kvqngsg2ggzsvuax) — the portable twin is v0 POST /api/v0/notifications/message (comments:write), declared on the hosted side; this route is the local board's /api surface (no auth on the local board by design) and enforces the same limits: trimmed 1..500 chars, live-agent-only (409 NO_LIVE_AGENT), 1 message per subscriber per 5 s (429 RATE_LIMITED)."
+      "reason": "Task-scoped chat write (mock #3, ticket owcp3ed9kvqngsg2ggzsvuax) \u2014 the portable twin is v0 POST /api/v0/notifications/message (comments:write), declared on the hosted side; this route is the local board's /api surface (no auth on the local board by design) and enforces the same limits: trimmed 1..500 chars, live-agent-only (409 NO_LIVE_AGENT), 1 message per subscriber per 5 s (429 RATE_LIMITED)."
     }
   ],
   "nonApiCarveOuts": [
     {
       "prefix": "/trpc",
-      "reason": "tRPC admin/board surface stays for the local UI in v0 (D8 pre-cutover) — named exception, not the public contract."
+      "reason": "tRPC admin/board surface stays for the local UI in v0 (D8 pre-cutover) \u2014 named exception, not the public contract."
     },
     {
       "prefix": "/kanban",
-      "reason": "Local board UI page (§2.5) — the board's own internal UI routes are excluded from the duplication check until the UI migrates onto v0."
+      "reason": "Local board UI page (\u00a72.5) \u2014 the board's own internal UI routes are excluded from the duplication check until the UI migrates onto v0."
     },
     {
       "prefix": "/inject",
-      "reason": "Overlay injection page (§2.5)."
+      "reason": "Overlay injection page (\u00a72.5)."
     },
     {
       "prefix": "/vibeflow-overlay.js",
-      "reason": "Browser bundle (§2.5)."
+      "reason": "Browser bundle (\u00a72.5)."
     },
     {
       "prefix": "/screenshots/",
-      "reason": "Disk-file screenshot serving; v0 serves screenshots through files ops (§2.5)."
+      "reason": "Disk-file screenshot serving; v0 serves screenshots through files ops (\u00a72.5)."
     },
     {
       "prefix": "/__vibeflow__/codecs/",
-      "reason": "WASM image codecs — browser-only (§2.5)."
+      "reason": "WASM image codecs \u2014 browser-only (\u00a72.5)."
     },
     {
       "prefix": "/",
-      "reason": "Exact-root redirect to /kanban — no API semantics."
+      "reason": "Exact-root redirect to /kanban \u2014 no API semantics."
     },
     {
       "prefix": "/api/openapi.json",
-      "reason": "Phase 0 contract viewer source (this ticket) — infra, not a v0 operation."
+      "reason": "Phase 0 contract viewer source (this ticket) \u2014 infra, not a v0 operation."
     },
     {
       "prefix": "/api/docs",
-      "reason": "Phase 1 docs viewer page (Swagger UI, vendored assets, no CDN) rendering the spec — infra, not a v0 operation."
+      "reason": "Phase 1 docs viewer page (Swagger UI, vendored assets, no CDN) rendering the spec \u2014 infra, not a v0 operation."
     }
   ]
 }

@@ -22,7 +22,7 @@
  * legacy routes are byte-for-byte untouched.
  */
 
-import type { Express, NextFunction, Request, Response } from "express";
+import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
 import {
   apiError,
   V0_OPERATIONS,
@@ -52,6 +52,9 @@ export const V0_READ_IDS = [
   "get-changelog",
   "list-notifications",
   "list-subscribers",
+  // Agent registry (ADR-0008): a read of the board's agents. Mounted below from
+  // handlers built in agents-api.ts — the v0 TABLE still lives only here.
+  "list-agents",
 ] as const;
 
 /**
@@ -64,6 +67,11 @@ export const V0_WRITE_IDS = [
   "register-subscriber",
   "remove-subscriber",
   "send-notification-message",
+  // Agent registry writes. `update-agent` covers the PROMOTION swap; the
+  // contract records that in its notes so the single-write rule is discoverable.
+  "create-agent",
+  "update-agent",
+  "delete-agent",
 ] as const;
 
 export interface V0ReadBinding {
@@ -211,9 +219,31 @@ function makeAliasHandler(
  * scanned /api/v0 handler matches exactly one registry op and each mounted
  * read op has exactly one handler.
  */
+/**
+ * The agent handlers as a STRUCTURE, not an import: this module delegates and
+ * must reach no sibling (drift-guard #2) — so the shape is declared inline and
+ * `server/agents-api.ts` is expected to satisfy it.
+ */
+export interface AgentRouteHandlers {
+  getAgents: RequestHandler;
+  postAgents: RequestHandler;
+  patchAgent: RequestHandler;
+  deleteAgent: RequestHandler;
+}
+
+export interface V0AliasOptionsWithAgents extends V0AliasOptions {
+  /**
+   * Agent registry handlers, built in `server/agents-api.ts` and mounted HERE so
+   * every `/api/v0/*` path lives in one table (drift-guards #2). Registered
+   * before the not-found mount below, which would otherwise swallow them — a
+   * real bug found by hand, not a hypothetical.
+   */
+  agents?: AgentRouteHandlers;
+}
+
 export function registerV0ReadAlias(
   app: Express,
-  options?: V0AliasOptions,
+  options?: V0AliasOptionsWithAgents,
 ): void {
   const resolve = options?.resolvePrincipal ?? (() => resolveLocalPrincipal());
   const byId = new Map(
@@ -243,6 +273,16 @@ export function registerV0ReadAlias(
   app.post("/api/v0/notifications/subscribers", handler("register-subscriber"));
   app.delete("/api/v0/notifications/subscribers/:id", handler("remove-subscriber"));
   app.post("/api/v0/notifications/message", handler("send-notification-message"));
+  // Agent registry (ADR-0008): the local surface is ALSO v0, so the shared Team
+  // panel and the header chip call `/api/v0/agents` on both boards. Local-only
+  // today (a local file), which is a limitation of the hosted-half ticket, not
+  // of this path.
+  if (options?.agents) {
+    app.get("/api/v0/agents", options.agents.getAgents);
+    app.post("/api/v0/agents", options.agents.postAgents);
+    app.patch("/api/v0/agents/:agentId", options.agents.patchAgent);
+    app.delete("/api/v0/agents/:agentId", options.agents.deleteAgent);
+  }
   // Anything else under /api/v0/* is not mounted yet (task writes: their phase).
   app.use("/api/v0", v0NotFound);
 }

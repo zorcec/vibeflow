@@ -10,7 +10,7 @@ node packages/api-core/scripts/gen-parity-table.mjs
 `--check` (wired into `packages/cli/tests/unit/api-v0/drift-guards.test.ts`)
 fails when this file is stale. Source: `docs/api/v0-contract.json` — the
 single source of truth (ticket 0045949e). One row per contract operation
-(48).
+(52).
 
 ## Status column
 
@@ -91,3 +91,7 @@ caller is authorized. Unifying auth is explicitly out of scope (ticket
 | remove-subscriber | DELETE /api/v0/notifications/subscribers/{id} | DELETE /api/notifications/subscribers/:subscriberId | identical |
 | send-notification-message | POST /api/v0/notifications/message | POST /api/notifications/message | intentional difference: Refusals share codes on both hosts. Success bodies DIVERGE by design of each host's comment convention: hosted answers the bare serialized comment, local answers {success, comment, agent} — known drift, ticket 0045949e phase 5. |
 | open-stream-chat | POST /api/v0/stream/agents/{agentId}/chats | POST /api/stream/agents/:agentId/chats | intentional difference: Transport difference by design: the hosted surface is /api/v0/stream/*, the local board serves /api/stream/*, and the CLI/UI branch on mode. Refusals: 404 STREAM_AGENT_UNKNOWN, 409 STREAM_AGENT_OFFLINE on both. |
+| list-agents | GET /api/v0/agents | GET /api/agents | intentional difference: One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. |
+| create-agent | POST /api/v0/agents | POST /api/agents | intentional difference: Defaults to worker; a duplicate name is 409 AGENT_NAME_TAKEN and a second orchestrator is 409 ORCHESTRATOR_EXISTS, never a 500 from the unique index. |
+| update-agent | PATCH /api/v0/agents/{agentId} | PATCH /api/agents/:agentId | intentional difference: Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none. |
+| delete-agent | DELETE /api/v0/agents/{agentId} | DELETE /api/agents/:agentId | intentional difference: 409 AGENT_STREAMING for a live agent (stop it first); its tickets unassign back to the pool in the same act. |

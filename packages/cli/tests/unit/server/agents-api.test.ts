@@ -1,0 +1,161 @@
+/**
+ * The local registry API (ADR-0008; tickets kotpo37lb, bbhdhsx2, kd7tccvr).
+ *
+ * Exercised at the HANDLER level with a real project directory: the claim that
+ * matters is not "express can route" but "the payload is the shared contract"
+ * and "the three refusals fire". `/api/agents` and the v0 table mount these same
+ * handlers, so a test here covers both paths.
+ */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Request, Response } from "express";
+import { describe, expect, it } from "vitest";
+import { listAgentsResponseSchema } from "@vibeflow-tools/shared";
+import { createAgentRoutes } from "../../../src/server/agents-api";
+import { addAgent, listAgents } from "../../../src/core/agents/registry";
+import { createTask, listTasks, updateTask } from "../../../src/core/tasks";
+
+function project(): string {
+  return mkdtempSync(join(tmpdir(), "vf-agents-api-"));
+}
+
+/** Minimal express stand-ins: the handlers only read body/params and write json. */
+function fakeRes() {
+  const out: { status: number; body: unknown } = { status: 200, body: undefined };
+  const res = {
+    status(code: number) {
+      out.status = code;
+      return res;
+    },
+    json(body: unknown) {
+      out.body = body;
+      return res;
+    },
+  } as unknown as Response;
+  return { res, out };
+}
+
+const req = (body?: unknown, agentId?: string): Request =>
+  ({ body, params: agentId ? { agentId } : {} }) as unknown as Request;
+
+describe("GET /api/v0/agents — the shape both surfaces share", () => {
+  it("answers the shared contract, with presence computed and no stored live flag", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", role: "orchestrator" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), res);
+    const parsed = listAgentsResponseSchema.parse(out.body);
+    expect(parsed.orchestrator).toBe("Ada");
+    expect(parsed.agents.map((a) => a.name)).toEqual(["Ada"]);
+    // live is false because nothing is streaming — a computed fact, not a column.
+    expect(parsed.agents[0]?.live).toBe(false);
+    expect(Object.keys(out.body as object).sort()).toEqual([
+      "agents",
+      "frontDoor",
+      "orchestrator",
+    ]);
+  });
+
+  it("carries the front door, falling back to the config seed", async () => {
+    const dir = project();
+    const { writeConfig, readConfig } = await import("../../../src/core/config");
+    writeConfig(dir, { ...readConfig(dir), frontAgent: "Bo" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), res);
+    expect((out.body as { frontDoor: unknown }).frontDoor).toEqual({ name: "Bo" });
+    expect((out.body as { orchestrator: unknown }).orchestrator).toBeNull();
+  });
+});
+
+describe("POST — a duplicate or a second orchestrator is a named refusal", () => {
+  it("creates a worker with notifications on", () => {
+    const dir = project();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "Ana" }), res);
+    expect(out.status).toBe(201);
+    expect((out.body as { role: string; notify: boolean }).role).toBe("worker");
+    expect((out.body as { notify: boolean }).notify).toBe(true);
+  });
+
+  it("refuses a case-insensitive duplicate with AGENT_NAME_TAKEN", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ana" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: " ana " }), res);
+    expect(out.status).toBe(409);
+    expect((out.body as { code: string }).code).toBe("AGENT_NAME_TAKEN");
+    expect(listAgents(dir)).toHaveLength(1);
+  });
+
+  it("refuses a second orchestrator with ORCHESTRATOR_EXISTS", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", role: "orchestrator" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "Bo", role: "orchestrator" }), res);
+    expect(out.status).toBe(409);
+    expect((out.body as { code: string }).code).toBe("ORCHESTRATOR_EXISTS");
+  });
+
+  it("refuses a malformed body instead of writing a nameless row", () => {
+    const dir = project();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "" }), res);
+    expect(out.status).toBe(422);
+    expect(listAgents(dir)).toHaveLength(0);
+  });
+});
+
+describe("PATCH — promotion is a swap, and a rename re-checks identity", () => {
+  it("promotes and demotes in one write", () => {
+    const dir = project();
+    const ada = addAgent(dir, { name: "Ada", role: "orchestrator" });
+    const bo = addAgent(dir, { name: "Bo" });
+    const { res } = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ role: "orchestrator" }, bo.id), res);
+    const roles = Object.fromEntries(listAgents(dir).map((a) => [a.name, a.role]));
+    expect(roles).toEqual({ Ada: "worker", Bo: "orchestrator" });
+    expect(listAgents(dir).find((a) => a.name === "Ada")?.id).toBe(ada.id);
+  });
+
+  it("refuses a rename onto an existing name", () => {
+    const dir = project();
+    const ada = addAgent(dir, { name: "Ada" });
+    addAgent(dir, { name: "Bo" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ name: "bo" }, ada.id), res);
+    expect(out.status).toBe(409);
+    expect((out.body as { code: string }).code).toBe("AGENT_NAME_TAKEN");
+  });
+
+  it("404s an unknown agent rather than inventing one", () => {
+    const dir = project();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ notify: false }, "ghost"), res);
+    expect(out.status).toBe(404);
+    expect((out.body as { code: string }).code).toBe("AGENT_NOT_FOUND");
+  });
+});
+
+describe("DELETE — releases tickets, and the removal says how many", () => {
+  it("clears the agent's tickets and reports the count", () => {
+    const dir = project();
+    const ana = addAgent(dir, { name: "Ana" });
+    const t1 = createTask(dir, { title: "one" });
+    const t2 = createTask(dir, { title: "two" });
+    updateTask(dir, t1.id, { agent: "Ana" });
+    updateTask(dir, t2.id, { agent: "Ana" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).deleteAgent(req(undefined, ana.id), res);
+    expect(out.body).toEqual({ removed: "Ana", unassigned: 2 });
+    expect(listTasks(dir).every((t) => t.agent === undefined)).toBe(true);
+    expect(listAgents(dir)).toHaveLength(0);
+  });
+
+  it("404s a name that was never registered", () => {
+    const dir = project();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).deleteAgent(req(undefined, "Ana"), res);
+    expect(out.status).toBe(404);
+  });
+});

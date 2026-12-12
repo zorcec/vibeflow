@@ -264,6 +264,20 @@ export const OPERATION_REGISTRY: Record<OperationId, OperationRecord> = {
     reason:
       "Partial counterpart only: `status` prints the ONE bound board for a human, list_boards enumerates every board the credential can see over the account-scoped listing (no scope header — the endpoint is the discovery call made before a boardId exists); there is no board-enumerating CLI command, so status is the connection probe this tool extends.",
   },
+  listAgents: {
+    id: "listAgents",
+    // Reads `.vibeflow/agents.json` — a LOCAL file. The hosted twin is
+    // `/api/v0/agents` and needs the online client, which is its own ticket; the
+    // mode says so instead of pretending the tool already answers on both.
+    mode: "local",
+    requirement: "none",
+    mapping: "intentionally-different",
+    cli: ["agents list"],
+    mcpTools: ["list_agents"],
+    operationFn: "listAgentsOp",
+    reason:
+      "Same read, two names: `vibeflow agents list` renders the registry for a human (presence dots, front door) while the tool returns the same rows for a client that must VALIDATE a delegate target by name. Deliberately local-only until the hosted registry read lands — a hosted board's agents come from /api/v0/agents, and inventing an empty answer there would read as 'no agents'.",
+  },
   listTasks: {
     id: "listTasks",
     mode: "both",

@@ -167,6 +167,17 @@ export type GetProjectInputType = z.infer<typeof GetProjectInput>;
 export const ListBoardsInput = z.object({});
 export type ListBoardsInputType = z.infer<typeof ListBoardsInput>;
 
+/**
+ * `list_agents` (ADR-0008 item 7, ticket emv8rdtm).
+ *
+ * No input: the board is the caller's own scope, the same way `list_tasks`
+ * addresses the project's board. Keeping it empty is deliberate — an agent
+ * lookup that accepts a boardId invites a cross-board guess, and the registry is
+ * board-scoped by construction.
+ */
+export const ListAgentsInput = z.object({});
+export type ListAgentsInputType = z.infer<typeof ListAgentsInput>;
+
 // CLI-only tool (see CLI_ONLY_MCP_TOOLS): the feed lives in the caller's
 // project directory, so only the local surface can answer it. The schema
 // lives here anyway because this module is the one place the CLI manifest
@@ -979,6 +990,11 @@ export const CLI_ONLY_MCP_TOOLS = [
   // hosted would ship a declaration no surface runs. Declared rather than
   // implied so the partition forces a decision when that changes.
   "list_boards",
+  // The agent registry is a LOCAL file today (`.vibeflow/agents.json`); a hosted
+  // board's registry is served by `/api/v0/agents` and needs the online client,
+  // which is its own ticket. Declared CLI-only rather than implied, so the total
+  // partition forces the decision when the hosted half lands (ADR-0008).
+  "list_agents",
 ] as const;
 export type CliOnlyMcpTool = (typeof CLI_ONLY_MCP_TOOLS)[number];
 
