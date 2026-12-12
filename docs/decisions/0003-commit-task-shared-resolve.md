@@ -4,6 +4,7 @@
 - Date: 2026-10-25
 - Governed: `packages/cli/src/core/tasks.ts`
 - Governed: `packages/cli/src/core/git.ts`
+- Reviewed: 2026-12-12 (claim assignment touched `core/tasks.ts` with two optional `ClaimOptions` fields — no second id-resolution path, `resolveLocalTask` still the only one)
 - Reviewed: 2026-11-27
 - Decided by: owner (ticket 3bb51549f9ed825bfc8612ac181125)
 
