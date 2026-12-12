@@ -12,6 +12,7 @@ import {
   ListBoardsInput,
   ListTasksInput,
   ListAgentsInput,
+  DelegateTaskInput,
   GetTaskInput,
   GetProjectInput,
   CreateTaskInput,
@@ -27,6 +28,7 @@ import {
   GetIntegrationGuideInput,
   listBoards,
   listAgentsOp,
+  delegateTask,
   listTasks,
   getTask,
   getProject,
@@ -131,6 +133,15 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "prints login state, connection info and task counts for a human; its --json form is for shell scripting, and no MCP tool needs a synchronous health probe — every tool reports its own errors",
   },
   flags: {
+    // `delegate_task` carries the handoff brief as a tool INPUT, so the CLI's
+    // `--to`/`--brief` are the same values spelled for a human: classified here
+    // only because the tool's schema already declares both.
+    "agents delegate --to":
+      "the tool's `agent` field — same value, CLI spelling (a required option)",
+    "agents delegate --brief":
+      "the tool's `brief` field — same value, CLI spelling",
+    "agents delegate --json":
+      "rendering switch only — the MCP tool answer is already JSON",
     // `--json` is a RENDERING switch for a human or a shell script; the MCP
     // tool's answer is already the machine form, so there is nothing for an
     // input field to carry. Same rule the other read commands' --json follows.
@@ -314,6 +325,17 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
  * capability differences belong in this list.
  */
 export const mcpOnlyFields: Record<string, string> = {
+  // `agents delegate` spells these as POSITIONAL + required options, and the
+  // guard's flag scan reads `.option("--x")`; the values are identical, so this
+  // is a spelling difference, not a capability that exists only over MCP.
+  "delegate_task.taskId":
+    "the CLI's positional `<taskId>` argument — same value, different spelling",
+  "delegate_task.agent":
+    "the CLI's required `--to <agent>` option (declared in intentionallyNotExposed.flags because the tool schema already owns it)",
+  "delegate_task.dryRun":
+    "the CLI delegation has no --dry-run yet: the input exists because every mutating tool must declare one, and adding the flag is a separate (small) CLI change",
+  "delegate_task.brief":
+    "the CLI's `--brief <text>` option — same value, different spelling",
   // ── Link mutation ───────────────────────────────────────────────────────
   // This is the divergence that started all of it, and it is now closed on
   // BOTH sides. No MCP field deletes a link any more: `links` and `addLinks`
@@ -432,6 +454,24 @@ export const manifest: ToolManifest[] = [
     schema: ListBoardsInput.strict(),
     run: (ctx, input) =>
       listBoards(ctx, input as z.infer<typeof ListBoardsInput>),
+  },
+  {
+    name: "delegate_task",
+    title: "Delegate a task",
+    description:
+      "Hand a ticket to a named agent: sets the ticket's assignee and, when a brief is given, writes it into the ticket's `## Brief` section (replaced in place, so re-delegating updates the scope instead of stacking contradicting paragraphs). Returns the task id — the only durable handle either side needs. It does NOT move status: claiming is the assignee's act, and `claim_next_task` honours the assignment, so a delegation cannot make work look started that nobody has started. It cannot create an agent: an unregistered name is refused with AGENT_NOT_FOUND, because an assignment to nobody is invisible work. Target not live? Nothing is queued — the ticket waits in the pool, assigned and `todo`, and that IS the handoff.",
+    cliRef: { command: "agents delegate", flags: [] },
+    category: "task-write",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    input: DelegateTaskInput.shape,
+    schema: DelegateTaskInput.strict(),
+    run: (ctx, input) =>
+      delegateTask(ctx, input as z.infer<typeof DelegateTaskInput>),
   },
   {
     name: "list_agents",

@@ -206,6 +206,8 @@ import {
   type GetProjectInputType,
   GetTaskInput,
   type GetTaskInputType,
+  DelegateTaskInput,
+  type DelegateTaskInputType,
   ListAgentsInput,
   type ListAgentsInputType,
   ListBoardsInput,
@@ -240,6 +242,8 @@ export {
   type GetProjectInputType,
   GetTaskInput,
   type GetTaskInputType,
+  DelegateTaskInput,
+  type DelegateTaskInputType,
   ListAgentsInput,
   type ListAgentsInputType,
   ListBoardsInput,
@@ -635,6 +639,8 @@ export {
   type StartKanbanPorts,
 } from "./operations/kanban.js";
 export {
+  delegateTask,
   listAgentsOp,
+  type DelegateTaskOperationResult,
   type ListAgentsOperationResult,
 } from "./operations/agents.js";

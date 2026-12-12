@@ -133,6 +133,17 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   // narrates it like every other read/config command.
   { tool: "agents.list", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.add", surface: "cli", before: notGateable, after: readAfter() },
+  // A delegation writes the TICKET (assignee + brief), so its `.before` gate is
+  // `task.update` — a hook must be able to refuse it. `.after` is a plain read:
+  // shipping a narration for a brand-new tool would be inventing a product
+  // decision, and D10 derives the shipped default set from activity-bearing
+  // afters, so "no default" has to be said here rather than implied.
+  {
+    tool: "agents.delegate",
+    surface: "cli",
+    before: gateable("task.update"),
+    after: readAfter(),
+  },
   { tool: "agents.promote", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.remove", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.front", surface: "cli", before: notGateable, after: readAfter() },
@@ -144,6 +155,12 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   // Agent discovery (ADR-0008 item 7): read-only, so `.before` is refused and
   // `.after` narrates the read like every other read row.
   { tool: "list_agents", surface: "mcp", before: notGateable, after: readAfter() },
+  {
+    tool: "delegate_task",
+    surface: "mcp",
+    before: gateable("task.update"),
+    after: readAfter(),
+  },
   { tool: "create_task", surface: "mcp", before: gateable("task.create"), after: gateable("task.create") },
   { tool: "update_task", surface: "mcp", before: gateable("task.update"), after: gateable("task.update") },
   { tool: "claim_next_task", surface: "mcp", before: gateable("task.claim"), after: gateable("task.claim") },

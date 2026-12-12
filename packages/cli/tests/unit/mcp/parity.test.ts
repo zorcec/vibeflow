@@ -125,10 +125,14 @@ async function callThroughServer(
   return JSON.parse(result.content[0].text) as Record<string, unknown>;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   testDir = join(tmpdir(), `mcp-parity-${Date.now()}-${process.pid}`);
   mkdirSync(testDir, { recursive: true });
   ctx = { projectDir: testDir, mode: "local" };
+  // A delegation resolves a REAL agent (that refusal is the point), so every
+  // parity case runs on a board that has one.
+  const { addAgent } = await import("../../../src/core/agents/registry.js");
+  addAgent(testDir, { name: "Ana" });
 });
 
 afterEach(() => {
@@ -147,6 +151,9 @@ describe("dryRun parity", () => {
     pull: () => ({ dryRun: true }),
     update_task: (t) => ({ id: t.id, status: "in-progress", dryRun: true }),
     claim_next_task: () => ({ dryRun: true }),
+    // Delegation resolves the ticket and the agent through the SAME refusals the
+    // write uses, then writes nothing — so the store stays byte-identical.
+    delegate_task: (t) => ({ taskId: t.id, agent: "Ana", brief: "dry run", dryRun: true }),
     add_comment: (t) => ({ id: t.id, comment: "dry run", dryRun: true }),
     attach_file: (t) => ({
       id: t.id,

@@ -21,7 +21,7 @@ describe("MCP manifest single source", () => {
     expect(new Set([...hosted, ...cliOnly]).size).toBe(all.length);
   });
 
-  it("`pull`, `get_notifications`, `list_boards` and `list_agents` are declared CLI-only, and they exist", () => {
+  it("`pull`, `get_notifications`, the agent reads AND delegation are declared CLI-only, and they exist", () => {
     // A hosted MCP server has no project directory to pull into. The exclusion
     // is declared in api-core so the hosted surface cannot answer a different
     // set of names without a decision. `list_boards` joins them for its own
@@ -34,6 +34,9 @@ describe("MCP manifest single source", () => {
       // The registry is a local file today; the hosted half rides
       // /api/v0/agents and is its own ticket (ADR-0008).
       "list_agents",
+      // Delegation writes the local ticket store today; the hosted twin is a v0
+      // write path and its own ticket.
+      "delegate_task",
     ]);
     expect(manifest.map((tool) => tool.name)).toContain("pull");
     expect(manifest.map((tool) => tool.name)).toContain("list_boards");
@@ -46,7 +49,7 @@ describe("MCP manifest single source", () => {
     expect(manifest.map((tool) => tool.name)).toContain("list_agents");
   });
 
-  it("has exactly 16 tools", () => {
+  it("has exactly 17 tools", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // Then `pull` was added (board -> local additive sync), back to 12. Then
     // `get_file` was added (ticket q2xx837y1ji49vwgq6504rt1: download an
@@ -59,7 +62,7 @@ describe("MCP manifest single source", () => {
     // the two cannot disagree. `list_agents` (ADR-0008, ticket emv8rdtm) makes
     // 16 — the fourth verb of the agent protocol, so a delegate target can be
     // validated instead of guessed.
-    expect(manifest.length).toBe(16);
+    expect(manifest.length).toBe(17);
   });
 
   it("export_prompt is absent (removed, ticket 53b622fc)", () => {

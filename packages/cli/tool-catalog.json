@@ -7,6 +7,13 @@
     "cliFlags": []
   },
   {
+    "name": "delegate_task",
+    "title": "Delegate a task",
+    "description": "Hand a ticket to a named agent: sets the ticket's assignee and, when a brief is given, writes it into the ticket's `## Brief` section (replaced in place, so re-delegating updates the scope instead of stacking contradicting paragraphs). Returns the task id — the only durable handle either side needs. It does NOT move status: claiming is the assignee's act, and `claim_next_task` honours the assignment, so a delegation cannot make work look started that nobody has started. It cannot create an agent: an unregistered name is refused with AGENT_NOT_FOUND, because an assignment to nobody is invisible work. Target not live? Nothing is queued — the ticket waits in the pool, assigned and `todo`, and that IS the handoff.",
+    "cliCommand": "agents delegate",
+    "cliFlags": []
+  },
+  {
     "name": "list_agents",
     "title": "List agents",
     "description": "List the agents registered on this board: name, role, harness, whether notifications wake them, the live/offline presence right now, and which one owns the FRONT DOOR. Read-only; changes nothing. Use it to VALIDATE a target before `delegate_task` — delegation resolves an agent BY NAME, and a name you invented assigns the ticket to nobody. It deliberately does NOT answer \"what is each agent doing\": there is no stored status or last-seen (a stored last-seen outlives the process that wrote it), so an agent's work is read from its tickets and leases with `list_tasks(assignee)`. `live` means a socket is open this second, not that a registration exists.",

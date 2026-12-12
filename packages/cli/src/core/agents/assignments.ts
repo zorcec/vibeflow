@@ -20,6 +20,57 @@
 import { findAgentByName } from "./registry.js";
 import { listTasks, updateTask } from "../tasks.js";
 
+/** Replace the `## Brief` section in place, or append one. */
+export function withBriefSection(description: string | undefined, brief: string): string {
+  const heading = "## Brief";
+  const body = (description ?? "").trimEnd();
+  const section = `${heading}\n\n${brief.trim()}`;
+  const start = body.indexOf(heading);
+  if (start === -1) return body === "" ? section : `${body}\n\n${section}`;
+  // The section runs until the next top-level heading, so later sections a human
+  // added (Evidence, Notes) survive instead of being swallowed by a rewrite.
+  const rest = body.slice(start + heading.length);
+  const next = rest.search(/\n##\s/);
+  const tail = next === -1 ? "" : rest.slice(next);
+  const head = body.slice(0, start).trimEnd();
+  // `tail` still carries its leading newline, so adding one more restores the
+  // blank line between the brief and the next section.
+  const tailPart = tail === "" ? "" : `\n${tail}`;
+  return `${head}${head === "" ? "" : "\n\n"}${section}${tailPart}`;
+}
+
+/**
+ * Assign AND brief in one act (ticket nzs1rblo).
+ *
+ * Two writes, one intention: a delegation whose brief failed halfway would leave
+ * a ticket assigned to someone with no idea what to do, which is worse than no
+ * delegation at all. The caller surfaces `briefWritten` so the human learns
+ * whether the scope actually landed.
+ */
+export function delegateTaskToAgent(
+  projectDir: string,
+  taskId: string,
+  agentName: string,
+  brief?: string,
+): { taskId: string; agent: string; unchanged: boolean; briefWritten: boolean } {
+  const assigned = assignTaskToAgent(projectDir, taskId, agentName);
+  if (brief === undefined || brief.trim() === "") {
+    return { ...assigned, briefWritten: false };
+  }
+  const task = listTasks(projectDir).find((t) => t.id === assigned.taskId);
+  if (!task) {
+    const err = new Error(`No task ${assigned.taskId} on this board.`);
+    err.name = "TASK_NOT_FOUND";
+    throw err;
+  }
+  const next = withBriefSection(task.description, brief);
+  if (next === (task.description ?? "")) {
+    return { ...assigned, briefWritten: false };
+  }
+  updateTask(projectDir, task.id, { description: next });
+  return { ...assigned, briefWritten: true };
+}
+
 export interface AssignResult {
   taskId: string;
   agent: string;
@@ -65,6 +116,34 @@ export function assignTaskToAgent(
   // Status is deliberately untouched: delegating work never moves it. A ticket
   // that was `todo` stays `todo` for the assignee to claim.
   return { taskId: updated.id, agent: agent.name, unchanged: false };
+}
+
+/**
+ * Resolve a delegation WITHOUT writing (the `dryRun` half).
+ *
+ * Same refusals as the real call — an unknown agent or task must fail here too,
+ * or the preview would bless a delegation the write then refuses.
+ */
+export function previewDelegation(
+  projectDir: string,
+  taskId: string,
+  agentName: string,
+): { taskId: string; agent: string; unchanged: boolean } {
+  const agent = findAgentByName(projectDir, agentName);
+  if (!agent) {
+    const err = new Error(`No agent named "${agentName}" on this board.`);
+    err.name = "AGENT_NOT_FOUND";
+    throw err;
+  }
+  const task = listTasks(projectDir).find(
+    (t) => t.id === taskId || t.id.startsWith(taskId),
+  );
+  if (!task) {
+    const err = new Error(`No task ${taskId} on this board.`);
+    err.name = "TASK_NOT_FOUND";
+    throw err;
+  }
+  return { taskId: task.id, agent: agent.name, unchanged: task.agent === agent.name };
 }
 
 /**

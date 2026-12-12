@@ -105,6 +105,7 @@ describe("MCP drift test", () => {
       "attach_file",
       "claim_next_task",
       "create_task",
+      "delegate_task",
       "get_file",
       "get_integration_guide",
       "get_notifications",

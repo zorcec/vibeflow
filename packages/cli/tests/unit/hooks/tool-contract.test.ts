@@ -134,14 +134,15 @@ describe("tool registry vs the commander tree", () => {
   });
 });
 
-describe("tool registry vs the MCP manifest (16 tools)", () => {
-  it("the manifest is the source of truth: 16 tools", () => {
+describe("tool registry vs the MCP manifest (17 tools)", () => {
+  it("the manifest is the source of truth: 17 tools", () => {
     expect(manifest.map((t) => t.name).sort()).toEqual(
       [
         "add_comment",
         "attach_file",
         "claim_next_task",
         "create_task",
+        "delegate_task",
         "get_file",
         "get_integration_guide",
         "get_project",

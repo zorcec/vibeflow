@@ -175,6 +175,40 @@ export type ListBoardsInputType = z.infer<typeof ListBoardsInput>;
  * lookup that accepts a boardId invites a cross-board guess, and the registry is
  * board-scoped by construction.
  */
+/**
+ * `delegate_task` (ADR-0008 item 7; ticket nzs1rblo).
+ *
+ * A handoff IS work definition, so this writes the TICKET: the assignee and, when
+ * given, the brief the worker will read. It never moves status — claiming is the
+ * assignee's act — and it cannot create an agent: a delegation to a name that is
+ * not on the board is refused, because an assignment to nobody is invisible work.
+ */
+export const DelegateTaskInput = z.object({
+  taskId: z
+    .string()
+    .min(1)
+    .describe("Task to hand over — a full id or any unique prefix, like every other task command."),
+  agent: z
+    .string()
+    .min(1)
+    .describe(
+      "The agent's NAME (it is the identifier). Must already be registered on this board; a typo is refused with AGENT_NOT_FOUND rather than creating an owner nobody can claim.",
+    ),
+  brief: z
+    .string()
+    .optional()
+    .describe(
+      "What the worker must do, written into the ticket's `## Brief` section (replaced, not appended twice). Omit to only set the assignee — but a handoff with no brief is a ticket the worker has to guess at.",
+    ),
+  dryRun: z
+    .boolean()
+    .optional()
+    .describe(
+      "Preview only: resolve the ticket and the agent, report what WOULD change, write nothing. Same refusals as the real call, so a typo is caught without touching the board.",
+    ),
+});
+export type DelegateTaskInputType = z.infer<typeof DelegateTaskInput>;
+
 export const ListAgentsInput = z.object({});
 export type ListAgentsInputType = z.infer<typeof ListAgentsInput>;
 
@@ -995,6 +1029,10 @@ export const CLI_ONLY_MCP_TOOLS = [
   // which is its own ticket. Declared CLI-only rather than implied, so the total
   // partition forces the decision when the hosted half lands (ADR-0008).
   "list_agents",
+  // Delegation writes the LOCAL ticket store today; the hosted twin needs the
+  // v0 write path and is its own ticket. Declared, so the partition forces the
+  // decision when the hosted half lands (ADR-0008).
+  "delegate_task",
 ] as const;
 export type CliOnlyMcpTool = (typeof CLI_ONLY_MCP_TOOLS)[number];
 

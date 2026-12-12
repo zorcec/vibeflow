@@ -264,6 +264,17 @@ export const OPERATION_REGISTRY: Record<OperationId, OperationRecord> = {
     reason:
       "Partial counterpart only: `status` prints the ONE bound board for a human, list_boards enumerates every board the credential can see over the account-scoped listing (no scope header — the endpoint is the discovery call made before a boardId exists); there is no board-enumerating CLI command, so status is the connection probe this tool extends.",
   },
+  delegateTask: {
+    id: "delegateTask",
+    mode: "local",
+    requirement: "none",
+    mapping: "one-to-one",
+    cli: ["agents delegate"],
+    mcpTools: ["delegate_task"],
+    operationFn: "delegateTask",
+    reason:
+      "A handoff is a ticket write: assignee plus the `## Brief` section. It is deliberately one-to-one with the tool, because an agent delegating and a human delegating are the same act on the same artifact.",
+  },
   listAgents: {
     id: "listAgents",
     // Reads `.vibeflow/agents.json` — a LOCAL file. The hosted twin is

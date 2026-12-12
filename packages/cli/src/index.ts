@@ -98,6 +98,7 @@ import {
   removeAgent,
 } from "./core/agents/registry.js";
 import { unassignAgentTickets } from "./core/agents/assignments.js";
+import { delegateTask } from "./core/operations.js";
 import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
 import { resolveFrontDoor } from "@vibeflow-tools/shared";
 import {
@@ -9163,6 +9164,59 @@ agentsCommand
           : "\nFront door: none — the header shows the Watching list until one is chosen.",
       );
     }),
+  );
+
+agentsCommand
+  .command("delegate")
+  .description("Hand a ticket to a named agent — the handoff is the ticket write")
+  .argument("<taskId>", "Task to hand over (full id or unique prefix)")
+  .requiredOption("--to <agent>", "The agent's name (must be registered on this board)")
+  .option("--brief <text>", "What the worker must do — written into the ticket's ## Brief section")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.delegate",
+      async (
+        _handle,
+        taskId: string,
+        opts: { to: string; brief?: string; json?: boolean },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents delegate" });
+        const projectDir = resolve(".");
+        const result = await delegateTask(
+          { projectDir } as Parameters<typeof delegateTask>[0],
+          {
+            taskId,
+            agent: opts.to,
+            ...(opts.brief !== undefined ? { brief: opts.brief } : {}),
+          } as Parameters<typeof delegateTask>[1],
+        );
+        if (!result.ok) {
+          refuseAgentUsage(
+            result.error.message,
+            result.error.suggestion ?? "vibeflow agents list",
+            opts.json,
+          );
+          return;
+        }
+        const data = result.data;
+        if (!data) {
+          refuseAgentUsage("Delegation wrote nothing.", "vibeflow agents delegate <id> --to <name>", opts.json);
+          return;
+        }
+        if (opts.json) {
+          console.log(JSON.stringify(data, null, 2));
+          return;
+        }
+        console.log(
+          `${data.taskId} is ${opts.to}'s` +
+            (data.briefWritten ? " — brief written into the ticket." : "."),
+        );
+        console.log(
+          "  Status unchanged: claiming is the assignee's act (vibeflow agents list shows who is live).",
+        );
+      },
+    ),
   );
 
 agentsCommand

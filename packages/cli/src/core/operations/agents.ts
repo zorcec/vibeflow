@@ -18,7 +18,11 @@
 import { readConfig } from "../config.js";
 import { getOrchestrator, listAgents } from "../agents/registry.js";
 import { resolveFrontDoor, type AgentWithPresence } from "@vibeflow-tools/shared";
-import type { OperationContext, OperationResult } from "../operations.js";
+import type {
+  DelegateTaskInputType,
+  OperationContext,
+  OperationResult,
+} from "../operations.js";
 import { getStreamStore, isAgentSocketLive } from "../../server/stream-socket.js";
 
 export interface ListAgentsOperationResult {
@@ -61,4 +65,68 @@ export async function listAgentsOp(
       frontDoor,
     },
   };
+}
+
+/**
+ * `delegate_task` — hand work to a named agent (ADR-0008 item 7; ticket nzs1rblo).
+ *
+ * The handoff is a TICKET WRITE, and that is the whole point: an assignment the
+ * board shows is durable, claimable and visible to a human days later, while a
+ * message that nobody is running to read is neither. So this operation does two
+ * things and neither of them is "send":
+ *
+ *  1. sets the ticket's `agent` (refusing a name the board does not have), and
+ *  2. when a brief is given, writes it into the ticket's `## Brief` section —
+ *     replaced in place, so re-delegating the same ticket updates the scope
+ *     instead of stacking three contradicting paragraphs.
+ *
+ * It deliberately does NOT move the ticket's status. Claiming is the assignee's
+ * act (and `claim_next_task` honours the assignment), so a delegation cannot make
+ * work look started that nobody has started.
+ */
+export interface DelegateTaskOperationResult {
+  taskId: string;
+  agent: string;
+  /** True when the ticket already belonged to that agent. */
+  unchanged: boolean;
+  /** True when the brief was written (false when none was given). */
+  briefWritten: boolean;
+}
+
+export async function delegateTask(
+  ctx: OperationContext,
+  input: DelegateTaskInputType,
+): Promise<OperationResult<DelegateTaskOperationResult>> {
+  // Dynamic import: the assignment module owns the task store, so this module
+  // reaches storage through a named adapter rather than importing it (check 5).
+  const { delegateTaskToAgent, previewDelegation } = await import("../agents/assignments.js");
+  let assigned: { taskId: string; agent: string; unchanged: boolean; briefWritten: boolean };
+  try {
+    assigned =
+      input.dryRun === true
+        ? { ...previewDelegation(ctx.projectDir, input.taskId, input.agent), briefWritten: false }
+        : delegateTaskToAgent(ctx.projectDir, input.taskId, input.agent, input.brief);
+  } catch (err) {
+    const name = (err as Error).name;
+    if (name === "AGENT_NOT_FOUND") {
+      return {
+        ok: false,
+        error: {
+          code: "AGENT_NOT_FOUND",
+          message: (err as Error).message,
+          suggestion:
+            "Register the agent first (vibeflow agents add --name <name>), or delegate to an agent that exists — an assignment to nobody is invisible work.",
+        },
+      };
+    }
+    if (name === "TASK_NOT_FOUND") {
+      return {
+        ok: false,
+        error: { code: "TASK_NOT_FOUND", message: (err as Error).message },
+      };
+    }
+    throw err;
+  }
+
+  return { ok: true, data: assigned };
 }

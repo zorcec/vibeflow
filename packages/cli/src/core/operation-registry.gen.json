@@ -25,6 +25,15 @@
       ],
       "positionals": []
     },
+    "agents delegate": {
+      "flags": [
+        "--brief",
+        "--json"
+      ],
+      "positionals": [
+        "<taskId>"
+      ]
+    },
     "agents front": {
       "flags": [
         "--clear",
@@ -406,6 +415,16 @@
         "url"
       ]
     },
+    "delegate_task": {
+      "cliCommand": "agents delegate",
+      "cliFlags": [],
+      "inputFields": [
+        "agent",
+        "brief",
+        "dryRun",
+        "taskId"
+      ]
+    },
     "get_file": {
       "cliCommand": "tasks",
       "cliFlags": [
@@ -660,6 +679,18 @@
       ],
       "operationFn": "createTask",
       "requirement": "selected-board"
+    },
+    "delegateTask": {
+      "mapping": "one-to-one",
+      "mcpTools": [
+        "delegate_task"
+      ],
+      "mode": "local",
+      "cli": [
+        "agents delegate"
+      ],
+      "operationFn": "delegateTask",
+      "requirement": "none"
     },
     "deleteTaskOperation": {
       "mapping": "missing",
