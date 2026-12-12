@@ -25,7 +25,7 @@ type Story = StoryObj<typeof AgentFrontDoorChip>;
 export const Online: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button")).toHaveAccessibleName(/Ada, online/);
+    await expect(canvas.getByRole("button")).toHaveAccessibleName(/Ada, orchestrator, online/);
     await expectNoA11yViolations(canvasElement);
   },
 };
@@ -34,7 +34,7 @@ export const Offline: Story = {
   args: { agent: { id: "a1", name: "Ada", role: "orchestrator", live: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button")).toHaveAccessibleName(/Ada, offline/);
+    await expect(canvas.getByRole("button")).toHaveAccessibleName(/Ada, orchestrator, offline/);
   },
 };
 
