@@ -120,6 +120,11 @@ export type {
 } from "./components/WatchingBadge";
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
+export { AgentFrontDoorChip } from "./components/AgentFrontDoorChip";
+export type {
+  FrontDoorAgent,
+  AgentFrontDoorChipProps,
+} from "./components/AgentFrontDoorChip";
 export { AgentStreamChat } from "./components/AgentStreamChat";
 export type { ChatFrame, ChatTransport, AgentStreamChatProps } from "./components/AgentStreamChat";
 export { openStreamChat, streamSocketUrl } from "./components/chat-client";

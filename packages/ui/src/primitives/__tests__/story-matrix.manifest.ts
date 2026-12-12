@@ -370,6 +370,17 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     ],
   },
     {
+    component: "AgentFrontDoorChip",
+    storyFile: "stories/kanban/agent-front-door-chip.stories.tsx",
+    title: "Design System/Kanban/AgentFrontDoorChip",
+    stories: [
+      { name: "Online", covers: "a live agent reads as online and is a11y clean" },
+      { name: "Offline", covers: "live:false reads as offline, once the host has actually said so" },
+      { name: "PresenceUnknown", covers: "an ABSENT live flag reads as presence unknown, never as offline" },
+      { name: "SeedOnlyNoRole", covers: "a config-seeded front door has no row, so the chip invents no role" },
+    ],
+  },
+    {
     component: "AgentStreamChat",
     storyFile: "stories/kanban/agent-stream-chat.stories.tsx",
     title: "Design System/Kanban/AgentStreamChat",

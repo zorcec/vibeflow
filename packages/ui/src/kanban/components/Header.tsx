@@ -5,6 +5,8 @@ import { Button, Input } from "../../primitives";
 import { HeaderActionButton } from "./shared/HeaderActionButton";
 import { WatchingBadge } from "./WatchingBadge";
 import type { WatchingSubscriber } from "./WatchingBadge";
+import { AgentFrontDoorChip } from "./AgentFrontDoorChip";
+import type { FrontDoorAgent } from "./AgentFrontDoorChip";
 import { getTagColors } from "../tag-colors";
 
 interface WatchingConfig {
@@ -32,6 +34,16 @@ interface Props {
   extraActions?: React.ReactNode;
   /** Show the Watching badge when the host provides the registry route. */
   watching?: WatchingConfig;
+  /**
+   * The board's front door (ADR-0008 item 5). When present the header shows ONE
+   * chip for that agent instead of the Watching list; when absent nothing changes,
+   * so a board with no orchestrator keeps today's behaviour exactly.
+   *
+   * The chip renders what it is given and never derives a role from presence.
+   */
+  frontDoor?: FrontDoorAgent;
+  /** Open the front door's chat. The host owns the panel; the header owns the door. */
+  onOpenFrontDoor?: (agent: FrontDoorAgent) => void;
   taskSummary: string;
 }
 
@@ -50,6 +62,8 @@ export function Header({
   onSettings,
   extraActions,
   watching,
+  frontDoor,
+  onOpenFrontDoor,
   taskSummary,
 }: Props) {
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
@@ -415,12 +429,22 @@ export function Header({
         {/* The Watching badge lives OUTSIDE the collapsing desktop-actions
             group: it must stay visible (and unclipped) at <=767px, where the
             rest of the actions move into the menu. */}
-        {watching && (
-          <WatchingBadge
-            endpoint={watching.endpoint}
-            headers={watching.headers}
-            {...(watching.onOpenChat ? { onOpenChat: watching.onOpenChat } : {})}
+        {/* The front door is a DECISION, so it is rendered from a prop and not
+            inferred from who happens to be streaming. With no front door the
+            Watching badge is exactly what it was before this feature. */}
+        {frontDoor ? (
+          <AgentFrontDoorChip
+            agent={frontDoor}
+            {...(onOpenFrontDoor ? { onOpen: onOpenFrontDoor } : {})}
           />
+        ) : (
+          watching && (
+            <WatchingBadge
+              endpoint={watching.endpoint}
+              headers={watching.headers}
+              {...(watching.onOpenChat ? { onOpenChat: watching.onOpenChat } : {})}
+            />
+          )
         )}
         <div
           // `id` is what aria-controls on the trigger points at. It was missing,
