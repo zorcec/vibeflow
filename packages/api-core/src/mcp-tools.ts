@@ -499,6 +499,15 @@ export const ClaimNextTaskInput = z.object({
   dryRun: z.boolean().default(false).describe(
     "Preview only: name the task that WOULD be claimed without moving it to in-progress.",
   ),
+  // Assignment is part of the claim contract (ADR-0008 item 7, ticket ponhyc85):
+  // a ticket handed to another agent is not this caller's work, so the default
+  // is to refuse and name the holder rather than to take it silently.
+  override: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Take a ticket assigned to ANOTHER agent anyway. Off by default: your own tickets come first, then the unassigned pool, and someone else's ticket is refused with ASSIGNED_TO_OTHER naming the holder. Use this only when that agent is gone and the work must move.",
+    ),
   boardId: z.string().min(1).optional().describe(
     "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
   ),

@@ -1648,6 +1648,10 @@ program
     "Preview what would change without modifying anything (mutations only)",
   )
   .option(
+    "--override",
+    "When claiming (--next): take a ticket assigned to ANOTHER agent. Off by default — your own tickets come first, then the unassigned pool, and someone else's ticket is refused with ASSIGNED_TO_OTHER naming the holder. Use it only when that agent is gone and the work must move",
+  )
+  .option(
     "--no-verify",
     "Skip the pre-hook gate for this invocation (local CLI + local stdio MCP scope only) — prints HOOK_BYPASSED and writes a local append-only audit record; after-hooks still run",
   )
@@ -1735,6 +1739,8 @@ program
         unrelates?: string[];
         unblocks?: string[];
         dryRun?: boolean;
+        /** `--override`: claim a ticket assigned to another agent. */
+        override?: boolean;
         fields?: string;
         verify?: boolean;
         setVerify?: "pass" | "fail" | "cannot";
@@ -2911,6 +2917,7 @@ program
                 user: opts.user,
                 tag: opts.tag,
                 dryRun: opts.dryRun === true,
+                override: opts.override === true,
               },
             );
             if (!nextSaasClaim.ok) {
@@ -3086,6 +3093,7 @@ program
           const nextClaim = await operations.claimNextTask(nextCtx, {
             ...nextClaimFilter,
             dryRun: nextIsDryRun,
+            override: opts.override === true,
           });
           if (!nextClaim.ok) {
             const refusal = operationRefusalEnvelope(nextClaim.error);

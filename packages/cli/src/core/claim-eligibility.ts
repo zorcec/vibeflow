@@ -38,6 +38,7 @@ import {
   isChildTask,
   isParentChainActive,
 } from "./tasks.js";
+import { agentNameKey } from "@vibeflow-tools/shared";
 import { compareTasksByPriorityThenCreated } from "./types.js";
 import type { Task } from "./types.js";
 
@@ -58,6 +59,46 @@ export interface ClaimEligibilityFilter {
    * ticket 4ab7104a): the fallback only hands out children of live work.
    */
   allowInactiveParentChain?: boolean;
+  /**
+   * WHO IS ASKING (ticket ponhyc85, ADR-0008 item 7). A ticket assigned to
+   * another agent is NOT this caller's work: taking it would silently un-delegate
+   * the ticket the orchestrator handed out, and the other agent would then find
+   * its assignment gone with no record of why.
+   *
+   * Unassigned tickets stay claimable by anyone — the pool is the default.
+   */
+  assignee?: string;
+  /**
+   * Take someone else's ticket anyway. Off by default; `claim_next_task
+   * {override:true}` exists for the human escape hatch (an agent that is gone and
+   * whose ticket must move), and it is never the default because the default is
+   * the whole guarantee.
+   */
+  allowOtherAssignees?: boolean;
+}
+
+/**
+ * Preference inside the eligible set (ticket ponhyc85): MY tickets first, then
+ * the unassigned pool, then (only with `allowOtherAssignees`) anyone's.
+ *
+ * This is a rank, not a filter, so a board where every ticket is assigned to
+ * someone else still reports WHY instead of an empty "nothing to do".
+ */
+function assignmentRank(task: Task, assignee: string | undefined): number {
+  const holder = task.agent;
+  if (holder === undefined || holder === "") return 1;
+  if (assignee !== undefined && sameAgent(holder, assignee)) return 0;
+  return 2;
+}
+
+/**
+ * Is this ticket mine? Names are the identifier and the registry makes them
+ * unique case-insensitively (`agentNameKey`), so `Bo` and `bo` are ONE agent —
+ * comparing raw strings here made an agent refuse its own ticket and claim an
+ * unassigned one instead (found by hand on the scratch board).
+ */
+function sameAgent(a: string, b: string): boolean {
+  return agentNameKey(a) === agentNameKey(b);
 }
 
 /** The selector's pick: the task plus how it was reached. */
@@ -110,6 +151,19 @@ export function selectClaimCandidate<T extends Task>(
   // through this same selector).
   const eligible = pool
     .filter((t) => {
+      // Assignment first: a ticket that belongs to another agent is not a
+      // candidate unless the caller explicitly overrides (the rank alone would
+      // still let it be taken when the pool is empty).
+      const holder = t.agent;
+      if (
+        holder !== undefined &&
+        holder !== "" &&
+        filter.assignee !== undefined &&
+        !sameAgent(holder, filter.assignee) &&
+        filter.allowOtherAssignees !== true
+      ) {
+        return false;
+      }
       if (isChildTask(t)) {
         if (filter.rootsOnly) return false;
         if (
@@ -120,7 +174,13 @@ export function selectClaimCandidate<T extends Task>(
       }
       return !isBlockedByUnfinishedWork(t, allTasks);
     })
-    .sort(compareTasksByPriorityThenCreated);
+    .sort((a, b) => {
+      const rank = assignmentRank(a, filter.assignee) - assignmentRank(b, filter.assignee);
+      // Mine first; inside a rank the board's own priority-then-created order
+      // still decides, so delegation changes WHO gets a ticket, never WHICH
+      // ticket the board considers next.
+      return rank !== 0 ? rank : compareTasksByPriorityThenCreated(a, b);
+    });
   const first = eligible[0];
   if (!first) return null;
   if (!isChildTask(first))
@@ -166,6 +226,37 @@ export function collectBlockedCandidates<T extends Task>(
       blockers: getUnfinishedBlockers(task, allTasks),
     }))
     .filter((entry) => entry.blockers.length > 0);
+}
+
+/** A todo ticket held by ANOTHER agent — why a claim found nothing. */
+export interface OtherAssignedEntry {
+  id: string;
+  title: string;
+  agent: string;
+}
+
+/**
+ * Tickets the caller cannot claim because they belong to someone else
+ * (ticket ponhyc85). Display context ONLY: it never changes eligibility, it
+ * explains the refusal, so "nothing to claim" cannot be mistaken for an empty
+ * board when the truth is "three tickets are Ana's".
+ */
+export function collectOtherAssignedCandidates<T extends Task>(
+  allTasks: T[],
+  filter: ClaimEligibilityFilter = {},
+): OtherAssignedEntry[] {
+  const me = filter.assignee;
+  if (me === undefined) return [];
+  return applyClaimFilters(
+    allTasks.filter(
+      (t) =>
+        t.status === "todo" &&
+        t.agent !== undefined &&
+        t.agent !== "" &&
+        !sameAgent(t.agent, me),
+    ),
+    filter,
+  ).map((t) => ({ id: t.id, title: t.title, agent: t.agent as string }));
 }
 
 /**

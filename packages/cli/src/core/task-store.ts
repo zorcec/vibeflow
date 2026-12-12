@@ -46,6 +46,10 @@ export interface ClaimOptions {
    * ticket 4ab7104a): the fallback only hands out children of live work.
    */
   allowInactiveParentChain?: boolean;
+  /** Who is claiming — a ticket assigned to another agent is not theirs. */
+  assignee?: string;
+  /** Take another agent's ticket anyway (explicit override only). */
+  allowOtherAssignees?: boolean;
 }
 
 /**

@@ -1636,6 +1636,21 @@ export async function claimNextTask(
     // primitive otherwise. A remote refusal travels verbatim below; it is
     // never worked around with a local fallback or a list-then-PATCH.
     const { store } = resolveClaimPorts(ctx);
+    // WHO IS ASKING, and why it is the env var rather than the derived identity:
+    // `resolveAgentIdentity()` answers "which pi session wrote this" for ECHO
+    // SUPPRESSION (`pi-1479`), which is NOT a board name. Using it here would make
+    // a worker unable to claim the ticket delegated to "Ana", because its echo id
+    // is `pi-1479`. The board-facing identity is the agent's NAME, and the only
+    // place it is stated explicitly is VIBEFLOW_ACTOR.
+    const me = process.env.VIBEFLOW_ACTOR?.trim() || undefined;
+    // An UNKNOWN identity still refuses other agents' tickets, and only takes
+    // unassigned ones. "I don't know who I am" must not become "so I'll take
+    // Ana's work" — that is the guarantee, and a missing env var is the likeliest
+    // way to lose it. The refusal below tells the caller to name itself.
+    const assigneeFilter = {
+      assignee: me ?? "",
+      ...(input.override === true ? { allowOtherAssignees: true } : {}),
+    };
     if (isDryRun(ctx, input)) {
       // Read-only preview through the port's preview policy — the same
       // roots-first / live-children-fallback rule the live claim applies,
@@ -1644,6 +1659,7 @@ export async function claimNextTask(
         type: input.type,
         user: input.user,
         tag: input.tag,
+        ...assigneeFilter,
       });
       if (!preview) {
         // A valid filter that matched nothing is the SAME situation as an
@@ -1714,6 +1730,7 @@ export async function claimNextTask(
       user: input.user,
       tag: input.tag,
       author: ctx.userId,
+      ...assigneeFilter,
     };
     let claimed = await store.claimNextTaskAtomic(ctx.projectDir, {
       ...claimOpts,
@@ -1725,6 +1742,39 @@ export async function claimNextTask(
       childClaim = claimed !== null;
     }
 
+    if (!claimed && input.override !== true) {
+      // Nothing of MINE — but maybe there is work, held by someone else. Naming
+      // them is the difference between "the board is empty" and "three tickets
+      // are Ana's", and only one of those is true (ticket ponhyc85).
+      const { collectOtherAssignedCandidates } = await import("../claim-eligibility.js");
+      const held = collectOtherAssignedCandidates(
+        await store.listTasks(ctx.projectDir),
+        // Same identity the filter used: an empty string means "nobody", which
+        // must still LIST the holders rather than reporting an empty board.
+        { assignee: me ?? "", type: input.type, user: input.user, tag: input.tag },
+      );
+      if (held.length > 0) {
+        const holders = [...new Set(held.map((h) => h.agent))];
+        return {
+          ok: false,
+          error: {
+            code: "ASSIGNED_TO_OTHER",
+            message:
+              (me === undefined
+                ? "No unassigned work — and this run has no agent identity, so tickets held by someone else are refused."
+                : "Nothing assigned to you.") +
+              ` ${held.length} todo ticket${held.length === 1 ? " is" : "s are"} held by ` +
+              `${holders.join(", ")}: ${held.slice(0, 5).map((h) => h.id).join(", ")}` +
+              `${held.length > 5 ? ", …" : ""}.`,
+            suggestion:
+              (me === undefined
+                ? "Set VIBEFLOW_ACTOR to your agent name so the board knows whose work is yours. "
+                : "") +
+              "Claiming your own work is correct; ask the orchestrator to delegate it to you if it should be yours. `override:true` takes it anyway (only when that agent is gone).",
+          },
+        };
+      }
+    }
     if (!claimed) {
       // OWNER DECISION: "no work available" is not an error, and this is the
       // same answer `vibeflow tasks --next --json` gives (ok:true, exit 0,

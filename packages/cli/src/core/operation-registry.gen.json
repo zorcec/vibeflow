@@ -286,6 +286,7 @@
         "--no-verify",
         "--normalize",
         "--out",
+        "--override",
         "--parent",
         "--priority",
         "--reindex-sort-keys",
@@ -378,6 +379,7 @@
       "inputFields": [
         "boardId",
         "dryRun",
+        "override",
         "tag",
         "type",
         "user"

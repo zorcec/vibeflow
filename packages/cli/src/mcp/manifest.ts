@@ -140,6 +140,10 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "the tool's `agent` field — same value, CLI spelling (a required option)",
     "agents delegate --brief":
       "the tool's `brief` field — same value, CLI spelling",
+    // `--override` is the CLI spelling of the tool's `override` input; the tool
+    // schema owns the value, so it is classified rather than re-declared.
+    "tasks --override":
+      "the claim tool's `override` field — CLI spelling on `tasks --next`",
     "agents delegate --json":
       "rendering switch only — the MCP tool answer is already JSON",
     // `--json` is a RENDERING switch for a human or a shell script; the MCP

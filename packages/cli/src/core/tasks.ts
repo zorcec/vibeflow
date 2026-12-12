@@ -1511,6 +1511,14 @@ export function claimNextTaskAtomic(
      * Opt in only when the caller reports the slice explicitly.
      */
     allowInactiveParentChain?: boolean;
+    /**
+     * WHO IS CLAIMING (ticket ponhyc85). A ticket assigned to another agent is
+     * not this caller's work; see ClaimEligibilityFilter for why the default is
+     * to refuse rather than take.
+     */
+    assignee?: string;
+    /** Take someone else's ticket anyway (explicit override only). */
+    allowOtherAssignees?: boolean;
     /** Lease holder; defaults to `resolveLeaseHolder(projectDir)`. */
     holder?: string;
     /** Called with the refusal when a live foreign lease blocks the claim. */
