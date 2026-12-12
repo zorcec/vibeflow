@@ -93,7 +93,12 @@ export function isBusyError(err: unknown): boolean {
  */
 export function deliverInput(
   api: PiExtensionApi,
-  args: { text: string | undefined; inputMode: "on" | "off" },
+  args: {
+    text: string | undefined;
+    inputMode: "on" | "off";
+    /** Images the human attached; passed to pi as content parts. */
+    images?: Array<{ mimeType: string; data: string }>;
+  },
 ): InputOutcome {
   const plan = planInput({ text: args.text, inputMode: args.inputMode });
   if (plan.action === "ignore") return { delivered: false, refusal: plan.refusal };
@@ -106,7 +111,21 @@ export function deliverInput(
     // Never expand prompt templates: a chat line is prose, and
     // `expandPromptTemplates` would turn an innocent "$skill" into a command
     // the human never ran.
-    api.sendUserMessage(text, { deliverAs: "steer", expandPromptTemplates: false });
+    // With images the line becomes pi's content array (`TextContent` +
+    // `ImageContent`), which is how a harness actually SEES the screenshot;
+    // without them it stays the plain string it always was.
+    const content =
+      args.images !== undefined && args.images.length > 0
+        ? [
+            { type: "text" as const, text },
+            ...args.images.map((image) => ({
+              type: "image" as const,
+              data: image.data,
+              mimeType: image.mimeType,
+            })),
+          ]
+        : text;
+    api.sendUserMessage(content, { deliverAs: "steer", expandPromptTemplates: false });
     return { delivered: true, mode: "steer" };
   } catch (err) {
     return { delivered: false, refusal: "error", detail: detailOf(err) };

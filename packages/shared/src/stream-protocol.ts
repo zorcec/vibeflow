@@ -65,6 +65,29 @@ export type StreamCloseReason = (typeof STREAM_CLOSE_REASONS)[number];
  * instead of discovering the cap as a 400.
  */
 export const STREAM_TEXT_MAX = 4000;
+
+/**
+ * Images a human may attach to one line (ticket vtpvatqpwnpy57usd6l9zga7).
+ *
+ * BASE64 IN THE INPUT FRAME, deliberately: the harness runs on the human's own
+ * machine and the board is a relay, so passing the bytes with the line means no
+ * upload store, no signed URLs and no second fetch that can fail — the agent
+ * gets what the human meant, once. The price is size, so the caps are strict
+ * and enforced at the schema, in the store and at the socket.
+ */
+export const STREAM_INPUT_IMAGE_MAX_COUNT = 3;
+/** Per-image, after base64 (≈ 1 MB of PNG). */
+export const STREAM_INPUT_IMAGE_MAX_CHARS = 1_400_000;
+export const STREAM_INPUT_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+
+/** One attached image: base64 payload plus the mime type pi needs. */
+export const streamInputImageSchema = z.object({
+  mimeType: z.enum(STREAM_INPUT_IMAGE_MIME_TYPES),
+  data: z.string().min(1).max(STREAM_INPUT_IMAGE_MAX_CHARS),
+});
+
+export type StreamInputImage = z.infer<typeof streamInputImageSchema>;
+
 export const STREAM_BATCH_MAX_FRAMES = 100;
 /** Batches are coalesced by the agent: ≤100 ms or ≤1 KB, whichever first. */
 export const STREAM_BATCH_FLUSH_MS = 100;
@@ -135,6 +158,8 @@ export interface StreamInputRequest {
   chatId: string;
   seq: number;
   text: string;
+  /** Attached images, forwarded verbatim to the harness (see the caps above). */
+  images?: StreamInputImage[];
 }
 
 /** Agent → server: batched frames for one chat. */
@@ -175,6 +200,8 @@ export interface StreamFramesPush {
 export interface StreamViewerInput {
   t: "input";
   text: string;
+  /** Optional attachments (base64 + mime); absent = a text-only line. */
+  images?: StreamInputImage[];
 }
 
 /** HTTP: one live chat per agent — this returns the existing one if open. */
@@ -253,6 +280,8 @@ export const streamEndSchema = z.object({
 export const streamViewerInputSchema = z.object({
   t: z.literal("input"),
   text: z.string().min(1).max(STREAM_TEXT_MAX),
+  /** Optional attachments; absent = today's text-only line. */
+  images: z.array(streamInputImageSchema).max(STREAM_INPUT_IMAGE_MAX_COUNT).optional(),
 });
 
 export const streamFramePushSchema = z.object({

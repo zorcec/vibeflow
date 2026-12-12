@@ -74,6 +74,8 @@ interface BoardInbound {
   t: string;
   chatId?: string;
   text?: string;
+  /** Attached images, already validated by the board (caps live in shared). */
+  images?: Array<{ mimeType: string; data: string }>;
 }
 
 /**
@@ -124,7 +126,11 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         return;
       }
       if (msg.t === "input") {
-        const outcome = deliverInput(pi, { text: msg.text, inputMode });
+        const outcome = deliverInput(pi, {
+          text: msg.text,
+          inputMode,
+          ...(Array.isArray(msg.images) ? { images: msg.images } : {}),
+        });
         // Diagnostics: "my typing vanished" is otherwise indistinguishable from
         // "my typing was refused" — one line names the outcome.
         process.stderr.write(

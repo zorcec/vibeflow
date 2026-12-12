@@ -29,6 +29,23 @@ export type SendUserMessageOptions = {
   expandPromptTemplates?: boolean;
 };
 
+/** A text part of a user message (pi's `TextContent`). */
+export interface SendTextPart {
+  type: "text";
+  text: string;
+}
+
+/**
+ * An image part (pi's `ImageContent`): base64 payload + mime type. pi's own
+ * definition, quoted from pi-ai's `types.d.ts`, so a harness that accepts
+ * `sendUserMessage(content[])` gets exactly what it expects.
+ */
+export interface SendImagePart {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+
 export interface ExtensionUi {
   /** Footer status — one line, replaced by id. Used for the approval stall. */
   setStatus(id: string, text: string | undefined): void;
@@ -60,7 +77,10 @@ export interface PiExtensionApi {
     handler: (event: PiEventMap[E], ctx: ExtensionContext) => unknown,
   ): void;
   /** Inject a user message into THIS session (no new process, no new context). */
-  sendUserMessage(text: string, options?: SendUserMessageOptions): void;
+  sendUserMessage(
+    content: string | Array<SendTextPart | SendImagePart>,
+    options?: SendUserMessageOptions,
+  ): void;
 }
 
 /**

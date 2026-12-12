@@ -23,11 +23,15 @@ import {
   STREAM_AGENT_TTL_MS,
   STREAM_BATCH_MAX_FRAMES,
   STREAM_RING_MAX_BYTES,
+  STREAM_INPUT_IMAGE_MAX_CHARS,
+  STREAM_INPUT_IMAGE_MAX_COUNT,
+  STREAM_INPUT_IMAGE_MIME_TYPES,
   STREAM_RING_MAX_FRAMES,
   STREAM_TEXT_MAX,
   type StreamCloseReason,
   type StreamFrame,
   type StreamFrameKind,
+  type StreamInputImage,
   type StreamRole,
 } from "@vibeflow-tools/shared";
 
@@ -64,7 +68,7 @@ export interface StreamChatRecord {
   frames: StreamFrame[];
   bytes: number;
   /** Frames the agent has not collected yet (the ring is for the viewer). */
-  pendingInput: Array<{ seq: number; text: string }>;
+  pendingInput: Array<{ seq: number; text: string; images?: StreamInputImage[] }>;
   viewers: number;
   closedReason?: StreamCloseReason;
 }
@@ -289,12 +293,31 @@ export class StreamStore {
   }
 
   /** Human typed: queue it for the agent, echoing an accepted `user` frame. */
-  pushInput(chatId: string, text: string): StreamResult<{ agentId: string; seq: number }> {
+  pushInput(
+    chatId: string,
+    text: string,
+    images?: StreamInputImage[],
+  ): StreamResult<{ agentId: string; seq: number }> {
     const chat = this.chats.get(chatId);
     if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
     if (!chat.open) return fail({ code: "STREAM_CHAT_CLOSED", message: "chat is closed" });
     if (text.length > STREAM_TEXT_MAX) {
       return fail({ code: "STREAM_BAD_FRAME", message: "input is too long" });
+    }
+    // Images are validated ONCE here, where every relay path meets: the store is
+    // the only thing that decides what the agent will be handed.
+    if (images !== undefined) {
+      if (images.length > STREAM_INPUT_IMAGE_MAX_COUNT) {
+        return fail({ code: "STREAM_BAD_FRAME", message: "too many images" });
+      }
+      for (const image of images) {
+        if (!STREAM_INPUT_IMAGE_MIME_TYPES.includes(image.mimeType)) {
+          return fail({ code: "STREAM_BAD_FRAME", message: "unsupported image type" });
+        }
+        if (image.data.length > STREAM_INPUT_IMAGE_MAX_CHARS) {
+          return fail({ code: "STREAM_BAD_FRAME", message: "image is too large" });
+        }
+      }
     }
     const agent = this.agents.get(chat.agentId);
     if (agent && !agent.capabilities.includes("input")) {
@@ -310,16 +333,25 @@ export class StreamStore {
       kind: "user",
       role: "user",
       text,
+      // The ring is capped at 200 KB, so the FRAME records only that images
+      // were attached — the bytes ride to the agent on the pending input and
+      // never enter the replay window.
+      ...(images !== undefined && images.length > 0
+        ? { meta: { images: images.map((image) => ({ mimeType: image.mimeType })) } }
+        : {}),
     };
     chat.frames.push(frame);
     chat.bytes += frameBytes(frame);
     this.trimRing(chat);
-    chat.pendingInput.push({ seq, text });
+    chat.pendingInput.push({ seq, text, ...(images !== undefined ? { images } : {}) });
     return ok({ agentId: chat.agentId, seq });
   }
 
   /** Everything the agent has not yet been handed (and clears the queue). */
-  drainInput(chatId: string, agentId: string): StreamResult<Array<{ seq: number; text: string }>> {
+  drainInput(
+    chatId: string,
+    agentId: string,
+  ): StreamResult<Array<{ seq: number; text: string; images?: StreamInputImage[] }>> {
     const chat = this.chats.get(chatId);
     if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
     if (chat.agentId !== agentId) {

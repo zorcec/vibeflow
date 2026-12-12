@@ -187,7 +187,7 @@ describe("AgentStreamChat", () => {
     expect(screen.getByText(/nothing is sent to the agent until now/i)).toBeInTheDocument();
   });
 
-  it("sends a typed line to the transport and clears the field", () => {
+  it("sends a typed line to the transport and clears the field", async () => {
     const t = fakeTransport();
     render(
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
@@ -199,7 +199,9 @@ describe("AgentStreamChat", () => {
     const send = screen.getByRole("button", { name: "Send message" });
     expect(send).toHaveAttribute("type", "submit");
     fireEvent.click(send);
-    expect(t.sent).toEqual(["run the tests"]);
+    // The panel reads attachment bytes before sending, so the line lands a
+    // microtask later (ticket vtpvatqpwnpy57usd6l9zga7).
+    await vi.waitFor(() => expect(t.sent).toEqual(["run the tests"]));
     expect(input.value).toBe("");
   });
 
@@ -227,12 +229,13 @@ describe("AgentStreamChat", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    // THE WIRE IS UNCHANGED: text only, and today's transport ignores the
-    // optional previews it is handed (slice (b) uploads the bytes).
-    expect(t.sent).toEqual(["look at these"]);
+    // The line and its previews reach the transport together, and each preview
+    // carries the BYTES (base64, "x"/"y" here): that is what makes the agent
+    // able to see the screenshot rather than hear about it.
+    await vi.waitFor(() => expect(t.sent).toEqual(["look at these"]));
     expect(t.sentImages.at(-1)).toEqual([
-      { url: "blob:pasted-1", alt: "shot.png", mimeType: "image/png" },
-      { url: "blob:pasted-2", alt: "diagram.jpg", mimeType: "image/jpeg" },
+      { url: "blob:pasted-1", alt: "shot.png", mimeType: "image/png", data: "eA==" },
+      { url: "blob:pasted-2", alt: "diagram.jpg", mimeType: "image/jpeg", data: "eQ==" },
     ]);
     // Before the echo there is no message to hang them on — no stray row.
     expect(screen.queryAllByRole("img")).toHaveLength(0);

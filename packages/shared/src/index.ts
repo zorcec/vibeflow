@@ -132,6 +132,10 @@ export {
   STREAM_TOOL_STATUSES,
   STREAM_CLOSE_REASONS,
   STREAM_TEXT_MAX,
+  STREAM_INPUT_IMAGE_MAX_COUNT,
+  STREAM_INPUT_IMAGE_MAX_CHARS,
+  STREAM_INPUT_IMAGE_MIME_TYPES,
+  streamInputImageSchema,
   STREAM_BATCH_MAX_FRAMES,
   STREAM_BATCH_FLUSH_MS,
   STREAM_BATCH_FLUSH_BYTES,
@@ -153,6 +157,7 @@ export {
   isStreamTextWithinLimit,
 } from "./stream-protocol";
 export type {
+  StreamInputImage,
   StreamFrameKind,
   StreamRole,
   StreamToolStatus,

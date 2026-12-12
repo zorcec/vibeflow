@@ -45,9 +45,16 @@ export interface ChatToolCall {
  * composer only ever previews `image/*` files).
  */
 export interface ChatImage {
+  /** Local preview (object URL) — what the transcript renders. */
   url: string;
   alt?: string;
   mimeType?: string;
+  /**
+   * The bytes, base64 without the `data:` prefix (ticket
+   * vtpvatqpwnpy57usd6l9zga7): a host forwards them to the agent. Absent when
+   * the file could not be read or the host does not attach images.
+   */
+  data?: string;
 }
 
 export interface ChatMessage {
@@ -142,6 +149,28 @@ export interface ChatPanelProps {
 const THINKING_STYLE_ID = "chat-panel-thinking-style";
 const THINKING_KEYFRAMES =
   "@keyframes chat-panel-thinking { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }";
+
+/**
+ * Read one pasted file as base64 (no `data:` prefix), or reject.
+ *
+ * Base64 rather than an upload URL on purpose: the harness runs on the human's
+ * own machine, so the bytes travel WITH the line through the board they are
+ * already connected to — no upload store, no signed URL, no second fetch that
+ * can fail. jsdom has no FileReader, which is why callers treat a rejection as
+ * "no attachment" rather than an error.
+ */
+export function readAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error("unreadable file"));
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      resolve(comma >= 0 ? result.slice(comma + 1) : "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function argsPreview(args: unknown): string {
   if (args === null || args === undefined) return "{}";
@@ -654,21 +683,31 @@ export function ChatPanel({
     };
   }, []);
 
-  const send = () => {
+  const send = async () => {
     const text = draft.trim();
     if (text.length === 0 && images.length === 0) return;
     if (inputDisabled || locked) return;
+    // Read the bytes so the AGENT sees the screenshot, not just the panel
+    // (ticket vtpvatqpwnpy57usd6l9zga7). An unreadable file is simply not
+    // attached: the thumbnail still shows and the line still sends.
+    const withData = await Promise.all(
+      images.map(async (image) => {
+        const data = await readAsBase64(image.file).catch(() => undefined);
+        return {
+          url: image.previewUrl,
+          alt: image.file.name,
+          mimeType: image.file.type || undefined,
+          ...(data !== undefined ? { data } : {}),
+        };
+      }),
+    );
     // The previews go WITH the Files (host may render them on the message),
     // so they are not revoked here — the transcript needs them. The composer
     // still revokes what it discards (remove ×) and what is left at unmount.
     onSend(
       text,
       images.map((i) => i.file),
-      images.map((i) => ({
-        url: i.previewUrl,
-        alt: i.file.name,
-        mimeType: i.file.type || undefined,
-      })),
+      withData,
     );
     setDraft("");
     setImages([]);

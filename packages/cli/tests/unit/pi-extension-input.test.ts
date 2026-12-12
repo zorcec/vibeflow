@@ -133,3 +133,31 @@ describe("inputRefusalCode — the viewer reads a code, not prose", () => {
     expect(inputRefusalCode({ delivered: true, mode: "steer" })).toBeNull();
   });
 });
+
+describe("deliverInput with images (ticket vtpvatqpwnpy57usd6l9zga7)", () => {
+  it("sends pi a content array so the agent can SEE the screenshot", () => {
+    const api = fakeApi();
+    const outcome = deliverInput(api, {
+      text: "what is wrong here?",
+      inputMode: "on",
+      images: [{ mimeType: "image/png", data: "AAAA" }],
+    });
+    expect(outcome).toEqual({ delivered: true, mode: "steer" });
+    expect(api.sendUserMessage).toHaveBeenCalledWith(
+      [
+        { type: "text", text: "what is wrong here?" },
+        { type: "image", data: "AAAA", mimeType: "image/png" },
+      ],
+      { deliverAs: "steer", expandPromptTemplates: false },
+    );
+  });
+
+  it("stays a plain string when there are no images", () => {
+    const api = fakeApi();
+    deliverInput(api, { text: "just words", inputMode: "on" });
+    expect(api.sendUserMessage).toHaveBeenCalledWith("just words", {
+      deliverAs: "steer",
+      expandPromptTemplates: false,
+    });
+  });
+});

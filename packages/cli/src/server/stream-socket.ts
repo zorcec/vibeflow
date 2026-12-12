@@ -332,7 +332,7 @@ export function createStreamSockets(
           send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: parsed.reason });
           return;
         }
-        const pushed = store.pushInput(chatId, parsed.value.text);
+        const pushed = store.pushInput(chatId, parsed.value.text, parsed.value.images);
         if (!pushed.ok) {
           send(ws, { t: "error", code: pushed.error.code, message: pushed.error.message });
           return;
@@ -349,6 +349,9 @@ export function createStreamSockets(
             chatId,
             seq: pushed.value.seq,
             text: parsed.value.text,
+            // Straight through, never stored: the harness turns these into pi
+            // ImageContent parts on the human's own machine.
+            ...(parsed.value.images !== undefined ? { images: parsed.value.images } : {}),
           });
         }
         return;

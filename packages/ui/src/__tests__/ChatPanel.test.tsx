@@ -295,14 +295,15 @@ describe("ChatPanel", () => {
     expect(onDeny).toHaveBeenCalledWith("ap1");
   });
 
-  it("sends on Enter and clears the draft", () => {
+  it("sends on Enter and clears the draft", async () => {
     const onSend = vi.fn();
     renderPanel(baseProps({ onSend }));
     const input = screen.getByTestId("chat-input") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "hello" } });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
-    // Files, then the previews built from them (none pasted → empty).
-    expect(onSend).toHaveBeenCalledWith("hello", [], []);
+    // Files, then the previews built from them (none pasted → empty). The
+    // handover happens after the attachment read, so it lands a tick later.
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledWith("hello", [], []));
     expect(input.value).toBe("");
   });
 
@@ -408,7 +409,7 @@ describe("ChatPanel", () => {
     expect(screen.getByTestId("chat-send")).toBeDisabled();
   });
 
-  it("collects pasted images into previews and sends them as Files", () => {
+  it("collects pasted images into previews and sends them as Files", async () => {
     // jsdom has no object URLs at all — define the pair the panel uses.
     URL.createObjectURL = vi.fn(() => "blob:preview");
     URL.revokeObjectURL = vi.fn();
@@ -426,7 +427,9 @@ describe("ChatPanel", () => {
     });
     expect(screen.getByTestId("chat-previews")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("chat-send"));
-    expect(onSend).toHaveBeenCalledTimes(1);
+    // `send` reads the image bytes before handing over (an agent needs them),
+    // so the call lands one microtask later.
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     expect(onSend.mock.calls[0]?.[1]).toHaveLength(1);
     expect(
       container.querySelector('[data-testid="chat-previews"]'),

@@ -15,7 +15,7 @@
  * agent has already torn down would be a lie. (`?since=` exists for a viewer
  * that reconnects deliberately, which needs the chatId to still be open.)
  */
-import type { ChatTransport, ChatFrame } from "@vibeflow-tools/ui";
+import type { ChatImage, ChatTransport, ChatFrame } from "@vibeflow-tools/ui";
 import { streamSocketUrl } from "@vibeflow-tools/ui";
 
 interface ServerFrames {
@@ -56,15 +56,26 @@ export function createLocalStreamTransport({
   let socket: WebSocket | null = null;
   let closed = false;
   let handlers: Parameters<ChatTransport["subscribe"]>[0] | null = null;
-  const queued: string[] = [];
+  /** Lines typed before the socket opened; images travel with their line. */
+  const queued: Array<{ text: string; images?: Array<{ mimeType: string; data: string }> }> = [];
 
   const start = () => {
     socket = new Impl(
       streamSocketUrl(`/api/stream/chats/${encodeURIComponent(chatId)}?since=${since}`),
     );
     socket.addEventListener("open", () => {
-      for (const text of queued.splice(0)) {
-        socket?.send(JSON.stringify({ t: "input", text }));
+      for (const item of queued.splice(0)) {
+        // Images ride WITH the line when the panel could read them; the board
+        // validates the caps and hands them to the agent (never to the ring).
+        socket?.send(
+          JSON.stringify({
+            t: "input",
+            text: item.text,
+            ...(item.images !== undefined && item.images.length > 0
+              ? { images: item.images }
+              : {}),
+          }),
+        );
       }
     });
     socket.addEventListener("message", (event: MessageEvent) => {
@@ -93,13 +104,25 @@ export function createLocalStreamTransport({
   };
 
   return {
-    send(text: string) {
+    send(text: string, images?: ChatImage[]) {
+      // Only previews that actually carry bytes reach the agent: a thumbnail
+      // with no `data` is a panel-only artefact.
+      const attachments = (images ?? []).filter(
+        (image): image is ChatImage & { mimeType: string; data: string } =>
+          typeof image.mimeType === "string" && typeof image.data === "string",
+      );
       if (closed) return;
       if (socket === null || socket.readyState !== 1) {
-        queued.push(text);
+        queued.push({ text, ...(attachments.length > 0 ? { images: attachments } : {}) });
         return;
       }
-      socket.send(JSON.stringify({ t: "input", text }));
+      socket.send(
+        JSON.stringify({
+          t: "input",
+          text,
+          ...(attachments.length > 0 ? { images: attachments } : {}),
+        }),
+      );
     },
     close() {
       if (closed) return;

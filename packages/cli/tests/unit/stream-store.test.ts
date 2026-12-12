@@ -115,3 +115,34 @@ describe("StreamStore", () => {
     if (!refused.ok) expect(refused.error.code).toBe("STREAM_INPUT_NOT_ALLOWED");
   });
 });
+
+describe("pushInput with images (ticket vtpvatqpwnpy57usd6l9zga7)", () => {
+  it("hands the bytes to the agent and keeps them OUT of the replay ring", () => {
+    const { store, agentId } = registered();
+    const opened = store.openChat("pi-1");
+    if (!opened.ok) throw new Error(opened.error.message);
+    const chatId = opened.value.chatId;
+    const pushed = store.pushInput(chatId, "see screenshot", [
+      { mimeType: "image/png", data: "AAAA" },
+    ]);
+    expect(pushed.ok).toBe(true);
+
+    const chat = store.getChat(chatId);
+    const frame = chat?.frames.find((f) => f.kind === "user");
+    // The frame records only that images came; the ring is byte-capped.
+    expect(frame?.meta).toEqual({ images: [{ mimeType: "image/png" }] });
+
+    const pending = store.drainInput(chatId, agentId);
+    expect(pending.ok && pending.value[0]?.images).toEqual([{ mimeType: "image/png", data: "AAAA" }]);
+  });
+
+  it("refuses an oversized image instead of queueing it", () => {
+    const { store } = registered();
+    const opened = store.openChat("pi-1");
+    if (!opened.ok) throw new Error(opened.error.message);
+    const pushed = store.pushInput(opened.value.chatId, "big", [
+      { mimeType: "image/png", data: "a".repeat(1_400_001) },
+    ]);
+    expect(pushed.ok).toBe(false);
+  });
+});

@@ -22,6 +22,8 @@ import {
   parseStreamViewerInput,
   streamFrameSchema,
   isStreamTextWithinLimit,
+  STREAM_INPUT_IMAGE_MAX_COUNT,
+  STREAM_INPUT_IMAGE_MAX_CHARS,
 } from "../stream-protocol";
 
 const hello = {
@@ -142,5 +144,42 @@ describe("stream protocol contract", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
     expect(source).not.toMatch(/filteredCount|notifications\.jsonl|VIBEFLOW_EVENTS|ring\.jsonl/);
+  });
+});
+
+describe("viewer input images (ticket vtpvatqpwnpy57usd6l9zga7)", () => {
+  const ok = { t: "input", text: "look at this", images: [{ mimeType: "image/png", data: "AAA" }] };
+
+  it("accepts an image with an allowed mime type", () => {
+    expect(parseStreamViewerInput(ok).ok).toBe(true);
+  });
+
+  it("refuses a mime type outside the allowlist — a harness must never get one", () => {
+    const bad = { ...ok, images: [{ mimeType: "image/svg+xml", data: "AAA" }] };
+    expect(parseStreamViewerInput(bad).ok).toBe(false);
+  });
+
+  it("refuses more images than the cap", () => {
+    const many = {
+      ...ok,
+      images: Array.from({ length: STREAM_INPUT_IMAGE_MAX_COUNT + 1 }, () => ({
+        mimeType: "image/png",
+        data: "AAA",
+      })),
+    };
+    expect(parseStreamViewerInput(many).ok).toBe(false);
+  });
+
+  it("refuses one oversized image", () => {
+    const big = {
+      ...ok,
+      images: [{ mimeType: "image/png", data: "a".repeat(STREAM_INPUT_IMAGE_MAX_CHARS + 1) }],
+    };
+    expect(parseStreamViewerInput(big).ok).toBe(false);
+  });
+
+  it("stays text-only when no images are attached", () => {
+    const parsed = parseStreamViewerInput({ t: "input", text: "hello" });
+    expect(parsed.ok && parsed.value.images).toBeUndefined();
   });
 });
