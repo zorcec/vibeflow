@@ -39,12 +39,12 @@ describe("the chip says only what it was told", () => {
 describe("presence is tri-state, because unknown is not dead", () => {
   it("says online when live is true", () => {
     render(<AgentFrontDoorChip agent={{ name: "Ada", live: true }} />);
-    expect(screen.getByRole("button").getAttribute("aria-label")).toContain("Ada is online");
+    expect(screen.getByRole("button").getAttribute("aria-label")).toContain("Ada, online");
   });
 
   it("says offline only when the host said false", () => {
     render(<AgentFrontDoorChip agent={{ name: "Ada", live: false }} />);
-    expect(screen.getByRole("button").getAttribute("aria-label")).toContain("Ada is offline");
+    expect(screen.getByRole("button").getAttribute("aria-label")).toContain("Ada, offline");
   });
 
   it("does NOT call an absent flag offline", () => {
@@ -68,7 +68,7 @@ describe("clicking opens THAT agent", () => {
   it("is a plain, readable chip when the host passes no handler", () => {
     render(<AgentFrontDoorChip agent={{ name: "Ada", live: true }} />);
     expect(screen.getByRole("button").getAttribute("aria-label")).toBe(
-      "Ada, Ada is online",
+      "Ada, online",
     );
   });
 });

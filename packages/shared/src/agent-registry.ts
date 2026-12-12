@@ -212,9 +212,22 @@ export interface FrontDoorCandidates {
  */
 export function resolveFrontDoor(
   candidates: FrontDoorCandidates,
-): { id?: string; name: string } | null {
+): { id?: string; name: string; live?: boolean } | null {
   const orchestrator = candidates.orchestrator;
-  if (orchestrator) return { id: orchestrator.id, name: orchestrator.name };
+  if (orchestrator) {
+    // Presence rides along ONLY when the caller observed it, and only for a real
+    // ROW. A seed-only front door has no agent behind it, so its presence is
+    // genuinely unknown — reporting `false` there would claim the board checked.
+    const live =
+      candidates.live === undefined
+        ? undefined
+        : [...candidates.live].some((n) => n === orchestrator.name);
+    return {
+      id: orchestrator.id,
+      name: orchestrator.name,
+      ...(live === undefined ? {} : { live }),
+    };
+  }
   const seed = candidates.frontAgent?.trim();
   if (!seed) return null;
   return { name: seed };

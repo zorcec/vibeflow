@@ -46,17 +46,13 @@ function presence(agent: FrontDoorAgent): {
   detail: string;
 } {
   if (agent.live === true) {
-    return {
-      dot: "var(--t-agent)",
-      label: "online",
-      detail: `${agent.name} is online`,
-    };
+    return { dot: "var(--t-agent)", label: "online", detail: "online" };
   }
   if (agent.live === false) {
     return {
       dot: "var(--t-text-faint)",
       label: "offline",
-      detail: `${agent.name} is offline — opening the chat will show no session`,
+      detail: "offline — opening the chat will show no session",
     };
   }
   return {
@@ -65,7 +61,7 @@ function presence(agent: FrontDoorAgent): {
     // The words "presence unknown" are IN the detail on purpose: the aria label is
     // the only thing a screen reader gets, and "not read yet" alone would not tell
     // someone the state is unknown rather than offline.
-    detail: `${agent.name}: presence unknown (not read yet)`,
+    detail: "presence unknown (not read yet)",
   };
 }
 
@@ -73,10 +69,11 @@ export function AgentFrontDoorChip({
   agent,
   onOpen,
 }: AgentFrontDoorChipProps): React.ReactElement {
-  const { dot, detail } = presence(agent);
+  const { dot, label, detail } = presence(agent);
+  // Name, role, presence — in that order, each said once.
   const aria = agent.role
-    ? `${agent.name}, ${agent.role}, ${detail}`
-    : `${agent.name}, ${detail}`;
+    ? `${agent.name}, ${agent.role}, ${label}`
+    : `${agent.name}, ${label}`;
   const interactive = typeof onOpen === "function";
 
   return (

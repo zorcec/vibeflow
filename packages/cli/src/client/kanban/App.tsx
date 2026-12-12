@@ -43,8 +43,12 @@ import { captureAndStoreBaseline } from "../shared/baseline-capture.js";
 import { WhatsNewModal } from "./WhatsNewModal.js";
 import { ThemeSwitcher, themeSwitcherTab } from "./components/ThemeSwitcher.js";
 import { DeleteConfirmDialog } from "@vibeflow-tools/ui/kanban";
-import { AgentStreamChat, openStreamChat } from "@vibeflow-tools/ui/kanban";
-import type { ChatTransport, WatchingSubscriber } from "@vibeflow-tools/ui/kanban";
+import {
+  AgentStreamChat,
+  openStreamChat,
+  useFrontDoorAgent,
+} from "@vibeflow-tools/ui/kanban";
+import type { ChatTransport } from "@vibeflow-tools/ui/kanban";
 import { createLocalStreamTransport } from "./stream-transport.js";
 import {
   fetchChangelogSections,
@@ -1825,19 +1829,21 @@ function BoardApp() {
    * second session. A refusal (the agent is not streaming, the board is busy)
    * is surfaced next to the board — never as an empty panel.
    */
-  const openAgentChat = React.useCallback(
-    async (subscriber: WatchingSubscriber) => {
+  /** Open the 1-1 chat for a NAMED agent — the one entry point both the
+   *  Watching row and the front-door chip use, so the two cannot diverge. */
+  const openAgentChatFor = React.useCallback(
+    async (agentName: string) => {
       setChatRefusal(null);
-      if (streamChat?.agent === subscriber.agent) return;
-      const res = await openStreamChat("/api/stream", undefined, subscriber.agent);
+      if (streamChat?.agent === agentName) return;
+      const res = await openStreamChat("/api/stream", undefined, agentName);
       if (!res.ok || res.chatId === undefined) {
         setChatRefusal(
-          res.message ?? `${subscriber.agent} is not streaming — start its chat session first`,
+          res.message ?? `${agentName} is not streaming — start its chat session first`,
         );
         return;
       }
       setStreamChat({
-        agent: subscriber.agent,
+        agent: agentName,
         chatId: res.chatId,
         since: res.since ?? 0,
         ...(res.input !== undefined ? { input: res.input } : {}),
@@ -1855,6 +1861,10 @@ function BoardApp() {
         : createLocalStreamTransport({ chatId: streamChat.chatId, since: streamChat.since }),
     [streamChat],
   );
+  // The board's front door (ADR-0008 item 5) — one shared hook, no polling, and
+  // null whenever the board has not chosen one (the Watching badge then applies).
+  const frontDoor = useFrontDoorAgent({ endpoint: "/api/v0/agents" });
+
   const closeAgentChat = React.useCallback(() => {
     chatTransport?.close();
     setStreamChat(null);
@@ -1886,9 +1896,11 @@ function BoardApp() {
         onSettings={() => setSettingsOpen(true)}
         // Watching badge (ticket cgor65lmpv31cib1ef9zce5m): the local board's
         // same-origin registry. No headers — the local server has no auth.
+        {...(frontDoor ? { frontDoor } : {})}
+        onOpenFrontDoor={(agent) => void openAgentChatFor(agent.name)}
         watching={{
           endpoint: "/api/notifications/subscribers",
-          onOpenChat: (subscriber) => void openAgentChat(subscriber),
+          onOpenChat: (subscriber) => void openAgentChatFor(subscriber.agent),
         }}
         extraActions={
           <>

@@ -77,7 +77,23 @@ describe("front door — the registry wins, the seed only bootstraps", () => {
         frontAgent: "Stale",
         live: ["Stale"],
       }),
-    ).toEqual({ id: "a1", name: "Ada" });
+      // Presence rides along because the caller OBSERVED it: Ada is a row, and
+      // the roster says she is not connected.
+    ).toEqual({ id: "a1", name: "Ada", live: false });
+  });
+
+  it("carries observed presence for a row, and none at all when unobserved", () => {
+    expect(
+      resolveFrontDoor({ orchestrator: { id: "a1", name: "Ada" }, live: ["Ada"] }),
+    ).toEqual({ id: "a1", name: "Ada", live: true });
+    expect(resolveFrontDoor({ orchestrator: { id: "a1", name: "Ada" } })).toEqual({
+      id: "a1",
+      name: "Ada",
+    });
+  });
+
+  it("never claims presence for a SEED — no row means nothing was observed", () => {
+    expect(resolveFrontDoor({ frontAgent: "Bo", live: ["Bo"] })).toEqual({ name: "Bo" });
   });
 
   it("falls back to the seed when the registry has no orchestrator", () => {

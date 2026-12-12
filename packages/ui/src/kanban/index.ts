@@ -121,6 +121,8 @@ export type {
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
 export { AgentFrontDoorChip } from "./components/AgentFrontDoorChip";
+export { useFrontDoorAgent } from "./components/use-front-door";
+export type { UseFrontDoorOptions } from "./components/use-front-door";
 export type {
   FrontDoorAgent,
   AgentFrontDoorChipProps,
