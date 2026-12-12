@@ -113,6 +113,10 @@ describe("MCP-from-manifest parity", () => {
       start_kanban: { port: "not-a-port" },
       // `preferRemote` is a boolean in the manifest; a string must be refused.
       pull: { preferRemote: "yes" },
+      // `agent` is a non-empty string; a number must be refused, and the refusal
+      // happens before any lookup (so no board state is touched).
+      delegate_task: { taskId: "abc", agent: 42 },
+      list_agents: { nonsense: true },
     };
     for (const m of manifest) {
       const bad = invalidArgs[m.name];
