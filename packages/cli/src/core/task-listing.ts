@@ -5,8 +5,11 @@
  * result model so they cannot drift again).
  *
  * Semantics are the CLI's (the reference surface):
- * - filters: status exact, type case-insensitive, user trim+case-insensitive,
- *   tag every-match, search fuzzy (shared matcher, relevance-ranked);
+ * - filters: status exact, type case-insensitive, user trim+case-insensitive
+ *   (the AUTHOR — who created the ticket), assignee normalised with the
+ *   SAME `agentNameKey` the registry's unique index uses (the HOLDER — the
+ *   agent a ticket is delegated to; `mine` resolves to it), tag every-match,
+ *   search fuzzy (shared matcher, relevance-ranked);
  * - scope: root-only by default, BUT a filtered query (status/type/user/tag)
  *   is an explicit search and includes children, so a matching task can never
  *   be invisible because its parent did not match. `--children`/`children:true`
@@ -25,6 +28,7 @@ import { getPriorityRank } from "./types.js";
 import { DEFAULT_LIST_LIMIT } from "@vibeflow-tools/api-core";
 import {
   SEARCH_ORDER,
+  agentNameKey,
   rankFuzzySearch,
   tokenizeSearchQuery,
 } from "@vibeflow-tools/shared";
@@ -97,7 +101,24 @@ export function decodeListCursor(cursor: string): number | null {
 export interface TaskListQuery {
   status?: string;
   type?: string;
+  /**
+   * Task AUTHOR (the `author` field — who created the ticket), trimmed and
+   * case-insensitive. NOT the assignee: the two were documented as the same
+   * thing for a while (ticket yvoyu610qga983be03cc7uoy) and they never were.
+   */
   user?: string;
+  /**
+   * Task ASSIGNEE (the `agent` field — the agent the ticket is delegated to),
+   * matched with `agentNameKey`: trimmed, whitespace-collapsed, lowercased.
+   * The registry makes agent NAMES unique on exactly that key, so `' Bo '`
+   * and `bo` are ONE agent here for the same reason they are one row there —
+   * comparing raw strings would make `mine` miss the ticket the orchestrator
+   * delegated, which is the whole point of the filter.
+   *
+   * A ticket with NO assignee never matches (there is no wildcard here); an
+   * empty/blank value is not a filter at all, the same rule `user` follows.
+   */
+  assignee?: string;
   tag?: string[];
   /**
    * Fuzzy search over title + description + comments + tags, ranked by
@@ -288,6 +309,15 @@ export function queryTaskList<T extends Task>(
       );
     }
   }
+  if (query.assignee) {
+    const want = agentNameKey(query.assignee);
+    if (want !== "") {
+      // agentNameKey(t.agent) — never a raw compare: see the field's doc.
+      filtered = filtered.filter(
+        (t) => agentNameKey(t.agent ?? "") === want,
+      );
+    }
+  }
   if (query.tag && query.tag.length > 0) {
     filtered = filtered.filter((t) =>
       query.tag!.every((tag) => (t.tags ?? []).includes(tag)),
@@ -327,6 +357,7 @@ export function queryTaskList<T extends Task>(
     query.status ||
       query.type ||
       (query.user && normalizeFilterValue(query.user)) ||
+      (query.assignee && agentNameKey(query.assignee) !== "") ||
       (query.tag && query.tag.length > 0) ||
       searchTokens.length > 0,
   );

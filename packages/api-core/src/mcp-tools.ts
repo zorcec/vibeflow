@@ -79,7 +79,13 @@ export const ListTasksInput = z.object({
       "Task type, matched case-insensitively (a task with no type counts as Task). Combines with the other filters.",
     ),
   user: z.string().optional().describe(
-    "Assignee match, trimmed and case-insensitive. Combines with the other filters.",
+    "Match the task's AUTHOR (the `author` field — who CREATED the ticket), trimmed and case-insensitive. This is NOT the assignee: use `assignee` (or `mine`) to filter by the agent a ticket is delegated to. Combines with the other filters.",
+  ),
+  assignee: z.string().optional().describe(
+    "Match the task's ASSIGNEE — the `agent` field, the agent a ticket is delegated to — normalised exactly like the agent registry's unique key (trimmed, inner whitespace collapsed, lowercased; `' Ada '` and `ada` are ONE agent). A ticket with no assignee never matches. Use `user` for the ticket's author. Combines with the other filters.",
+  ),
+  mine: z.boolean().optional().describe(
+    "Shorthand for assignee = YOUR board identity ($VIBEFLOW_ACTOR — the same identity claim_next_task uses, NOT the echo identity `pi-<pid>`). Refused with MINE_REQUIRES_ACTOR when VIBEFLOW_ACTOR is unset, rather than silently answering with the whole board; combining it with a DIFFERENT `assignee` is refused with MINE_ASSIGNEE_CONFLICT.",
   ),
   tag: z.array(z.string()).optional().describe(
     "Every listed tag must be present on the task (AND, not OR). Combines with the other filters.",
@@ -491,7 +497,7 @@ export const ClaimNextTaskInput = z.object({
     .optional()
     .describe("Only claim a task of this type. Omit to claim across all types."),
   user: z.string().optional().describe(
-    "Only claim a task assigned to this user (matched against the task author). Omit to claim anyone's work.",
+    "Only claim a task whose AUTHOR (the `author` field — who created it) is this user, matched exactly. This is NOT the assignee: assignment is honoured separately and unconditionally (a ticket assigned to another agent is never claimed without `override`). Omit to claim anyone's work.",
   ),
   tag: z.array(z.string()).optional().describe(
     "Only claim a task carrying every listed tag (AND). Omit for no tag filter.",

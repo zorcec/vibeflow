@@ -26,6 +26,8 @@ import type {
 import { isDryRun } from "../operations.js";
 import { resolveTaskOrRefusal } from "./resolution.js";
 import { attentionClaimAlert } from "../attention.js";
+import { resolveBoardActor } from "../agent-identity.js";
+import { agentNameKey } from "@vibeflow-tools/shared";
 import { localTaskStore } from "../task-store.js";
 import { isRemoteReadError } from "../remote-task-store.js";
 import {
@@ -191,11 +193,77 @@ async function withReadInstructions<T>(
   return { ...result, instructions: [...(result.instructions ?? []), ...readInstructions] };
 }
 
+/**
+ * Resolve the `assignee` / `mine` pair into ONE assignee filter — or a refusal.
+ *
+ * WHAT/WHY (ticket yvoyu610qga983be03cc7uoy):
+ * - `mine` is SUGAR, never a second filter: it resolves to the caller's BOARD
+ *   identity, `$VIBEFLOW_ACTOR` — the same identity `claim_next_task` claims
+ *   with (see `resolveBoardActor`). It is deliberately NOT the echo identity
+ *   `pi-<pid>`: that names no ticket on any board, so `mine` would always
+ *   answer "nothing", which reads as "you have no work" rather than "you
+ *   asked the wrong question".
+ * - With no `$VIBEFLOW_ACTOR` it REFUSES (MINE_REQUIRES_ACTOR). Falling
+ *   through to "no filter" is the tempting alternative and it is the wrong
+ *   one: `mine` would then return the WHOLE BOARD, and a caller that asked
+ *   "what is mine" cannot tell that answer from the truth.
+ * - `mine` + a DIFFERENT `assignee` is refused (MINE_ASSIGNEE_CONFLICT)
+ *   rather than silently letting one win: they are two names for the same
+ *   field, and "which one did it use" is exactly the confusion that makes an
+ *   empty result untrustworthy. The same name in two spellings (`Bo` / `bo`)
+ *   agrees, because the registry's own key (`agentNameKey`) says it is one
+ *   agent.
+ * - A blank `assignee` is no filter, the rule `user` already follows.
+ */
+export function resolveAssigneeFilter(input: {
+  assignee?: string;
+  mine?: boolean;
+}):
+  | { ok: true; assignee: string | undefined }
+  | { ok: false; error: { code: string; message: string; suggestion: string } } {
+  const explicit =
+    input.assignee !== undefined && input.assignee.trim() !== ""
+      ? input.assignee.trim()
+      : undefined;
+  if (input.mine !== true) return { ok: true, assignee: explicit };
+  const me = resolveBoardActor();
+  if (me === undefined) {
+    return {
+      ok: false,
+      error: {
+        code: "MINE_REQUIRES_ACTOR",
+        message:
+          "Cannot list \"mine\": VIBEFLOW_ACTOR is not set, so this process has no board identity.",
+        suggestion:
+          "Export VIBEFLOW_ACTOR=<your agent name> (the name the board knows you by — the same one claim_next_task uses), or pass an explicit assignee. Without it `mine` would answer with the whole board instead of your tickets, so it is refused.",
+      },
+    };
+  }
+  if (explicit !== undefined && agentNameKey(explicit) !== agentNameKey(me)) {
+    return {
+      ok: false,
+      error: {
+        code: "MINE_ASSIGNEE_CONFLICT",
+        message: `Cannot list "mine" as both ${explicit} and ${me} — mine is assignee:${me} (VIBEFLOW_ACTOR).`,
+        suggestion:
+          "Pass only one of them: `mine` (your own identity) OR `assignee <name>` (someone else's tickets). Drop the one you did not mean.",
+      },
+    };
+  }
+  return { ok: true, assignee: me };
+}
+
 export async function listTasks(
   ctx: OperationContext,
   input: ListTasksInputType,
 ): Promise<OperationResult<TaskListResult>> {
   try {
+    // `mine`/`assignee` resolve BEFORE any read: a residue-free refusal (no
+    // network, no file read) beats fetching a board to answer a question the
+    // environment already decided. See resolveAssigneeFilter.
+    const assigneeFilter = resolveAssigneeFilter(input);
+    if (!assigneeFilter.ok) return assigneeFilter;
+    const assignee = assigneeFilter.assignee;
     // P2 (ticket d7b9dc13): the READ runs against the authoritative store
     // for this mode — remote when saas, local otherwise — resolved through
     // the ONE shared decision in `core/operation-context.ts`. A remote
@@ -247,6 +315,11 @@ export async function listTasks(
     const hasServerIneligibleFilter =
       input.type !== undefined ||
       (input.user !== undefined && input.user.trim() !== "") ||
+      // ASSIGNEE (ticket yvoyu610qga983be03cc7uoy): v0's list route has no
+      // assignee param either, so an assignee query is a FULL SCAN for the
+      // same reason as type/user/tag — a top-K kanban page would silently
+      // drop a matching row that sorts below the cut.
+      assignee !== undefined ||
       (input.tag !== undefined && input.tag.length > 0);
     const limitForTopK =
       typeof input.limit === "number" &&
@@ -305,6 +378,7 @@ export async function listTasks(
         status: input.status,
         type: input.type,
         user: input.user,
+        assignee,
         tag: input.tag,
         search: input.search,
         children: input.children,
@@ -369,6 +443,10 @@ export interface ListAllTasksInput {
   status?: string;
   type?: string;
   user?: string;
+  /** Same assignee filter as listTasks (`agentNameKey` normalised). */
+  assignee?: string;
+  /** Same `$VIBEFLOW_ACTOR` sugar as listTasks — refuses without an identity. */
+  mine?: boolean;
   tag?: string[];
   /** Same shared fuzzy search as listTasks (ticket mq8azbxthl824162fnr4at49). */
   search?: string;
@@ -382,6 +460,11 @@ export async function listAllTasksForCli(
   input: ListAllTasksInput,
 ): Promise<OperationResult<TaskListResult>> {
   try {
+    // Same mine/assignee resolution as listTasks — one implementation, so
+    // `--all --mine` cannot answer with the whole board while `--mine`
+    // refuses (the two paths must refuse identically).
+    const assigneeFilter = resolveAssigneeFilter(input);
+    if (!assigneeFilter.ok) return assigneeFilter;
     // Same authority as listTasks: the read ports for this mode — remote
     // when saas, local otherwise. A remote failure refuses; it never falls
     // back to local files.
@@ -412,6 +495,7 @@ export async function listAllTasksForCli(
         status: input.status,
         type: input.type,
         user: input.user,
+        assignee: assigneeFilter.assignee,
         tag: input.tag,
         search: input.search,
         children: input.children,
@@ -1641,8 +1725,9 @@ export async function claimNextTask(
     // SUPPRESSION (`pi-1479`), which is NOT a board name. Using it here would make
     // a worker unable to claim the ticket delegated to "Ana", because its echo id
     // is `pi-1479`. The board-facing identity is the agent's NAME, and the only
-    // place it is stated explicitly is VIBEFLOW_ACTOR.
-    const me = process.env.VIBEFLOW_ACTOR?.trim() || undefined;
+    // place it is stated explicitly is VIBEFLOW_ACTOR — `resolveBoardActor` is
+    // that ONE rule, shared with `list_tasks {mine}` (ticket yvoyu610qga983be03cc7uoy).
+    const me = resolveBoardActor();
     // An UNKNOWN identity still refuses other agents' tickets, and only takes
     // unassigned ones. "I don't know who I am" must not become "so I'll take
     // Ana's work" — that is the guarantee, and a missing env var is the likeliest

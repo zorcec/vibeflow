@@ -45,6 +45,11 @@ import { ExitCode } from "../../core/exit-codes.js";
 export function refusalExitCode(code: string): number {
   if (code === "TASK_NOT_FOUND") return ExitCode.NOT_FOUND;
   if (code === "E_AMBIGUOUS" || code === "E_USAGE") return ExitCode.USAGE;
+  // `mine` refusals are CALLER errors in the same sense as E_USAGE: the
+  // process is not configured (MINE_REQUIRES_ACTOR) or asked two different
+  // things at once (MINE_ASSIGNEE_CONFLICT). Ticket yvoyu610qga983be03cc7uoy.
+  if (code === "MINE_REQUIRES_ACTOR" || code === "MINE_ASSIGNEE_CONFLICT")
+    return ExitCode.USAGE;
   return ExitCode.GENERAL;
 }
 

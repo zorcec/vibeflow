@@ -181,6 +181,27 @@ export function resolveAgentIdentity(
     : { source: "none" };
 }
 
+/**
+ * THE BOARD IDENTITY — `$VIBEFLOW_ACTOR`, and nothing else.
+ *
+ * `resolveAgentIdentity()` above answers "which pi session wrote this" for ECHO
+ * SUPPRESSION (`pi-1479`); that is NOT a board name. The board-facing identity
+ * is the agent's NAME, assignments are written with that name, and the only
+ * place it is stated explicitly is `$VIBEFLOW_ACTOR` (ticket ponhyc85 for
+ * claims, yvoyu610qga983be03cc7uoy for `list_tasks {mine}`).
+ *
+ * Undefined when the operator did not name the agent. Callers MUST refuse in
+ * that case rather than fall back: the echo identity names nothing any ticket
+ * carries, and "no filter" would answer `mine` with the WHOLE BOARD, which
+ * reads as "all of this is mine".
+ */
+export function resolveBoardActor(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const explicit = env["VIBEFLOW_ACTOR"]?.trim();
+  return explicit !== undefined && explicit !== "" ? explicit : undefined;
+}
+
 /** Test seam: forget the memo (a suite that reuses the process). */
 export function __resetAgentIdentityForTests(): void {
   cachedDerived = null;

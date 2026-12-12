@@ -1483,7 +1483,15 @@ program
   )
   .option(
     "--user <user>",
-    "Filter by exact task author email (case-insensitive)",
+    "Filter by exact task AUTHOR (who created the ticket — not the assignee), case-insensitive",
+  )
+  .option(
+    "--assignee <name>",
+    "Filter by ASSIGNEE — the agent a ticket is delegated to (`agent` field), matched like the registry's name key (trimmed, whitespace-collapsed, case-insensitive). A ticket with no assignee never matches; --user filters the AUTHOR instead",
+  )
+  .option(
+    "--mine",
+    "Shorthand for --assignee $VIBEFLOW_ACTOR — your own board identity (the same one `tasks --next` claims with). Refused when VIBEFLOW_ACTOR is unset, because falling back would answer with the whole board",
   )
   .option(
     "--edit [task-id]",
@@ -1701,6 +1709,10 @@ program
           status?: string;
         type?: string;
         user?: string;
+        /** --assignee: filter by the ticket's ASSIGNEE (`agent` field). */
+        assignee?: string;
+        /** --mine: assignee = $VIBEFLOW_ACTOR (refused when unset). */
+        mine?: boolean;
         search?: string;
         edit?: string | boolean;
         add?: boolean;
@@ -7053,6 +7065,13 @@ program
           status: opts.status as ListTasksInputType["status"],
           type: opts.type as ListTasksInputType["type"],
           user: opts.user,
+          // Assignee / mine (ticket yvoyu610qga983be03cc7uoy): both pass
+          // straight through — the operation owns the $VIBEFLOW_ACTOR
+          // resolution and its refusal, so the CLI and list_tasks cannot
+          // disagree about who "mine" is, or about what happens when the
+          // process has no board identity.
+          assignee: opts.assignee,
+          mine: opts.mine === true,
           tag: opts.tag,
           // Fuzzy search (ticket mq8azbxthl824162fnr4at49): passed straight
           // through — the operation validates the length via the schema and

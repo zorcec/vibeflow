@@ -547,6 +547,12 @@ export const REGISTRY_CLI_FLAGS: Record<string, OperationId> = {
   "tasks --add": "createTask",
   "tasks --all": "listTasks",
   "tasks --apply": "normalizeTaskStore",
+  // Assignee / mine (ticket yvoyu610qga983be03cc7uoy): both are listTasks
+  // filters. `mine` is sugar for assignee=$VIBEFLOW_ACTOR, and the operation
+  // owns that resolution AND its refusal — so it routes to the SAME operation
+  // rather than a second listing path that could answer differently.
+  "tasks --assignee": "listTasks",
+  "tasks --mine": "listTasks",
   "tasks --attach": "attachFile",
   "tasks --branch": "updateTask",
   "tasks --children": "listTasks",
