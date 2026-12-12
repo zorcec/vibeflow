@@ -1,0 +1,80 @@
+# ADR-0008: an agent is a durable board row; presence is never stored
+
+- Status: accepted
+- Date: 2026-12-12
+- Governed: `packages/shared/src/agent-registry.ts`, `packages/cli/src/core/agents/registry.ts`
+- Reviewed: 2026-12-12
+- Decided by: owner (epic a7omn95kthrhx8nm3ef4s1hv)
+
+## Background
+
+The board knew which agents existed only by inference: which sockets had
+connected, which registration had not yet timed out, which name a chat resolved
+to. Nothing durable said *these are the agents of this board*. The consequences
+were not cosmetic:
+
+- a registration outlived its process, so a dead agent still looked live — the
+  "working on X" that never stops;
+- a name was whatever a process called itself that day, so chat and routing
+  could land on two different agents with the same name;
+- "who is the orchestrator?" had no answer that survived a restart, so the front
+  door was guessed from presence — *the streaming one is probably it* — which
+  hands the front door to whichever worker happened to be busy.
+
+The obvious fix (store a last-seen timestamp, keep an agent chat log) reproduces
+the first bug with a nicer label and adds a second channel that drifts from the
+record a human reads. So the model is inverted instead.
+
+## Decision
+
+1. **An agent is a ROW.** `id`, `name`, `role` (`orchestrator`|`worker`),
+   `harness` (`pi`|`hosted`|`custom`), `harnessVersion`, `notify`, `settings`,
+   timestamps. A row exists whether or not any process is running.
+2. **Presence is ephemeral and COMPUTED.** Liveness comes from the socket
+   registry at read time; it is never a column and never written. There is no
+   `last_seen_at`, no `status`, no "working on X" — that state belongs to the
+   board's tickets and leases. A row with no live socket reads `offline`.
+3. **A name is an identifier.** `(board, lower(name))` is unique, and the name
+   is whitespace-collapsed once in `normalizeAgentName` so a mention, a CLI
+   argument and a copied name agree with the index. Chat and `delegate_task`
+   address an agent by name; two rows called "Ana" are a routing ambiguity, so
+   the WRITE is refused with `AGENT_NAME_TAKEN`.
+4. **One orchestrator per board.** Creating a second is refused
+   (`ORCHESTRATOR_EXISTS`). Changing the front door is a PROMOTION that demotes
+   the previous orchestrator in the same write — a swap, never a gap, never two.
+   The demoted agent keeps its id, its assignments and its chat: the front door
+   is a routing decision, not a work container.
+5. **The front door is a decision, not an inference.** Resolution order lives in
+   one function (`resolveFrontDoor`): the registry's orchestrator wins,
+   `frontAgent` is only a bootstrap seed, and no decision is `null` — which
+   renders today's Watching list. Presence is never a tiebreak.
+6. **One contract, both surfaces.** The local board (`.vibeflow/agents.json`)
+   and the hosted v0 API expose the same shape from the same module, so the
+   shared Team panel and chip cannot drift between them. The local store
+   enforces the same refusals and refuses to overwrite a corrupt file rather than
+   reading it as empty — a silent reset deletes agents a human created.
+7. **The ticket is the artifact.** Agent-to-agent coordination is tool calls —
+   `delegate_task` (a handoff IS a ticket), `steer_agent` (live, downward only),
+   `list_agents`, `list_tasks(assignee/mine/changedSince)`. There is no message
+   store, no inbox, no `message_agent`, no agent-to-agent socket. A steer to a
+   non-live worker degrades to assigning or editing the ticket; it never queues
+   a message. A blocked worker sets the ticket `blocked` with its question as the
+   reason and releases the lease.
+8. **Removal is manual and only for inactive agents.** A streaming agent is
+   stopped first; its tickets unassign back to the pool. Removing the
+   orchestrator is ALLOWED — the board simply has no front door afterwards and
+   falls back to the Watching list; refusing it would trap a board with an
+   unwanted orchestrator.
+
+## What follows from it
+
+Adding a stored presence field, deriving the front door from liveness, allowing a
+second orchestrator, making the name non-unique, or reintroducing a messaging
+channel must revisit this ADR in the same commit. The hosted half (who reports
+presence, credential model, budget and kill switch) is governed by the private
+ADR-0022 and must not contradict items 1–8 here.
+
+## Pins
+
+- Pins: `packages/shared/src/__tests__/agent-registry.test.ts`
+- Pins: `packages/cli/tests/unit/agent-registry.test.ts`

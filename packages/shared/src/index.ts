@@ -53,6 +53,40 @@ export {
 } from "./fuzzy-search";
 export type { FuzzyHaystack, FuzzyHit } from "./fuzzy-search";
 
+// Agent registry — ONE shape for the local board, the hosted v0 API, the CLI
+// and the MCP tools (ADR-0008; ticket q1mccsp5).
+export {
+  AGENT_ROLES,
+  AGENT_HARNESSES,
+  AGENT_NAME_MAX,
+  AGENT_ERROR_CODES,
+  DEFAULT_AGENT_NOTIFY,
+  normalizeAgentName,
+  agentNameKey,
+  agentNameError,
+  agentSchema,
+  agentRowSchema,
+  agentWithPresenceSchema,
+  listAgentsResponseSchema,
+  createAgentSchema,
+  updateAgentSchema,
+  agentSettingsSchema,
+  resolveFrontDoor,
+} from "./agent-registry";
+export type {
+  Agent,
+  AgentRow,
+  AgentRole,
+  AgentHarness,
+  AgentSettings,
+  AgentWithPresence,
+  ListAgentsResponse,
+  CreateAgentInput,
+  UpdateAgentInput,
+  AgentErrorCode,
+  FrontDoorCandidates,
+} from "./agent-registry";
+
 // Utils
 export {
   generateId,
