@@ -218,6 +218,47 @@ export type DelegateTaskInputType = z.infer<typeof DelegateTaskInput>;
 export const ListAgentsInput = z.object({});
 export type ListAgentsInputType = z.infer<typeof ListAgentsInput>;
 
+// ── steer_agent ─────────────────────────────────────────────────────────
+/**
+ * `steer_agent` — a correction injected into a worker's RUNNING turn
+ * (ADR-0008 item 7, `decision-tools.md`; ticket kr4dkgqumwwfegvmacq2w7tx).
+ *
+ * A live-only relay, NOT a message: there is no store and no queue (P2-6 was
+ * rejected), so this schema deliberately has no `queue`, no `deliverLater` and
+ * no `inbox` field. A target that is not live is answered with the board acts
+ * that replace a message, and that answer is a success, not an error.
+ */
+export const STEER_TEXT_MAX = 4000;
+
+export const SteerAgentInput = z.object({
+  agent: z
+    .string()
+    .min(1)
+    .describe(
+      "The worker's NAME (it is the identifier, the same one `delegate_task` and chat use). Must be registered on this board — an invented name is refused with AGENT_NOT_FOUND.",
+    ),
+  text: z
+    .string()
+    .min(1)
+    .max(STEER_TEXT_MAX)
+    .describe(
+      `The correction, in one line (max ${STEER_TEXT_MAX} chars — the same limit a human line has). It is delivered into the turn that is running NOW and goes nowhere else: nothing is stored, so a correction for later belongs in the ticket.`,
+    ),
+  taskId: z
+    .string()
+    .optional()
+    .describe(
+      "Set this when the steer CHANGES THE WORK rather than correcting it: the ticket the work now lives on. It must already be assigned to `agent` (otherwise STEER_TASK_NOT_STATED), because the ticket is the durable artifact and a chat line is not. The caller edits that ticket in the SAME act — this tool never writes it. Omit it for a pure correction, which touches no ticket.",
+    ),
+  dryRun: z
+    .boolean()
+    .optional()
+    .describe(
+      "Preview only: run every refusal (identity, downward role, input permission, ticket ownership) and report what WOULD be delivered, sending nothing.",
+    ),
+});
+export type SteerAgentInputType = z.infer<typeof SteerAgentInput>;
+
 // CLI-only tool (see CLI_ONLY_MCP_TOOLS): the feed lives in the caller's
 // project directory, so only the local surface can answer it. The schema
 // lives here anyway because this module is the one place the CLI manifest
@@ -1048,6 +1089,13 @@ export const CLI_ONLY_MCP_TOOLS = [
   // v0 write path and is its own ticket. Declared, so the partition forces the
   // decision when the hosted half lands (ADR-0008).
   "delegate_task",
+  // A steer is relayed into a LIVE LOCAL chat (`/api/stream/agents/:agent/steer`)
+  // and its policy reads the local registry, the local config (`stream.input`)
+  // and the local ticket store. A hosted board has its own stream contract
+  // (`/api/v0/stream/**`) and no registry row this process can read, so the
+  // hosted twin is its own ticket — declared rather than implied, exactly like
+  // the two rows above.
+  "steer_agent",
 ] as const;
 export type CliOnlyMcpTool = (typeof CLI_ONLY_MCP_TOOLS)[number];
 

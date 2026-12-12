@@ -13,6 +13,7 @@ import {
   ListTasksInput,
   ListAgentsInput,
   DelegateTaskInput,
+  SteerAgentInput,
   GetTaskInput,
   GetProjectInput,
   CreateTaskInput,
@@ -29,6 +30,7 @@ import {
   listBoards,
   listAgentsOp,
   delegateTask,
+  steerAgent,
   listTasks,
   getTask,
   getProject,
@@ -133,6 +135,27 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "prints login state, connection info and task counts for a human; its --json form is for shell scripting, and no MCP tool needs a synchronous health probe — every tool reports its own errors",
   },
   flags: {
+    // ── agents chat ────────────────────────────────────────────────────────
+    // `steer_agent` maps to this command because the HUMAN spelling of
+    // "correct the worker that is running" is typing into the chat `agents chat`
+    // opened — the tool and the composer deliver the same frame. The flags below
+    // belong to the ATTACH (which board, whether to attach at all, whether the
+    // session is view-only), not to the line that gets delivered, so no steer
+    // input field spells them.
+    "agents chat --stream":
+      "re-enables the attach after an opt-out — an attach decision, not a steer input; `steer_agent` requires an already-attached session",
+    "agents chat --no-stream":
+      "persists the attach opt-out in .vibeflow/config.json — the same file the steer reads, but the flag switches the SOCKET, not the delivery",
+    "agents chat --input":
+      "the CLI spelling of the SAME project setting a steer is gated by (`stream.input`, off by default). It is a per-project attach decision of the agent's own machine, so it is not a per-call steer field — a steer REFUSES with STEER_INPUT_DISABLED while it is not \"on\"",
+    "agents chat --force":
+      "overrides the one-attach-per-project lock — a deliberate local override with no MCP counterpart to expose",
+    "agents chat --local":
+      "which board this terminal attaches to; a tool call is already addressed by its own server, so there is nothing to choose per call",
+    "agents chat --online":
+      "the hosted half of the same attach choice (`--local` above); the steer tool is local-only until the hosted twin lands",
+    "agents chat --json":
+      "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
     // `delegate_task` carries the handoff brief as a tool INPUT, so the CLI's
     // `--to`/`--brief` are the same values spelled for a human: classified here
     // only because the tool's schema already declares both.
@@ -340,6 +363,17 @@ export const mcpOnlyFields: Record<string, string> = {
     "the CLI delegation has no --dry-run yet: the input exists because every mutating tool must declare one, and adding the flag is a separate (small) CLI change",
   "delegate_task.brief":
     "the CLI's `--brief <text>` option — same value, different spelling",
+  // ── steer_agent ─────────────────────────────────────────────────────────
+  // A steer is an agent-to-agent act over the live stream: the CLI spelling of
+  // "type into a running session" is a HUMAN typing in the chat panel that
+  // `agents chat` opened. There is no argv form for it, and inventing one would
+  // add a second way to reach the same relay without a second audience.
+  "steer_agent.agent":
+    "no CLI flag: a steer targets a live session by NAME, and the CLI's relation to that session is `agents chat` (the human typing into it) — the delivered line IS the human input path",
+  "steer_agent.text":
+    "no CLI flag: the text of the correction, and the only CLI spelling of a line delivered into a running session is the chat composer itself",
+  "steer_agent.taskId":
+    "no CLI flag: naming the ticket a scope-changing steer is about (`update_task` / `tasks --edit` is how the ticket itself is written, in the same act)",
   // ── Link mutation ───────────────────────────────────────────────────────
   // This is the divergence that started all of it, and it is now closed on
   // BOTH sides. No MCP field deletes a link any more: `links` and `addLinks`
@@ -476,6 +510,28 @@ export const manifest: ToolManifest[] = [
     schema: DelegateTaskInput.strict(),
     run: (ctx, input) =>
       delegateTask(ctx, input as z.infer<typeof DelegateTaskInput>),
+  },
+  {
+    name: "steer_agent",
+    title: "Steer a live worker",
+    description:
+      "Inject a correction into the turn a worker is running RIGHT NOW (ADR-0008 item 7: downward only, live only). NOT a message: nothing is stored and nothing is queued — there is no inbox to read later — so a target with no live socket is answered with the two BOARD ACTS that replace a message (`delegate_task` to assign the work, or `update_task` / `vibeflow tasks --edit` to edit the ticket or its `## Brief`), and that answer is a success, not an error. Downward ONLY, resolved from the caller's OWN registry row via `$VIBEFLOW_ACTOR` (the board-facing name the claim uses, never the echo identity `pi-<pid>`): worker → orchestrator and worker → peer are both refused with STEER_NOT_DOWNWARD rather than dropped silently. Gated by the same permission the human path needs — `stream.input` in .vibeflow/config.json, OFF by default — so a steer is refused with STEER_INPUT_DISABLED instead of becoming the hole that bypasses it. ONE STEER PER TURN: a second correction in the same turn is refused with STEER_ALREADY_THIS_TURN (wait for the worker to settle) rather than piling up. Scope rule: pass `taskId` only when the steer CHANGES THE WORK; then the ticket must already be assigned to that worker (else STEER_TASK_NOT_STATED) and YOU edit it in the same act — this tool never writes the ticket, and a pure correction touches no ticket at all. Use it while a worker is running; use `delegate_task` when the work is not yet on the board.",
+    cliRef: { command: "agents chat", flags: [] },
+    category: "task-write",
+    annotations: {
+      // Nothing durable changes — no ticket, no file, no feed — but a running
+      // session does, so it is not a read either.
+      readOnlyHint: false,
+      destructiveHint: false,
+      // One per turn is the rule, so a repeat call is refused by name rather
+      // than converging silently.
+      idempotentHint: false,
+      // It relays over the local board's HTTP surface.
+      openWorldHint: true,
+    },
+    input: SteerAgentInput.shape,
+    schema: SteerAgentInput.strict(),
+    run: (ctx, input) => steerAgent(ctx, input as z.infer<typeof SteerAgentInput>),
   },
   {
     name: "list_agents",

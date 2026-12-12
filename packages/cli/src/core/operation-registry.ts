@@ -275,6 +275,21 @@ export const OPERATION_REGISTRY: Record<OperationId, OperationRecord> = {
     reason:
       "A handoff is a ticket write: assignee plus the `## Brief` section. It is deliberately one-to-one with the tool, because an agent delegating and a human delegating are the same act on the same artifact.",
   },
+  steerAgent: {
+    id: "steerAgent",
+    // Relays into the LOCAL board's live chat (`/api/stream/agents/:agent/steer`)
+    // and reads the local registry, the local `stream.input` setting and the
+    // local ticket store. The hosted twin rides `/api/v0/stream/**` and is its
+    // own ticket (ADR-0008).
+    mode: "local",
+    requirement: "none",
+    mapping: "one-to-one",
+    cli: ["agents chat"],
+    mcpTools: ["steer_agent"],
+    operationFn: "steerAgent",
+    reason:
+      "One act, two audiences: the human spelling of 'correct the worker that is running' is typing into the chat `agents chat` opened, and the agent spelling is this tool — both land on the same stream input frame. There is no second command because there is no second relay.",
+  },
   listAgents: {
     id: "listAgents",
     // Reads `.vibeflow/agents.json` — a LOCAL file. The hosted twin is

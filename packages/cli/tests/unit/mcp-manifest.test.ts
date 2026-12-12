@@ -37,6 +37,10 @@ describe("MCP manifest single source", () => {
       // Delegation writes the local ticket store today; the hosted twin is a v0
       // write path and its own ticket.
       "delegate_task",
+      // A steer is relayed into a LIVE LOCAL chat and its policy reads the local
+      // registry/config/ticket store; the hosted twin rides /api/v0/stream/**
+      // and is its own ticket.
+      "steer_agent",
     ]);
     expect(manifest.map((tool) => tool.name)).toContain("pull");
     expect(manifest.map((tool) => tool.name)).toContain("list_boards");
@@ -49,7 +53,7 @@ describe("MCP manifest single source", () => {
     expect(manifest.map((tool) => tool.name)).toContain("list_agents");
   });
 
-  it("has exactly 17 tools", () => {
+  it("has exactly 18 tools", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // Then `pull` was added (board -> local additive sync), back to 12. Then
     // `get_file` was added (ticket q2xx837y1ji49vwgq6504rt1: download an
@@ -61,8 +65,10 @@ describe("MCP manifest single source", () => {
     // decision should break this file, and drift.test.ts names every tool so
     // the two cannot disagree. `list_agents` (ADR-0008, ticket emv8rdtm) makes
     // 16 — the fourth verb of the agent protocol, so a delegate target can be
-    // validated instead of guessed.
-    expect(manifest.length).toBe(17);
+    // validated instead of guessed. `steer_agent` (ADR-0008 item 7, ticket
+    // kr4dkgqumwwfegvmacq2w7tx) makes 18: the fifth verb, and the first one that
+    // reaches a RUNNING turn instead of writing a row.
+    expect(manifest.length).toBe(18);
   });
 
   it("export_prompt is absent (removed, ticket 53b622fc)", () => {

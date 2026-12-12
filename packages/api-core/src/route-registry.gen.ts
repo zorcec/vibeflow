@@ -531,6 +531,7 @@ export const V0_OPERATIONS: V0Operation[] = [
 
 /** Local handlers deliberately excluded from v0, each with its reason. */
 export const LOCAL_ONLY_ROUTES: LocalOnlyRoute[] = [
+  { method: "POST", path: "/api/stream/agents/:agentId/steer", reason: "Supervisor steer relay (ADR-0008 item 7, ticket kr4dkgqumwwfegvmacq2w7tx): the local board relays a steer into a live chat. Deliberately local-only for now — `steer_agent` is a CLI-only MCP tool (the hosted twin needs a hosted runner and its own ticket), and booking a v0 route with no v0 handler would ship a declaration nothing serves." },
   { method: "GET", path: "/api/pages", reason: "Browser-only overlay concept (§2.5) — never in v0." },
   { method: "GET", path: "/api/health", reason: "Loopback infra probe (overlay/kanban polling) — not part of the public contract." },
   { method: "GET", path: "/api/push/workspaces", reason: "Local→cloud push stays a CLI command (§2.5) — not v0." },

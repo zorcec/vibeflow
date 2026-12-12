@@ -543,6 +543,16 @@
         "port"
       ]
     },
+    "steer_agent": {
+      "cliCommand": "agents chat",
+      "cliFlags": [],
+      "inputFields": [
+        "agent",
+        "dryRun",
+        "taskId",
+        "text"
+      ]
+    },
     "update_task": {
       "cliCommand": "tasks",
       "cliFlags": [
@@ -1032,6 +1042,18 @@
       ],
       "operationFn": "startServer",
       "requirement": "local-only"
+    },
+    "steerAgent": {
+      "mapping": "one-to-one",
+      "mcpTools": [
+        "steer_agent"
+      ],
+      "mode": "local",
+      "cli": [
+        "agents chat"
+      ],
+      "operationFn": "steerAgent",
+      "requirement": "none"
     },
     "updateTask": {
       "mapping": "one-to-one",

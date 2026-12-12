@@ -91,7 +91,7 @@ describe("MCP drift test", () => {
     expect(unique.size).toBe(names.length);
   });
 
-  it("all 16 MCP tools are registered", () => {
+  it("all 18 MCP tools are registered", () => {
     // Ticket 53b622fc: export_prompt was REMOVED (breaking) — 12 became 11.
     // get_task covers the single-task read, `vibeflow tasks --get` the render.
     // `pull` (board → local additive sync) brings the count back to 12, and
@@ -116,6 +116,7 @@ describe("MCP drift test", () => {
       "list_tasks",
       "pull",
       "start_kanban",
+      "steer_agent",
       "update_task",
       "verify_task",
     ];

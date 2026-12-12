@@ -14,6 +14,13 @@
     "cliFlags": []
   },
   {
+    "name": "steer_agent",
+    "title": "Steer a live worker",
+    "description": "Inject a correction into the turn a worker is running RIGHT NOW (ADR-0008 item 7: downward only, live only). NOT a message: nothing is stored and nothing is queued — there is no inbox to read later — so a target with no live socket is answered with the two BOARD ACTS that replace a message (`delegate_task` to assign the work, or `update_task` / `vibeflow tasks --edit` to edit the ticket or its `## Brief`), and that answer is a success, not an error. Downward ONLY, resolved from the caller's OWN registry row via `$VIBEFLOW_ACTOR` (the board-facing name the claim uses, never the echo identity `pi-<pid>`): worker → orchestrator and worker → peer are both refused with STEER_NOT_DOWNWARD rather than dropped silently. Gated by the same permission the human path needs — `stream.input` in .vibeflow/config.json, OFF by default — so a steer is refused with STEER_INPUT_DISABLED instead of becoming the hole that bypasses it. ONE STEER PER TURN: a second correction in the same turn is refused with STEER_ALREADY_THIS_TURN (wait for the worker to settle) rather than piling up. Scope rule: pass `taskId` only when the steer CHANGES THE WORK; then the ticket must already be assigned to that worker (else STEER_TASK_NOT_STATED) and YOU edit it in the same act — this tool never writes the ticket, and a pure correction touches no ticket at all. Use it while a worker is running; use `delegate_task` when the work is not yet on the board.",
+    "cliCommand": "agents chat",
+    "cliFlags": []
+  },
+  {
     "name": "list_agents",
     "title": "List agents",
     "description": "List the agents registered on this board: name, role, harness, whether notifications wake them, the live/offline presence right now, and which one owns the FRONT DOOR. Read-only; changes nothing. Use it to VALIDATE a target before `delegate_task` — delegation resolves an agent BY NAME, and a name you invented assigns the ticket to nobody. It deliberately does NOT answer \"what is each agent doing\": there is no stored status or last-seen (a stored last-seen outlives the process that wrote it), so an agent's work is read from its tickets and leases with `list_tasks(assignee)`. `live` means a socket is open this second, not that a registration exists.",

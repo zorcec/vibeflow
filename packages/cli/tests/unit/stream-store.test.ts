@@ -146,3 +146,96 @@ describe("pushInput with images (ticket vtpvatqpwnpy57usd6l9zga7)", () => {
     expect(pushed.ok).toBe(false);
   });
 });
+
+// ── steerInput: a supervisor steer is live-only and ONE PER TURN ──────────
+describe("StreamStore.steerInput", () => {
+  it("delivers the line to the agent's pending input and records a system frame naming the caller", () => {
+    const { store, agentId } = registered();
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+
+    const steered = store.steerInput(chat.value.chatId, "drop the nav fix", "Orchestrator");
+    if (!steered.ok) throw new Error(steered.error.message);
+
+    expect(steered.value).toEqual({ agentId, seq: 1, turn: 0 });
+    const frame = store.getChat(chat.value.chatId)?.frames[0];
+    // A human reading the panel must SEE that this is not their own line.
+    expect(frame?.kind).toBe("system");
+    expect(frame?.role).toBe("system");
+    expect(frame?.text).toBe("steer from Orchestrator: drop the nav fix");
+    expect(frame?.meta).toEqual({ steer: true, by: "Orchestrator" });
+
+    const pending = store.drainInput(chat.value.chatId, agentId);
+    expect(pending.ok && pending.value).toEqual([{ seq: 1, text: "drop the nav fix" }]);
+  });
+
+  it("refuses a SECOND steer in the same turn — it never queues up", () => {
+    const { store } = registered();
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    expect(store.steerInput(chat.value.chatId, "first", "Orchestrator").ok).toBe(true);
+
+    const second = store.steerInput(chat.value.chatId, "second", "Orchestrator");
+    expect(second.ok).toBe(false);
+    expect(!second.ok && second.error.code).toBe("STEER_ALREADY_THIS_TURN");
+    // Nothing was recorded: a refusal is not a delivery.
+    expect(store.getChat(chat.value.chatId)?.nextSeq).toBe(2);
+  });
+
+  it("starts a new turn at a SETTLE frame (status/agent/idle) and allows one steer again", () => {
+    const { store, agentId } = registered();
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    const chatId = chat.value.chatId;
+
+    expect(store.steerInput(chatId, "first", "Orchestrator").ok).toBe(true);
+    expect(store.steerInput(chatId, "second", "Orchestrator").ok).toBe(false);
+
+    // The harness reports the turn is over — the frame the pi extension emits
+    // on `agent_settled` and `agents chat` on `agent_settled` too.
+    store.appendFrames(chatId, agentId, [{ kind: "status", role: "agent", text: "idle" }]);
+    const afterSettle = store.steerInput(chatId, "second try", "Orchestrator");
+    expect(afterSettle.ok).toBe(true);
+    expect(afterSettle.ok && afterSettle.value.turn).toBe(1);
+  });
+
+  it("does NOT treat every agent frame as a turn boundary", () => {
+    const { store, agentId } = registered();
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    const chatId = chat.value.chatId;
+    store.appendFrames(chatId, agentId, [
+      { kind: "delta", role: "agent", text: "working" },
+      { kind: "status", role: "agent", text: "thinking" },
+      { kind: "tool", role: "agent", tool: { name: "bash", status: "running" } },
+    ]);
+    expect(store.getChat(chatId)?.turn).toBe(0);
+    expect(store.steerInput(chatId, "first", "Orchestrator").ok).toBe(true);
+    const second = store.steerInput(chatId, "second", "Orchestrator");
+    expect(!second.ok && second.error.code).toBe("STEER_ALREADY_THIS_TURN");
+  });
+
+  it("refuses a steer into a VIEW-ONLY agent, exactly like the human path", () => {
+    const store = new StreamStore(() => 0);
+    store.registerAgent({
+      agent: "pi-1",
+      harness: "pi",
+      pid: 1,
+      token: "tok",
+      capabilities: ["stream"],
+    });
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    const steered = store.steerInput(chat.value.chatId, "hello", "Orchestrator");
+    expect(!steered.ok && steered.error.code).toBe("STREAM_INPUT_NOT_ALLOWED");
+  });
+
+  it("refuses a steer into a CLOSED chat — there is no inbox behind it", () => {
+    const { store } = registered();
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    store.closeChat(chat.value.chatId, "viewer-gone");
+    const steered = store.steerInput(chat.value.chatId, "late", "Orchestrator");
+    expect(!steered.ok && steered.error.code).toBe("STREAM_CHAT_CLOSED");
+  });
+});

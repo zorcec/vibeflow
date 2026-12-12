@@ -134,8 +134,8 @@ describe("tool registry vs the commander tree", () => {
   });
 });
 
-describe("tool registry vs the MCP manifest (17 tools)", () => {
-  it("the manifest is the source of truth: 17 tools", () => {
+describe("tool registry vs the MCP manifest (18 tools)", () => {
+  it("the manifest is the source of truth: 18 tools", () => {
     expect(manifest.map((t) => t.name).sort()).toEqual(
       [
         "add_comment",
@@ -153,6 +153,7 @@ describe("tool registry vs the MCP manifest (17 tools)", () => {
         "list_tasks",
         "pull",
         "start_kanban",
+        "steer_agent",
         "update_task",
         "verify_task",
       ].sort(),

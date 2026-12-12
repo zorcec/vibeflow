@@ -226,8 +226,14 @@ export interface ProtoConfig {
    * existed behaves like every new one. It only decides whether
    * `vibeflow agents chat` attaches; nothing ever starts without a human
    * running the command.
+   *
+   * TWO LEGAL SHAPES (D4): the bare boolean, or the object that also carries
+   * `input` — the permission that lets anything be TYPED into a running session
+   * (off by default). The object shape is not decoration: `steer_agent` is gated
+   * by exactly this `input` value, so a type that only admits `boolean` would
+   * make that read a lie (ticket kr4dkgqumwwfegvmacq2w7tx).
    */
-  stream?: boolean;
+  stream?: boolean | { extension?: boolean; input?: "on" | "off" };
   /**
    * The board's front door, as a NAME (ADR-0008, ticket w02s7o5d).
    *

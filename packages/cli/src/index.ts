@@ -73,7 +73,11 @@ import { randomUUID } from "node:crypto";
 import { resolveAgentIdentity } from "./core/agent-identity.js";
 import { createStreamAdapter } from "./core/agents/stream-adapter.js";
 import { findProjectDir } from "./pi-extension/real-deps.js";
-import { nextStoredStream, resolveStreamEnabled } from "./core/agent-stream-setting.js";
+import {
+  nextStoredStream,
+  persistStream,
+  resolveStreamEnabled,
+} from "./core/agent-stream-setting.js";
 import { createNotificationCoalescer } from "./core/notifications-coalesce.js";
 import {
   NOTIFICATIONS_DEDUPE_WINDOW,
@@ -9522,8 +9526,15 @@ agentsCommand
         // Persist the choice whenever the flag was given, so "opt out" survives
         // the next run instead of needing the flag every time.
         const toPersist = nextStoredStream(opts.stream);
-        if (toPersist !== undefined && toPersist !== storedConfig.stream) {
-          writeConfig(projectDir, { ...storedConfig, stream: toPersist });
+        // Compare against the RESOLVED value, not the raw field: the stored
+        // shape may be `{ extension, input }`, and a boolean compare there is
+        // always "different" (which rewrote the file on every run — and dropped
+        // the `input` permission with it).
+        if (toPersist !== undefined && toPersist !== enabled) {
+          writeConfig(projectDir, {
+            ...storedConfig,
+            stream: persistStream(storedConfig.stream, toPersist),
+          });
         }
         // ONE ATTACH PER PROJECT (decision D2): a pi session that streams itself
         // already serves this human's session; a second agent would point at a

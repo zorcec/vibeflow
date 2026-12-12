@@ -71,6 +71,16 @@ export interface StreamChatRecord {
   pendingInput: Array<{ seq: number; text: string; images?: StreamInputImage[] }>;
   viewers: number;
   closedReason?: StreamCloseReason;
+  /**
+   * How many TURNS this chat has had. A turn starts when the chat opens and
+   * every settle frame (`status`/`agent`/`idle` — the harness's own "the
+   * session went quiet") starts the next one. It exists so `steer_agent` can
+   * enforce ONE steer per turn instead of stacking corrections nobody asked
+   * for (ticket kr4dkgqumwwfegvmacq2w7tx).
+   */
+  turn: number;
+  /** The turn a steer was last delivered in; `null` = none yet. */
+  steerTurn: number | null;
 }
 
 export interface OpenChatResult {
@@ -90,9 +100,11 @@ export type StreamStoreError =
   | { code: "STREAM_AGENT_UNKNOWN"; message: string }
   | { code: "STREAM_CHAT_UNKNOWN"; message: string }
   | { code: "STREAM_CHAT_CLOSED"; message: string }
+  | { code: "STREAM_NO_LIVE_TURN"; message: string }
   | { code: "STREAM_FORBIDDEN"; message: string }
   | { code: "STREAM_BAD_FRAME"; message: string }
-  | { code: "STREAM_INPUT_NOT_ALLOWED"; message: string };
+  | { code: "STREAM_INPUT_NOT_ALLOWED"; message: string }
+  | { code: "STEER_ALREADY_THIS_TURN"; message: string };
 
 export type StreamResult<T> = { ok: true; value: T } | { ok: false; error: StreamStoreError };
 
@@ -102,6 +114,16 @@ const fail = (error: StreamStoreError): StreamResult<never> => ({ ok: false, err
 /** Bounded text: an over-long frame is refused, never silently truncated. */
 function frameBytes(frame: StreamFrame): number {
   return JSON.stringify(frame).length;
+}
+
+/**
+ * The harness's own turn boundary: `status`/`agent`/`idle` is the frame both
+ * shipped adapters emit when the session goes quiet (`settledFrame` in the pi
+ * extension, `agent_settled` in `agents chat`). Anything else — a delta, a tool,
+ * a status "thinking" — is still the SAME turn.
+ */
+function isSettleFrame(frame: StreamFrameInput): boolean {
+  return frame.kind === "status" && frame.role === "agent" && frame.text === "idle";
 }
 
 export class StreamStore {
@@ -217,6 +239,8 @@ export class StreamStore {
       bytes: 0,
       pendingInput: [],
       viewers: 0,
+      turn: 0,
+      steerTurn: null,
     });
     return ok({ chatId, since: 0, input: acceptsInput });
   }
@@ -256,6 +280,9 @@ export class StreamStore {
     for (const frame of stored) {
       chat.frames.push(frame);
       chat.bytes += frameBytes(frame);
+      // A settle frame is the harness saying "this turn is over": the next
+      // turn starts here, and the one-steer-per-turn allowance with it.
+      if (isSettleFrame(frame)) chat.turn += 1;
     }
     this.trimRing(chat);
     return ok(stored);
@@ -345,6 +372,65 @@ export class StreamStore {
     this.trimRing(chat);
     chat.pendingInput.push({ seq, text, ...(images !== undefined ? { images } : {}) });
     return ok({ agentId: chat.agentId, seq });
+  }
+
+  /**
+   * A SUPERVISOR STEER: a correction injected into the turn that is running
+   * NOW (ADR-0008 item 7; ticket kr4dkgqumwwfegvmacq2w7tx).
+   *
+   * Three things this is not, and the difference is the whole feature:
+   *  - not a message store: the steer is handed to the agent on the same
+   *    pending-input path a human line takes, and if nothing is running there is
+   *    no chat to write into (`STREAM_NO_LIVE_TURN`) — the caller's answer names
+   *    `delegate_task` / a ticket edit instead of queuing anything;
+   *  - not a second channel for a view-only agent: an agent that did not declare
+   *    `input` refuses here exactly like the human path (`STREAM_INPUT_NOT_ALLOWED`);
+   *  - not a pile: ONE steer per turn (`STEER_ALREADY_THIS_TURN`), because a
+   *    running turn cannot act on three contradicting corrections and the second
+   *    one would only be remembered by accident.
+   *
+   * The transcript shows it as a `system` frame naming the caller, so a human
+   * reading the panel can see that the correction came from an agent — never as
+   * a line they typed.
+   */
+  steerInput(
+    chatId: string,
+    text: string,
+    by: string,
+  ): StreamResult<{ agentId: string; seq: number; turn: number }> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    if (!chat.open) return fail({ code: "STREAM_CHAT_CLOSED", message: "chat is closed" });
+    if (text.length > STREAM_TEXT_MAX) {
+      return fail({ code: "STREAM_BAD_FRAME", message: "input is too long" });
+    }
+    const agent = this.agents.get(chat.agentId);
+    if (agent && !agent.capabilities.includes("input")) {
+      return fail({
+        code: "STREAM_INPUT_NOT_ALLOWED",
+        message: "this agent does not accept input",
+      });
+    }
+    if (chat.steerTurn === chat.turn) {
+      return fail({
+        code: "STEER_ALREADY_THIS_TURN",
+        message: "this turn already carries a steer — one per turn, no queue",
+      });
+    }
+    const seq = chat.nextSeq++;
+    chat.frames.push({
+      seq,
+      at: new Date(this.now()).toISOString(),
+      kind: "system",
+      role: "system",
+      text: `steer from ${by}: ${text}`,
+      meta: { steer: true, by },
+    });
+    chat.bytes += frameBytes(chat.frames[chat.frames.length - 1]);
+    this.trimRing(chat);
+    chat.pendingInput.push({ seq, text });
+    chat.steerTurn = chat.turn;
+    return ok({ agentId: chat.agentId, seq, turn: chat.turn });
   }
 
   /** Everything the agent has not yet been handed (and clears the queue). */

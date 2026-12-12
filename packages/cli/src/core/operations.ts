@@ -218,6 +218,8 @@ import {
   type PullInputType,
   StartKanbanInput,
   type StartKanbanInputType,
+  SteerAgentInput,
+  type SteerAgentInputType,
   UpdateTaskInput,
   type UpdateTaskInputType,
   VerifyTaskInput,
@@ -254,6 +256,8 @@ export {
   type PullInputType,
   StartKanbanInput,
   type StartKanbanInputType,
+  SteerAgentInput,
+  type SteerAgentInputType,
   UpdateTaskInput,
   type UpdateTaskInputType,
   VerifyTaskInput,
@@ -641,6 +645,8 @@ export {
 export {
   delegateTask,
   listAgentsOp,
+  steerAgent,
   type DelegateTaskOperationResult,
   type ListAgentsOperationResult,
+  type SteerAgentOperationResult,
 } from "./operations/agents.js";

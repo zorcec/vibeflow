@@ -375,4 +375,126 @@ describe("/api/stream — local board websockets", () => {
     const feedPath = join(tempDir, ".vibeflow", "notifications.jsonl");
     if (existsSync(feedPath)) expect(readFileSync(feedPath, "utf8")).toBe("");
   });
+
+  /**
+   * The supervisor steer (ADR-0008 item 7; ticket kr4dkgqumwwfegvmacq2w7tx).
+   *
+   * These four cases are the LIVE half of the ticket's acceptance: a real
+   * socket, a real chat, the real route. The policy half (who is above whom,
+   * the input permission) is `tests/unit/agent-steer.test.ts` — it is decided in
+   * the CLI, where the registry and the config live, not here.
+   */
+  describe("POST /api/stream/agents/:agentId/steer", () => {
+    const steer = (agentIdOrName: string, text: string): Promise<Response> =>
+      fetch(`${base}/api/stream/agents/${agentIdOrName}/steer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, actor: "Orchestrator" }),
+      });
+
+    it("refuses STREAM_AGENT_OFFLINE for an agent with no socket — nothing is queued", async () => {
+      const agentId = await register();
+      agent.close();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const res = await steer(agentId, "drop the nav fix");
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { code: string };
+      expect(body.code).toBe("STREAM_AGENT_OFFLINE");
+    });
+
+    it("refuses STREAM_NO_LIVE_TURN while the agent is connected but no human started a session", async () => {
+      const agentId = await register();
+      const res = await steer(agentId, "drop the nav fix");
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { code: string; error: string };
+      expect(body.code).toBe("STREAM_NO_LIVE_TURN");
+      // The refusal points at the board acts instead of promising a queue.
+      expect(body.error).toContain("ticket");
+    });
+
+    it("delivers into the running turn and refuses a SECOND steer in the same turn", async () => {
+      const agentId = await register();
+      const opened = (await (
+        await fetch(`${base}/api/stream/agents/${agentId}/chats`, { method: "POST" })
+      ).json()) as { chatId: string };
+      await agentNext((m) => (m.t === "open" ? m : null));
+
+      const first = await steer(agentId, "drop the nav fix, take the login bug");
+      expect(first.status).toBe(200);
+      const accepted = (await first.json()) as { chatId: string; seq: number; turn: number };
+      expect(accepted.chatId).toBe(opened.chatId);
+      expect(accepted.turn).toBe(0);
+
+      // The AGENT receives it on the same frame the human path uses — one code
+      // path, so a harness needs no second implementation to be steerable.
+      const delivered = await agentNext((m) => (m.t === "input" ? m : null));
+      expect(delivered.text).toBe("drop the nav fix, take the login bug");
+      expect(delivered.seq).toBe(accepted.seq);
+
+      // ONE PER TURN: the second correction is refused, never queued.
+      const second = await steer(agentId, "and the header too");
+      expect(second.status).toBe(409);
+      const refusal = (await second.json()) as { code: string };
+      expect(refusal.code).toBe("STEER_ALREADY_THIS_TURN");
+    });
+
+    it("allows exactly one more after the worker SETTLES (the turn boundary is the harness's own frame)", async () => {
+      const agentId = await register();
+      const opened = (await (
+        await fetch(`${base}/api/stream/agents/${agentId}/chats`, { method: "POST" })
+      ).json()) as { chatId: string };
+      await agentNext((m) => (m.t === "open" ? m : null));
+
+      expect((await steer(agentId, "first")).status).toBe(200);
+      expect((await steer(agentId, "second")).status).toBe(409);
+
+      // `agent_settled` in both shipped harnesses: status/agent/idle.
+      agent.send(
+        JSON.stringify({
+          t: "frames",
+          chatId: opened.chatId,
+          frames: [{ kind: "status", role: "agent", text: "idle" }],
+        }),
+      );
+
+      const afterSettle = await steer(agentId, "second try");
+      expect(afterSettle.status).toBe(200);
+      const body = (await afterSettle.json()) as { turn: number };
+      expect(body.turn).toBe(1);
+      // The second line really reached the agent (matched by TEXT: the first
+      // steer's input frame is still in this sink's history).
+      const delivered = await agentNext((m) =>
+        m.t === "input" && m.text === "second try" ? m : null,
+      );
+      expect(delivered.text).toBe("second try");
+    });
+
+    it("records the steer as a SYSTEM frame in the transcript, naming the caller", async () => {
+      const agentId = await register();
+      const opened = (await (
+        await fetch(`${base}/api/stream/agents/${agentId}/chats`, { method: "POST" })
+      ).json()) as { chatId: string };
+      await agentNext((m) => (m.t === "open" ? m : null));
+      const viewerSink = await connect(
+        `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
+      );
+      await viewerSink.next((m) => (m.t === "frames" ? m : null));
+
+      await steer(agentId, "take the login bug");
+      const pushed = await viewerSink.next(
+        (m) =>
+          m.t === "frames" &&
+          Array.isArray(m.frames) &&
+          (m.frames as Array<Record<string, unknown>>).some((f) => f.kind === "system")
+            ? m
+            : null,
+      );
+      const frame = (pushed.frames as Array<Record<string, unknown>>).find(
+        (f) => f.kind === "system",
+      );
+      expect(frame?.text).toBe("steer from Orchestrator: take the login bug");
+      expect(frame?.meta).toEqual({ steer: true, by: "Orchestrator" });
+      viewerSink.socket.close();
+    });
+  });
 });

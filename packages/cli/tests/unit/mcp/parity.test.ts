@@ -33,6 +33,8 @@ import {
   TASK_NOT_FOUND_SUGGESTION,
 } from "../../../src/core/operations.js";
 import type { Task } from "../../../src/core/types.js";
+import { readConfig, writeConfig } from "../../../src/core/config.js";
+import { addAgent } from "../../../src/core/agents/registry.js";
 
 /**
  * The verify engine shells out to Playwright. Mocked here so a dry run that
@@ -46,6 +48,8 @@ const verifyEngine = vi.hoisted(() => ({
 vi.mock("../../../src/commands/verify.js", () => verifyEngine);
 
 let testDir: string;
+/** `$VIBEFLOW_ACTOR` as it was before the steer fixture claimed it. */
+let savedActor: string | undefined;
 // No `dryRun` key: mcp/server.ts builds exactly this context, and the defect
 // under test is that the operations used to read only `ctx.dryRun`.
 let ctx: OperationContext;
@@ -136,6 +140,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  if (savedActor === undefined) delete process.env.VIBEFLOW_ACTOR;
+  else process.env.VIBEFLOW_ACTOR = savedActor;
   if (existsSync(testDir)) rmSync(testDir, { recursive: true, force: true });
 });
 
@@ -169,6 +175,28 @@ describe("dryRun parity", () => {
     // Preview only: reports the URLs it WOULD serve and binds nothing, so the
     // store-snapshot assertion below holds trivially — which is the point.
     start_kanban: () => ({ dryRun: true }),
+    // A steer writes NOTHING durable (the whole design is that there is no
+    // store), so its dry run is a policy rehearsal: identity, downward role,
+    // input permission and ticket ownership, then stop. The board below is set
+    // up so every refusal passes — the point of the probe is that a valid
+    // dry run returns ok and leaves the store byte-identical.
+    // It is built HERE rather than in `beforeEach` on purpose: a steer is only
+    // legal on a board with a role tree (an orchestrator, and a worker below
+    // it), the project's `stream.input` ON, and a ticket already assigned to the
+    // worker — and none of that may leak into the other parity cases, which
+    // assume a one-agent board and a two-task store.
+    steer_agent: () => {
+      addAgent(testDir, { name: "Bilbo" });
+      addAgent(testDir, { name: "Carl", role: "orchestrator" });
+      writeConfig(testDir, { ...readConfig(testDir), stream: { extension: true, input: "on" } });
+      savedActor = process.env.VIBEFLOW_ACTOR;
+      process.env.VIBEFLOW_ACTOR = "Carl";
+      // No `taskId`: a pure correction names no ticket, which is exactly the
+      // case the store snapshot below pins (agents.json and config.json are not
+      // the TASK store, and the ticket-ownership refusal has its own case in
+      // tests/unit/agent-steer.test.ts).
+      return { agent: "Bilbo", text: "dry run", dryRun: true };
+    },
   };
 
   const advertised = manifest.filter((tool) => "dryRun" in tool.input);

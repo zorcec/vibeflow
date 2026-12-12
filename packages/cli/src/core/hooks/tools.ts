@@ -161,6 +161,10 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
     before: gateable("task.update"),
     after: readAfter(),
   },
+  // A steer writes NOTHING durable — no ticket, no file, no feed — so there is
+  // no task activity for a `.before` gate to refuse (a `task.update` gate here
+  // would claim a write that never happens) and nothing for `.after` to narrate.
+  { tool: "steer_agent", surface: "mcp", before: notGateable, after: readAfter() },
   { tool: "create_task", surface: "mcp", before: gateable("task.create"), after: gateable("task.create") },
   { tool: "update_task", surface: "mcp", before: gateable("task.update"), after: gateable("task.update") },
   { tool: "claim_next_task", surface: "mcp", before: gateable("task.claim"), after: gateable("task.claim") },

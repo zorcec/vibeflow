@@ -282,6 +282,7 @@ vibeflow mcp --project /path/to/project
 | ---- | ------------ |
 | `list_boards` | List every board the credential can see (id, name, role) before passing a `boardId` |
 | `delegate_task` | Hand a ticket to a named agent: set its assignee and write the brief (never its status) |
+| `steer_agent` | Steer a worker's RUNNING turn (downward only, live only — a target that is not live answers with the board acts, nothing is queued) |
 | `list_agents` | List the agents registered on this board, who is live, and the front door |
 | `list_tasks` | List or fuzzy-search tasks with optional filters (root tasks only unless `children`) |
 | `get_task` | One task by ID, with comments and files |

@@ -17,6 +17,7 @@
 /** Stable operation identities shared by every surface. */
 export type OperationId =
   | "delegateTask"
+  | "steerAgent"
   | "listAgents"
   | "listBoards"
   | "listTasks"

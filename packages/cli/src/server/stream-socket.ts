@@ -185,6 +185,93 @@ export function createStreamSockets(
     res.json(result.value);
   });
 
+  // ---- the supervisor steer ------------------------------------------------
+  /**
+   * `POST /api/stream/agents/:agentId/steer` — an AGENT's correction delivered
+   * into a turn that is running right now (ADR-0008 item 7; ticket
+   * kr4dkgqumwwfegvmacq2w7tx).
+   *
+   * Deliberately a separate route from the viewer's `input`: the viewer route
+   * exists only while a human is attached, and a viewer that leaves starts the
+   * grace timer that ENDS the chat — right for a browser tab, wrong for a
+   * supervisor that only wanted to say one line.
+   *
+   * WHAT IT REFUSES, because a silent drop is worse than a refusal:
+   *  - no socket for that agent → `STREAM_AGENT_OFFLINE` (409): the answer is a
+   *    board act, not a queue;
+   *  - a live socket with no running chat → `STREAM_NO_LIVE_TURN` (409): nothing
+   *    is executing, so there is nothing to correct;
+   *  - an agent that did not declare `input` → `STREAM_INPUT_NOT_ALLOWED`;
+   *  - a second steer in the same turn → `STEER_ALREADY_THIS_TURN`.
+   *
+   * Authorization: the local board's documented loopback rule covers this route
+   * exactly like every other `/api` path (parity gap, unchanged). The POLICY —
+   * who is above whom, whether this project even enables input — is decided in
+   * the CLI operation that calls it, because that is where the registry, the
+   * config and `$VIBEFLOW_ACTOR` live. This route only relays.
+   */
+  app.post("/api/stream/agents/:agentId/steer", (req, res) => {
+    const wanted = decodeURIComponent(String((req.params as Record<string, string>).agentId ?? ""));
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const text = typeof body.text === "string" ? body.text : "";
+    const by =
+      typeof body.actor === "string" && body.actor.trim() !== "" ? body.actor.trim() : "agent";
+    if (text.trim() === "") {
+      options.refuse(res, 400, "STREAM_BAD_FRAME", "a steer needs text");
+      return;
+    }
+    const agent =
+      store.agentById(wanted) ??
+      store
+        .listAgents()
+        .filter((record) => record.agent === wanted)
+        // Same preference as the click: a registration whose socket is gone must
+        // never shadow the live one.
+        .sort((a, b) => Number(agentSockets.has(b.agentId)) - Number(agentSockets.has(a.agentId)))[0];
+    if (!agent) {
+      options.refuse(res, 404, "STREAM_AGENT_UNKNOWN", "no such streaming agent");
+      return;
+    }
+    const agentSocket = agentSockets.get(agent.agentId);
+    if (!agentSocket) {
+      options.refuse(res, 409, "STREAM_AGENT_OFFLINE", "that agent is not connected");
+      return;
+    }
+    const chat = store.getChatsForAgent(agent.agentId).find((record) => record.open);
+    if (!chat) {
+      options.refuse(
+        res,
+        409,
+        "STREAM_NO_LIVE_TURN",
+        "that agent has no running session to steer — assign the work or edit the ticket instead",
+      );
+      return;
+    }
+    const steered = store.steerInput(chat.chatId, text, by);
+    if (!steered.ok) {
+      options.refuse(
+        res,
+        steered.error.code === "STREAM_CHAT_UNKNOWN" ? 404 : 409,
+        steered.error.code,
+        steered.error.message,
+      );
+      return;
+    }
+    // The `system` echo is what a human watching the panel reads; the correction
+    // itself rides the SAME frame the human input path sends, so a harness needs
+    // no second code path to receive it.
+    const after = store.getChat(chat.chatId);
+    const echoed = after?.frames.filter((frame) => frame.seq === steered.value.seq) ?? [];
+    fanOutFrames(chat.chatId, echoed, after?.nextSeq ?? 0, after?.open ?? false);
+    send(agentSocket, {
+      t: "input",
+      chatId: chat.chatId,
+      seq: steered.value.seq,
+      text,
+    });
+    res.json({ chatId: chat.chatId, seq: steered.value.seq, turn: steered.value.turn });
+  });
+
   // ---- sockets -------------------------------------------------------------
   const attachAgent = (ws: WebSocket): void => {
     let agentId: string | null = null;

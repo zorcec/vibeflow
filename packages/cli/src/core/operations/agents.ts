@@ -22,8 +22,10 @@ import type {
   DelegateTaskInputType,
   OperationContext,
   OperationResult,
+  SteerAgentInputType,
 } from "../operations.js";
 import { getStreamStore, isAgentSocketLive } from "../../server/stream-socket.js";
+import { planSteer, steerAgentCall, type SteerBoardActs } from "../agents/steer.js";
 
 export interface ListAgentsOperationResult {
   agents: AgentWithPresence[];
@@ -129,4 +131,92 @@ export async function delegateTask(
   }
 
   return { ok: true, data: assigned };
+}
+
+/**
+ * `steer_agent` — a correction into a live worker's running turn (ADR-0008
+ * item 7; ticket kr4dkgqumwwfegvmacq2w7tx).
+ *
+ * A THIN ADAPTER, on purpose: every refusal lives in `agents/steer.ts` where it
+ * is a unit test over a registry, and the only thing this function adds is the
+ * dry-run path and the operation envelope.
+ */
+export interface SteerAgentOperationResult {
+  /** True when the line reached a running turn. False is a legitimate ANSWER, not an error. */
+  delivered: boolean;
+  /** The board identity the role was resolved from (`$VIBEFLOW_ACTOR`). */
+  caller: string | null;
+  agent: string;
+  chatId?: string;
+  seq?: number;
+  turn?: number;
+  /** Echoed when the caller declared the steer is about a ticket. */
+  taskId?: string;
+  /** Present when `delivered` is false: why, and the board acts that replace a message. */
+  boardActs?: SteerBoardActs;
+  /** Present on a dry run: nothing was delivered and nothing was written. */
+  dryRun?: true;
+}
+
+export async function steerAgent(
+  ctx: OperationContext,
+  input: SteerAgentInputType,
+): Promise<OperationResult<SteerAgentOperationResult>> {
+  // A DRY RUN runs the same refusals and stops before the relay — that is the
+  // whole value of it here: the caller learns `STEER_NOT_DOWNWARD` /
+  // `STEER_INPUT_DISABLED` without a live socket to test against.
+  if (ctx.dryRun === true || input.dryRun === true) {
+    const planned = planSteer({
+      projectDir: ctx.projectDir,
+      caller: undefined,
+      agent: input.agent,
+      text: input.text,
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+    });
+    if (!planned.ok) return { ok: false, error: planned.error };
+    return {
+      ok: true,
+      data: {
+        delivered: false,
+        dryRun: true,
+        caller: planned.caller,
+        agent: planned.agent,
+        ...(planned.taskId !== undefined ? { taskId: planned.taskId } : {}),
+      },
+    };
+  }
+
+  const outcome = await steerAgentCall({
+    projectDir: ctx.projectDir,
+    agent: input.agent,
+    text: input.text,
+    ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+
+  if (!outcome.delivered) {
+    return {
+      ok: true,
+      data: {
+        delivered: false,
+        caller: outcome.caller,
+        agent: outcome.agent,
+        boardActs: outcome.boardActs,
+        ...(outcome.taskId !== undefined ? { taskId: outcome.taskId } : {}),
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      delivered: true,
+      caller: outcome.caller,
+      agent: outcome.agent,
+      chatId: outcome.chatId,
+      seq: outcome.seq,
+      turn: outcome.turn,
+      ...(outcome.taskId !== undefined ? { taskId: outcome.taskId } : {}),
+    },
+  };
 }
