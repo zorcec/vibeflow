@@ -2862,15 +2862,10 @@ async function serveApiOnly(
     });
 
     registerPagesApi(app, []);
-    // One factory: v0.ts mounts these under /api/v0/agents (the canonical path
-    // on BOTH surfaces) and the alias under /api/agents, so they cannot drift.
+    // One factory: v0.ts mounts these under /api/v0/agents — the canonical path
+    // on BOTH surfaces. No /api/agents alias: that legacy path is retired and a
+    // test pins it as gone (the registry must not resurrect a retired surface).
     const agentRoutes = createAgentRoutes(projectDir);
-    // Literal paths (not a loop): the local-handler scan in drift-guards reads
-    // registrations from source, and an indirect mount is invisible to it.
-    app.get("/api/agents", agentRoutes.getAgents);
-    app.post("/api/agents", agentRoutes.postAgents);
-    app.patch("/api/agents/:agentId", agentRoutes.patchAgent);
-    app.delete("/api/agents/:agentId", agentRoutes.deleteAgent);
     // P1: the /api/v0 read alias + docs viewer mount BEFORE the legacy
     // registrations — the alias rewrites to legacy paths and continues down
     // the stack, so its layers must precede the handlers they delegate to.
@@ -3206,10 +3201,6 @@ li{margin:8px 0}</style></head>
   registerPagesApi(app, isDir ? pageRoutes : []);
   // Same rule as the API-only branch above.
   const agentRoutes = createAgentRoutes(projectDir);
-  app.get("/api/agents", agentRoutes.getAgents);
-  app.post("/api/agents", agentRoutes.postAgents);
-  app.patch("/api/agents/:agentId", agentRoutes.patchAgent);
-  app.delete("/api/agents/:agentId", agentRoutes.deleteAgent);
   // P1: same read-alias + docs mount as the API-only branch (see above) —
   // the alias layers must precede the legacy handlers they delegate to.
   registerV0ReadAlias(

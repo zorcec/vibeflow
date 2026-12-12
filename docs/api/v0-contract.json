@@ -633,7 +633,7 @@
       "v0Path": "/api/v0/agents",
       "local": {
         "method": "GET",
-        "path": "/api/agents"
+        "path": "/api/v0/agents"
       },
       "scope": "tasks:read",
       "summary": "List the board's registered agents with live presence and the front door",
@@ -646,7 +646,7 @@
       "v0Path": "/api/v0/agents",
       "local": {
         "method": "POST",
-        "path": "/api/agents"
+        "path": "/api/v0/agents"
       },
       "scope": "tasks:write",
       "summary": "Register an agent on the board",
@@ -659,7 +659,7 @@
       "v0Path": "/api/v0/agents/{agentId}",
       "local": {
         "method": "PATCH",
-        "path": "/api/agents/:agentId"
+        "path": "/api/v0/agents/:agentId"
       },
       "scope": "tasks:write",
       "summary": "Update an agent; role orchestrator is a promotion (swap in one write)",
@@ -672,7 +672,7 @@
       "v0Path": "/api/v0/agents/{agentId}",
       "local": {
         "method": "DELETE",
-        "path": "/api/agents/:agentId"
+        "path": "/api/v0/agents/:agentId"
       },
       "scope": "tasks:write",
       "summary": "Remove an inactive agent and release its tickets",

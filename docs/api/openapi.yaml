@@ -3220,7 +3220,7 @@ paths:
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:read"
-      x-vibeflow-local: GET /api/agents
+      x-vibeflow-local: GET /api/v0/agents
       x-plan-row: 0
       parameters:
         []
@@ -3281,7 +3281,7 @@ paths:
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:write"
-      x-vibeflow-local: POST /api/agents
+      x-vibeflow-local: POST /api/v0/agents
       x-plan-row: 0
       parameters:
         []
@@ -3350,7 +3350,7 @@ paths:
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:write"
-      x-vibeflow-local: "PATCH /api/agents/:agentId"
+      x-vibeflow-local: "PATCH /api/v0/agents/:agentId"
       x-plan-row: 0
       parameters:
         - name: agentId
@@ -3422,7 +3422,7 @@ paths:
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:write"
-      x-vibeflow-local: "DELETE /api/agents/:agentId"
+      x-vibeflow-local: "DELETE /api/v0/agents/:agentId"
       x-plan-row: 0
       parameters:
         - name: agentId

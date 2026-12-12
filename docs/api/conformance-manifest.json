@@ -1881,7 +1881,7 @@
       },
       "local": {
         "method": "GET",
-        "path": "/api/agents"
+        "path": "/api/v0/agents"
       },
       "runnable": "local-read",
       "phase": 0,
@@ -1895,7 +1895,7 @@
           "name": "green",
           "request": {
             "method": "GET",
-            "path": "/api/agents"
+            "path": "/api/v0/agents"
           },
           "expect": {
             "status": 200,
@@ -1907,7 +1907,7 @@
           "name": "empty",
           "request": {
             "method": "GET",
-            "path": "/api/agents"
+            "path": "/api/v0/agents"
           },
           "expect": {
             "status": 200,
@@ -1925,7 +1925,7 @@
       },
       "local": {
         "method": "POST",
-        "path": "/api/agents"
+        "path": "/api/v0/agents"
       },
       "runnable": "local-write",
       "phase": 0,
@@ -1939,7 +1939,7 @@
           "name": "create-worker",
           "request": {
             "method": "POST",
-            "path": "/api/agents",
+            "path": "/api/v0/agents",
             "body": {
               "name": "Bo"
             }
@@ -1954,7 +1954,7 @@
           "name": "duplicate-name",
           "request": {
             "method": "POST",
-            "path": "/api/agents",
+            "path": "/api/v0/agents",
             "body": {
               "name": " bo "
             }
@@ -1969,7 +1969,7 @@
           "name": "second-orchestrator",
           "request": {
             "method": "POST",
-            "path": "/api/agents",
+            "path": "/api/v0/agents",
             "body": {
               "name": "Cy",
               "role": "orchestrator"
@@ -1991,7 +1991,7 @@
       },
       "local": {
         "method": "PATCH",
-        "path": "/api/agents/:agentId"
+        "path": "/api/v0/agents/:agentId"
       },
       "runnable": "local-write",
       "phase": 0,
@@ -2005,7 +2005,7 @@
           "name": "promote-swaps",
           "request": {
             "method": "PATCH",
-            "path": "/api/agents/:agentId",
+            "path": "/api/v0/agents/:agentId",
             "body": {
               "role": "orchestrator"
             }
@@ -2020,7 +2020,7 @@
           "name": "unknown",
           "request": {
             "method": "PATCH",
-            "path": "/api/agents/nope",
+            "path": "/api/v0/agents/nope",
             "body": {
               "notify": false
             }
@@ -2041,7 +2041,7 @@
       },
       "local": {
         "method": "DELETE",
-        "path": "/api/agents/:agentId"
+        "path": "/api/v0/agents/:agentId"
       },
       "runnable": "local-write",
       "phase": 0,
@@ -2055,7 +2055,7 @@
           "name": "release-tickets",
           "request": {
             "method": "DELETE",
-            "path": "/api/agents/:agentId"
+            "path": "/api/v0/agents/:agentId"
           },
           "expect": {
             "status": 200,
@@ -2067,7 +2067,7 @@
           "name": "unknown",
           "request": {
             "method": "DELETE",
-            "path": "/api/agents/nope"
+            "path": "/api/v0/agents/nope"
           },
           "expect": {
             "status": 404,

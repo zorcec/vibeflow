@@ -7,8 +7,9 @@
  * 1. **The local surface is ALSO v0** (owner, ticket kotpo37lb). A board does not
  *    have a separate dialect depending on whether it runs on your laptop or on
  *    ours: the shared Team panel and the header chip call `/api/v0/agents`
- *    either way. `/api/agents` stays mounted as an alias for the board's own
- *    bundle; both paths run the SAME handlers, so they cannot disagree.
+ *    either way. There is deliberately NO /api/agents alias: that legacy path
+ *    was retired, and a test pins it as gone — a registry must never resurrect
+ *    a retired surface just because the name is convenient.
  *
  * 2. **The v0 paths are mounted by `server/v0.ts`, never here.** That module
  *    ends its table with a not-found catch-all for the v0 prefix, so a route
@@ -167,21 +168,3 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
   return { getAgents, postAgents, patchAgent, deleteAgent };
 }
 
-/**
- * The `/api/agents` alias — the board's own bundle, and the tests written before
- * the owner's "local is also v0" ruling. Same handlers as the v0 paths, so the
- * alias cannot drift from the canonical surface.
- *
- * The v0 paths are NOT registered here on purpose: `/api/v0/*` lives only in
- * `server/v0.ts` (drift-guards #2), because a second v0 table is how two
- * implementations appear. `v0.ts` mounts these same handlers.
- */
-export function registerAgentAlias(
-  app: express.Express,
-  routes: AgentRoutes,
-): void {
-  app.get("/api/agents", routes.getAgents);
-  app.post("/api/agents", routes.postAgents);
-  app.patch("/api/agents/:agentId", routes.patchAgent);
-  app.delete("/api/agents/:agentId", routes.deleteAgent);
-}
