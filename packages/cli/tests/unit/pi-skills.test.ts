@@ -125,3 +125,28 @@ describe("resolvePiSkillsSource / writePiSkills", () => {
     expect(piSkillsDir({ home, projectDir, project: true })).toBe(join(projectDir, ".pi", "skills"));
   });
 });
+
+/**
+ * The model the skills teach is a PRODUCT decision (ADR-0022): the ticket is the
+ * artifact, work moves by ticket+assign, corrections are live steers, and there
+ * is no agent chat channel. A skill that still names a rejected tool teaches
+ * every agent to look for something that will never exist — this is the guard
+ * that catches the next removal (ticket kq7dxpv5n2q83thhptw27qb0).
+ */
+describe("role skills — teach only what exists", () => {
+  const REMOVED = ["message_agent", "inbox", "agent_status"];
+
+  it.each([...PI_SKILL_NAMES])("%s names no rejected tool", (name) => {
+    const md = readFileSync(join(SKILLS_SRC, name, "SKILL.md"), "utf-8");
+    for (const tool of REMOVED) {
+      expect(md, `${name} must not reference the rejected tool "${tool}"`).not.toContain(tool);
+    }
+  });
+
+  it.each([...PI_SKILL_NAMES])("%s states the artifact model", (name) => {
+    const md = readFileSync(join(SKILLS_SRC, name, "SKILL.md"), "utf-8");
+    // The rule that carries the whole model: durable knowledge lives on the ticket.
+    expect(md).toMatch(/ticket/i);
+    expect(md).toMatch(/artifact|human-facing/i);
+  });
+});

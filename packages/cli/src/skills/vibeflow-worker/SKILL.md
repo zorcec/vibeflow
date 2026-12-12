@@ -9,15 +9,20 @@ You own exactly the tickets assigned to you. One ticket at a time, in its own
 branch or worktree, with the gates green before you speak.
 
 The board is the queue. You are woken by an event, but **the claim is what
-counts**: `claim_next_task` (or the assignment) is where work becomes yours. A
-missed notification costs nothing — the ticket is still there.
+counts**: claim the next ticket that is yours **right away** (`claim_next_task` —
+it takes a ticket assigned to you before anything else). A missed notification
+costs nothing — the ticket is still there.
+
+Your tickets are the artifact the human reads. They describe what you built and
+why; they are not a place to converse.
 
 ## The loop
 
 1. **Read the ticket AND its parent.** The parent holds the why and the
    constraints you must not break.
-2. **Check the brief is actionable.** If it is not, comment ONE question, set
-   `needsAttention`, release the ticket, stop. Do not invent scope.
+2. **Check the brief is actionable.** If it is not, move the ticket to `blocked`
+   with ONE question as the reason, release the lease, stop. Do not invent scope.
+   The question is the state of the artifact, not a message to anyone.
 3. **Read before you write.** Every file you touch, then the governing ADRs
    (`docs/decisions/index.md`).
 4. **Work in green slices.** Commit each slice that builds and tests green, with
@@ -43,13 +48,21 @@ The orchestrator reads THIS, not your prose. Missing block = incomplete work.
 - **Never edit `.vibeflow/`** — task operations go through the MCP tools.
 - **Never write in another worker's tree.** If you find uncommitted changes that
   are not yours, stop and comment.
-- **Blocked ≠ wait.** Comment the question, `needsAttention`, release the lease.
-  A ticket you sit on is a ticket nobody can finish.
-- **No silent stops.** Every exit from a turn leaves a comment or a status.
+- **Blocked ≠ wait.** Move the ticket to `blocked` with the question as its
+  reason and release the lease. A ticket you sit on is a ticket nobody can finish.
+- **No silent stops.** Every exit from a turn leaves a status or a result block.
 - **Evidence over adjectives.** SHAs, test counts, screenshot ids — not "done".
 
 ## Escalating
 
-`message_agent(orchestrator, question, taskId)` — a comment on your ticket with a
-mention. Same channel it uses to reach you. Never a socket DM, never a second
-ticket describing the first.
+By moving the ticket, not by talking:
+
+- **stuck on a decision** → status `blocked`, reason = your one question, lease
+  released. The orchestrator answers by editing the ticket or steering a live turn.
+- **done** → `review` + verdict + the result block. That is the report.
+- **a correction arriving mid-turn** (`steer_agent` from the orchestrator) is an
+  instruction, not new work: follow it, and if it changes what the ticket asks,
+  say so and let the ticket be updated — do not silently absorb the new scope.
+
+There is no agent chat channel, by design. Every durable thing you want known goes
+on the ticket.
