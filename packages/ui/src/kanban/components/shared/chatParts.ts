@@ -20,7 +20,9 @@
  *   · a run of consecutive `delta` frames becomes ONE `text` part, joined; it
  *     is `streaming` (caret attached) only while it is the LAST part — the
  *     run a settled `message` repeats is dropped (groupFrames, below).
- *   · `message`/`user` frames become `text` parts (assistant/user), settled.
+ *   · `message`/`user` frames become `text` parts (assistant/user), settled;
+ *     a frame that carries `meta.images` carries them onto the part (the
+ *     thumbnails a pasted attachment renders as), malformed entries dropped.
  *   · a `tool` frame becomes a `tool` part whose state derives from the frame:
  *     `running` → `running`, `ok` → `output`, `error` → `error` — then the
  *     approvals refine it: the MOST RECENT tool part matching a pending
@@ -45,7 +47,7 @@
  *     state (waiting/silent/closed), same copy as the messages path.
  */
 import type { ChatFrame } from "../AgentStreamChat";
-import type { ChatApproval, ChatToolCall } from "../../../ChatPanel";
+import type { ChatApproval, ChatImage, ChatToolCall } from "../../../ChatPanel";
 
 /** The AI Elements tool-call state vocabulary (research a7781q0u4o9nzvx5rgyigify). */
 export type ToolState =
@@ -57,7 +59,20 @@ export type ToolState =
   | "denied";
 
 export type ChatPart =
-  | { kind: "text"; id: string; role: "user" | "assistant"; text: string; streaming: boolean }
+  | {
+      kind: "text";
+      id: string;
+      role: "user" | "assistant";
+      text: string;
+      streaming: boolean;
+      /**
+       * Attachments this message was sent with (chat images,
+       * vtpvatqpwnpy57usd6l9zga7), read off the frame's `meta.images`.
+       * Absent = the text-only part it has always been — additive, so a frame
+       * without the field renders exactly as today.
+       */
+      images?: ChatImage[];
+    }
   | { kind: "reasoning"; id: string; state: "thinking" | "done"; text?: string }
   | { kind: "tool"; id: string; call: ChatToolCall; state: ToolState }
   | { kind: "status"; id: string; text: string; tone: "info" | "error" }
@@ -143,13 +158,39 @@ function dedupeBySeq(frames: ChatFrame[]): ChatFrame[] {
   return out;
 }
 
+/**
+ * `meta.images` on a frame — the optional attachment data a user line may
+ * carry (slice a stamps it locally from the composer's object URLs; slice b
+ * gets it from the upload endpoint). The wire never carries bytes, only these
+ * references, and anything malformed is dropped here: this reads `unknown`
+ * meta, so a bad entry must not reach the renderer.
+ */
+function imagesFromMeta(frame: ChatFrame): ChatImage[] {
+  const raw = frame.meta?.images;
+  if (!Array.isArray(raw)) return [];
+  const images: ChatImage[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { url, alt, mimeType } = entry as { url?: unknown; alt?: unknown; mimeType?: unknown };
+    if (typeof url !== "string" || url.length === 0) continue;
+    images.push({
+      url,
+      ...(typeof alt === "string" ? { alt } : {}),
+      ...(typeof mimeType === "string" ? { mimeType } : {}),
+    });
+  }
+  return images;
+}
+
 function textPart(frame: ChatFrame, streaming: boolean): ChatPart {
+  const images = imagesFromMeta(frame);
   return {
     kind: "text",
     id: `frame-${frame.seq}`,
     role: frame.kind === "user" ? "user" : "assistant",
     text: frame.text ?? "",
     streaming,
+    ...(images.length > 0 ? { images } : {}),
   };
 }
 

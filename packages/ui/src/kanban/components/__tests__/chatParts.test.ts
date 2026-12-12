@@ -71,6 +71,54 @@ describe("framesToParts — text", () => {
     expect(parts[0]).toMatchObject({ kind: "text", role: "user", streaming: false });
   });
 
+  // chat images (vtpvatqpwnpy57usd6l9zga7): `meta.images` is the OPTIONAL
+  // attachment data on an echoed user line — slice (a) stamps it locally,
+  // slice (b) gets it from the upload endpoint. Absent = today's part.
+  it("carries a frame's meta.images onto the text part", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "user", {
+          text: "look at this",
+          meta: { images: [{ url: "blob:one", alt: "shot.png", mimeType: "image/png" }] },
+        }),
+      ],
+      base(),
+    );
+    expect(textOf(parts[0])).toMatchObject({ role: "user", text: "look at this" });
+    expect(textOf(parts[0])?.images).toEqual([
+      { url: "blob:one", alt: "shot.png", mimeType: "image/png" },
+    ]);
+  });
+
+  it("leaves a frame without meta.images as the text-only part it was", () => {
+    const part = textOf(framesToParts([frame(1, "user", { text: "hi" })], base())[0]);
+    expect(part?.images).toBeUndefined();
+  });
+
+  it("drops malformed meta.images entries instead of handing them to the renderer", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "user", {
+          text: "files",
+          meta: {
+            images: [
+              { url: "" }, // no url
+              { alt: "url-less" },
+              "blob:not-an-object",
+              { url: "blob:ok", mimeType: 42 }, // bad field type, url still good
+              { url: "blob:two", alt: "second.png" },
+            ],
+          },
+        }),
+      ],
+      base(),
+    );
+    expect(textOf(parts[0])?.images).toEqual([
+      { url: "blob:ok" },
+      { url: "blob:two", alt: "second.png" },
+    ]);
+  });
+
   it("dedupes a replayed seq and never re-orders", () => {
     const ordered = framesToParts(
       [delta(2, "second"), delta(1, "first")].sort((a, b) => a.seq - b.seq).concat(delta(2, "second")),

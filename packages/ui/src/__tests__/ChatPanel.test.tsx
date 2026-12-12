@@ -301,7 +301,8 @@ describe("ChatPanel", () => {
     const input = screen.getByTestId("chat-input") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "hello" } });
     fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
-    expect(onSend).toHaveBeenCalledWith("hello", []);
+    // Files, then the previews built from them (none pasted → empty).
+    expect(onSend).toHaveBeenCalledWith("hello", [], []);
     expect(input.value).toBe("");
   });
 
@@ -463,5 +464,128 @@ describe("ChatPanel", () => {
     // One image in the chip, and nothing else drawn on top of it.
     expect(chip?.querySelectorAll("img")).toHaveLength(1);
     expect(chip?.querySelectorAll("svg")).toHaveLength(1); // only the × icon
+  });
+
+  // ── chat images (vtpvatqpwnpy57usd6l9zga7), slice (a) ──────────────────
+
+  it("renders a user message's images as N thumbnails with accessible names", () => {
+    renderPanel(
+      baseProps({
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            // Images only — a message with nothing typed still shows what was
+            // pasted, instead of the empty row it used to be.
+            text: "",
+            images: [
+              { url: "blob:one", alt: "shot.png", mimeType: "image/png" },
+              { url: "blob:two", alt: "diagram.jpg", mimeType: "image/jpeg" },
+              { url: "blob:three" }, // no alt → the panel names it itself
+            ],
+          },
+        ],
+      }),
+    );
+    const thumbs = screen.getAllByRole("img");
+    expect(thumbs).toHaveLength(3);
+    for (const thumb of thumbs) expect(thumb).toHaveAccessibleName();
+    expect(thumbs.map((thumb) => thumb.getAttribute("src"))).toEqual([
+      "blob:one",
+      "blob:two",
+      "blob:three",
+    ]);
+    // The row lives INSIDE the user's bubble, not as a row of its own.
+    const row = screen.getByTestId("chat-message-images");
+    expect(row.parentElement?.classList.contains("vf-chat-bubble")).toBe(true);
+    expect(document.querySelectorAll(".vf-chat-msg")).toHaveLength(1);
+  });
+
+  it("renders a message without images exactly as it did before — no image row", () => {
+    const { container } = renderPanel(
+      baseProps({ messages: [{ id: "u1", role: "user", text: "hello" }] }),
+    );
+    expect(screen.getByText("hello")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-message-images")).toBeNull();
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+    expect(container.querySelectorAll(".vf-chat-bubble")).toHaveLength(1);
+    // …and an empty message is still not a row at all.
+    cleanup();
+    const empty = renderPanel(
+      baseProps({ messages: [{ id: "u2", role: "user", text: "" }] }),
+    );
+    expect(empty.container.querySelectorAll(".vf-chat-msg")).toHaveLength(0);
+    expect(empty.container.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("keeps the text when a message carries images AND text", () => {
+    renderPanel(
+      baseProps({
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            text: "annotate this",
+            images: [{ url: "blob:one", alt: "shot.png" }],
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText("annotate this")).toBeInTheDocument();
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    // Text first, thumbnails after it — inside the same bubble.
+    const bubble = screen.getByTestId("chat-message-images").parentElement;
+    expect(bubble?.querySelector(".vf-chat-text")?.textContent).toBe("annotate this");
+  });
+
+  it("draws only image mime types, and a broken thumbnail removes itself", () => {
+    renderPanel(
+      baseProps({
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            text: "files",
+            images: [
+              { url: "blob:png", mimeType: "image/png" },
+              // Guardrail: a source that says it is not an image is not drawn
+              // as one — no broken-image glyph, no hole.
+              { url: "blob:pdf", mimeType: "application/pdf" },
+            ],
+          },
+        ],
+      }),
+    );
+    const thumbs = screen.getAllByRole("img");
+    expect(thumbs).toHaveLength(1);
+    expect(thumbs[0]).toHaveAttribute("src", "blob:png");
+    // Guardrail: a file that fails to load drops OUT, it does not leave a hole.
+    fireEvent.error(thumbs[0]);
+    expect(screen.queryByTestId("chat-message-images")).toBeNull();
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
+    // The message itself survives, untouched.
+    expect(screen.getByText("files")).toBeInTheDocument();
+  });
+
+  it("enlarges a thumbnail on click and closes the lightbox again", () => {
+    renderPanel(
+      baseProps({
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            text: "",
+            images: [{ url: "blob:one", alt: "shot.png" }],
+          },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByRole("img", { name: "shot.png" }));
+    const lightbox = screen.getByTestId("chat-image-lightbox");
+    expect(lightbox.querySelector("img")).toHaveAttribute("src", "blob:one");
+    fireEvent.click(screen.getByRole("button", { name: "Close image" }));
+    expect(screen.queryByTestId("chat-image-lightbox")).toBeNull();
+    // The thumbnail is still there — closing never eats the message.
+    expect(screen.getByRole("img", { name: "shot.png" })).toBeInTheDocument();
   });
 });

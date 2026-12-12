@@ -45,7 +45,9 @@ export const Ready: Story = {
             "try dracula",
         );
         await userEvent.click(canvas.getByTestId("chat-send"));
-        await expect(args.onSend).toHaveBeenCalledWith("try dracula", []);
+        // A third, additive argument carries the thumbnails the host may render
+        // on the user message (chat images, slice a). Text-only sends pass none.
+        await expect(args.onSend).toHaveBeenCalledWith("try dracula", [], []);
     },
 };
 

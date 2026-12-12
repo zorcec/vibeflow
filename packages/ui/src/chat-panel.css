@@ -24,6 +24,8 @@
   --vibeflow-chat-warn-border: rgba(234, 179, 8, 0.35);
   --vibeflow-chat-warn-bg: rgba(234, 179, 8, 0.08);
   --vibeflow-chat-scrim: rgba(0, 0, 0, 0.2);
+  /* Backdrop of the enlarged-image lightbox (chat images, vtpvatqpwnpy57usd6l9zga7). */
+  --vibeflow-chat-lightbox-scrim: rgba(0, 0, 0, 0.8);
   --vibeflow-chat-code-bg: rgba(0, 0, 0, 0.35);
   --vibeflow-chat-input-bg: rgba(0, 0, 0, 0.25);
   --vibeflow-chat-tool-ok: #22c55e;
@@ -369,6 +371,68 @@
 .vf-chat-preview-x:hover,
 .vf-chat-preview-x:focus-visible {
   opacity: 1;
+}
+
+/* Sent-message attachments (chat images, vtpvatqpwnpy57usd6l9zga7): 48 px
+   thumbnails INSIDE the bubble, wrapped, click to enlarge. Same 44–48 px chip
+   language as the composer strip above, so an attachment reads the same
+   before and after it is sent. */
+.vf-chat-msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* Space above the row ONLY when text precedes it — an images-only message
+   must not open with dead air. */
+.vf-chat-text + .vf-chat-msg-images {
+  margin-top: 6px;
+}
+.vf-chat-msg-image {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vibeflow-chat-scrim, color-mix(in srgb, var(--t-bg) 20%, transparent));
+  cursor: zoom-in;
+}
+.vf-chat-msg-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vf-chat-msg-image:focus-visible {
+  outline: 2px solid var(--vibeflow-accent-strong, var(--t-accent-strong));
+  outline-offset: 1px;
+}
+/* Click to enlarge: a backdrop over the viewport, the image at full size,
+   click / × / Escape to close. Fixed and topmost — it must cover the panel it
+   was opened from, wherever that panel sits (overlay shadow root included). */
+.vf-chat-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--vibeflow-chat-lightbox-scrim, color-mix(in srgb, var(--t-bg) 85%, transparent));
+  cursor: zoom-out;
+}
+.vf-chat-lightbox img {
+  max-width: min(90vw, 960px);
+  max-height: 85vh;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--vibeflow-border-strong, var(--t-border-strong));
+  background: var(--vibeflow-chat-chip, var(--t-control-surface));
+}
+.vf-chat-lightbox-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
 }
 
 .vf-chat-input-row {

@@ -12,9 +12,9 @@
   "allowancePercent": 2,
   "artifacts": {
     "packages/cli/dist/client/kanban.css": {
-      "bytes": 89084,
-      "budget": 91136,
-      "why": "board CSS inlined into the served HTML (server/kanban-css.gen.ts); +93 B from replacing the last hardcoded colours with color-mix() over tokens (2026-11-14); +984 B from the M1 phone narrow block (lane pills row, min-width 0 lane floor, view-toggle hide) — re-measured 80,344 B on 2026-11-21, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 79,360 → 82,432; +6,652 B from inlining the shared ChatPanel stylesheet (packages/ui/src/chat-panel.css) as the board adopts ChatPanel (ticket dag86qw8bk9wp0owwesd2s1i) — re-measured 89084 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 89084 → 91136"
+      "bytes": 91599,
+      "budget": 93696,
+      "why": "board CSS inlined into the served HTML (server/kanban-css.gen.ts); +93 B from replacing the last hardcoded colours with color-mix() over tokens (2026-11-14); +984 B from the M1 phone narrow block (lane pills row, min-width 0 lane floor, view-toggle hide) — re-measured 80,344 B on 2026-11-21, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 79,360 → 82,432; +6,652 B from inlining the shared ChatPanel stylesheet (packages/ui/src/chat-panel.css) as the board adopts ChatPanel (ticket dag86qw8bk9wp0owwesd2s1i) — re-measured 89084 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 89084 → 91136; +2,036 B from the chat-image thumbnail rules (`.vf-chat-msg-images`, `.vf-chat-msg-image`, `.vf-chat-lightbox*` — chat images vtpvatqpwnpy57usd6l9zga7, packages/ui/src/chat-panel.css) — re-measured 91,599 B on 2026-12-11, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 91136 → 93696"
     },
     "packages/cli/dist/client/kanban-browser.js": {
       "bytes": 1161531,
@@ -27,9 +27,9 @@
       "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019); +944 B from mock #5a/#5b (CardActivityLine + SendToAgentButton bundle in through the overlay's ui/kanban barrel import) — re-measured 1,996,543 B on 2026-11-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,995,599 → 2,036,736"
     },
     "packages/cli/src/client/overlay-css.gen.ts": {
-      "bytes": 76221,
-      "budget": 77824,
-      "why": "OVERLAY_CSS + OVERLAY_UTIL_CSS sources (P7.2 subset is part of this); +3,357 B from the chat region gaining its source header, :host raw declarations and var(--vibeflow-chat-*, var(--t-*)) spelling (the rules themselves were already here) — re-measured 73673 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 73673 → 75264; +957 B from the tool-run CSS (`.vf-chat-tool-run*` toggle + `.vf-chat-thinking*` pulse rules, ticket uup0u0s7a3o374q8ky9owp4j) — re-measured 76221 B on 2026-12-10, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 76221 → 77824"
+      "bytes": 78556,
+      "budget": 80384,
+      "why": "OVERLAY_CSS + OVERLAY_UTIL_CSS sources (P7.2 subset is part of this); +3,357 B from the chat region gaining its source header, :host raw declarations and var(--vibeflow-chat-*, var(--t-*)) spelling (the rules themselves were already here) — re-measured 73673 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 73673 → 75264; +957 B from the tool-run CSS (`.vf-chat-tool-run*` toggle + `.vf-chat-thinking*` pulse rules, ticket uup0u0s7a3o374q8ky9owp4j) — re-measured 76221 B on 2026-12-10, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 76221 → 77824; +2,036 B from the same chat-image thumbnail rules spliced into the chat region (chat images vtpvatqpwnpy57usd6l9zga7) plus the utility subset's own drift 15,626 → 15,834 B (still inside its own budget) — re-measured 78,556 B on 2026-12-11, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 77824 → 80384"
     }
   },
   "overlayUtilitySubset": {

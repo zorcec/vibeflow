@@ -18,6 +18,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { AgentStreamChat, type ChatTransport, type ChatFrame } from "../AgentStreamChat";
+import type { ChatImage } from "../../../ChatPanel";
 
 function fakeTransport() {
   let handlers:
@@ -27,10 +28,13 @@ function fakeTransport() {
       }
     | null = null;
   const sent: string[] = [];
+  /** The optional second argument — today's transport ignores it. */
+  const sentImages: Array<ChatImage[] | undefined> = [];
   let closed = false;
   const transport: ChatTransport = {
-    send: (text) => {
+    send: (text, images) => {
       sent.push(text);
+      sentImages.push(images);
     },
     close: () => {
       closed = true;
@@ -45,6 +49,7 @@ function fakeTransport() {
   return {
     transport,
     sent,
+    sentImages,
     isClosed: () => closed,
     push: (frames: ChatFrame[], open = true) => handlers?.onFrames(frames, 0, open),
     closeWith: (reason: string) => handlers?.onClose(reason),
@@ -196,6 +201,54 @@ describe("AgentStreamChat", () => {
     fireEvent.click(send);
     expect(t.sent).toEqual(["run the tests"]);
     expect(input.value).toBe("");
+  });
+
+  // chat images (vtpvatqpwnpy57usd6l9zga7), slice (a): the wire stays
+  // text-only, but the message the panel renders carries the previews it
+  // already had in memory — through the echo, as `meta.images`.
+  it("shows the pasted images on the message it echoes back", async () => {
+    // jsdom has no object URLs — define the pair the composer uses.
+    let objectUrlSeq = 0;
+    URL.createObjectURL = vi.fn(() => `blob:pasted-${(objectUrlSeq += 1)}`);
+    URL.revokeObjectURL = vi.fn();
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
+    );
+    const input = screen.getByLabelText("Message the agent") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "look at these" } });
+    fireEvent.paste(input, {
+      clipboardData: {
+        items: [
+          { kind: "file", type: "image/png", getAsFile: () => new File(["x"], "shot.png", { type: "image/png" }) },
+          { kind: "file", type: "image/jpeg", getAsFile: () => new File(["y"], "diagram.jpg", { type: "image/jpeg" }) },
+        ],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    // THE WIRE IS UNCHANGED: text only, and today's transport ignores the
+    // optional previews it is handed (slice (b) uploads the bytes).
+    expect(t.sent).toEqual(["look at these"]);
+    expect(t.sentImages.at(-1)).toEqual([
+      { url: "blob:pasted-1", alt: "shot.png", mimeType: "image/png" },
+      { url: "blob:pasted-2", alt: "diagram.jpg", mimeType: "image/jpeg" },
+    ]);
+    // Before the echo there is no message to hang them on — no stray row.
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
+
+    // The server echoes the user line; the previews ride onto it.
+    t.push([frame(1, "look at these", "user")]);
+    const thumbs = await screen.findAllByRole("img");
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs.map((thumb) => thumb.getAttribute("src"))).toEqual([
+      "blob:pasted-1",
+      "blob:pasted-2",
+    ]);
+    expect(thumbs[0]).toHaveAccessibleName("shot.png");
+    expect(screen.getByText("look at these")).toBeInTheDocument();
+    // …and a text-only line still renders exactly as before.
+    expect(document.querySelectorAll(".vf-chat-msg")).toHaveLength(1);
   });
 
   it("refuses to send after the stream closes, and prints the reason", async () => {

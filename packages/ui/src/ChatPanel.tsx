@@ -32,11 +32,31 @@ export interface ChatToolCall {
   done: boolean;
 }
 
+/**
+ * One image a message carries (chat images, ticket vtpvatqpwnpy57usd6l9zga7).
+ *
+ * `url` is an object URL the composer made for a pasted file today (slice a);
+ * an uploaded attachment's URL is the same shape later (slice b). The panel
+ * never fetches — it only draws what it is handed.
+ *
+ * `mimeType` is the drawing guardrail: when a source says what the file is,
+ * only `image/*` becomes a thumbnail, so a non-image attachment can never
+ * arrive as a broken image. Absent means the source already filtered (the
+ * composer only ever previews `image/*` files).
+ */
+export interface ChatImage {
+  url: string;
+  alt?: string;
+  mimeType?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   text: string;
   toolCalls?: ChatToolCall[];
+  /** Attachments this message was sent with; absent = a text-only message. */
+  images?: ChatImage[];
 }
 
 export interface ChatApproval {
@@ -78,7 +98,15 @@ export interface ChatPanelProps {
   approvals: ChatApproval[];
   status: ChatPanelStatus;
   statusMessage?: string;
-  onSend: (message: string, images: File[]) => void;
+  /**
+   * `previews` are the object URLs the composer already made for the pasted
+   * files, in the same order as `images`. They are handed over, NOT copied:
+   * the host pins them to the message it renders, so ChatPanel does not revoke
+   * them here (revoking would blank the thumbnails it just gained); they die
+   * with the document. Hosts that ignore them lose nothing — today's stream
+   * transport is still text-only.
+   */
+  onSend: (message: string, images: File[], previews?: ChatImage[]) => void;
   onApprove: (approvalId: string) => void;
   onDeny: (approvalId: string) => void;
   onAbort: () => void;
@@ -279,6 +307,78 @@ function ToolRun({
 }
 
 /**
+ * The attachments on a SENT message: small wrapped thumbnails, click to
+ * enlarge (chat images, ticket vtpvatqpwnpy57usd6l9zga7).
+ *
+ * Two guardrails, both visible in the UI: only `image/*` is drawn, and a
+ * thumbnail whose image fails to load removes ITSELF — a missing or broken
+ * file must not leave a hole (or the browser's broken-image glyph) in the
+ * transcript. When nothing survives, nothing is drawn, so the message falls
+ * back to exactly the row it was without images.
+ */
+function MessageImages({ images }: { images: ChatImage[] }): React.ReactElement | null {
+  const [broken, setBroken] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = React.useState<ChatImage | null>(null);
+
+  React.useEffect(() => {
+    if (expanded === null) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [expanded]);
+
+  const visible = images.filter(
+    (image) =>
+      (image.mimeType === undefined || image.mimeType.startsWith("image/")) &&
+      !broken.has(image.url),
+  );
+  if (visible.length === 0) return null;
+
+  return (
+    <>
+      <div className="vf-chat-msg-images" data-testid="chat-message-images">
+        {visible.map((image, index) => (
+          <button
+            key={`${image.url}:${index}`}
+            type="button"
+            className="vf-chat-msg-image"
+            title="Enlarge image"
+            onClick={() => setExpanded(image)}
+          >
+            <img
+              src={image.url}
+              alt={image.alt ?? "attached image"}
+              onError={() => setBroken((prev) => new Set(prev).add(image.url))}
+            />
+          </button>
+        ))}
+      </div>
+      {expanded !== null && (
+        <div
+          className="vf-chat-lightbox"
+          data-testid="chat-image-lightbox"
+          onClick={() => setExpanded(null)}
+        >
+          <img src={expanded.url} alt={expanded.alt ?? "attached image"} />
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            className="vf-chat-lightbox-x"
+            aria-label="Close image"
+            onClick={() => setExpanded(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
  * The transcript rendered from PARTS (ticket iq4q4j72bexmofkzmueiq6wc).
  *
  * ONE AGENT TURN IS ONE VISUAL UNIT (owner, 2026-12-11: "the tool calls I would
@@ -307,6 +407,8 @@ function PartsTranscript({
     role: "user" | "assistant";
     text: string;
     streaming: boolean;
+    /** Attachments this turn carries; absent = the text-only row it always was. */
+    images: ChatImage[];
     calls: ChatToolCall[];
     states: ToolState[];
   };
@@ -319,6 +421,7 @@ function PartsTranscript({
       role,
       text: "",
       streaming: false,
+      images: [],
       calls: [],
       states: [],
     };
@@ -340,12 +443,14 @@ function PartsTranscript({
       continue;
     }
     if (part.kind === "text") {
-      if (part.text.trim().length === 0) continue; // boundary, not a row
+      // A boundary is a part with nothing to show: no text and no attachments.
+      if (part.text.trim().length === 0 && (part.images ?? []).length === 0) continue;
       // A text part is its own message: two settled messages are two bubbles,
       // never one merged paragraph. Only TOOLS attach to the message above them.
       const turn = openTurn(part.role);
       turn.text = part.text;
       turn.streaming = part.streaming;
+      turn.images = part.images ?? [];
       continue;
     }
     blocks.push({ kind: "part", key: part.id, part });
@@ -356,7 +461,7 @@ function PartsTranscript({
       {blocks.map((block) => {
         if (block.kind === "turn") {
           // Tools-only turn: the counted line is the row (no empty bubble).
-          if (block.text.length === 0) {
+          if (block.text.length === 0 && block.images.length === 0) {
             return block.calls.length === 0 ? null : (
               <div key={block.key} className="vf-chat-msg vf-chat-msg-assistant">
                 <span className="vf-chat-avatar" aria-hidden="true">
@@ -374,13 +479,16 @@ function PartsTranscript({
                 {block.role === "user" ? <User size={13} /> : <Bot size={13} />}
               </span>
               <div className="vf-chat-bubble">
-                <div
-                  className="vf-chat-text"
-                  data-testid={block.streaming ? "chat-streaming" : undefined}
-                >
-                  {renderChatMarkdown(block.text)}
-                  {block.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
-                </div>
+                {block.text.length > 0 && (
+                  <div
+                    className="vf-chat-text"
+                    data-testid={block.streaming ? "chat-streaming" : undefined}
+                  >
+                    {renderChatMarkdown(block.text)}
+                    {block.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
+                  </div>
+                )}
+                {block.images.length > 0 && <MessageImages images={block.images} />}
                 {block.calls.length > 0 && (
                   <ToolRun calls={block.calls} states={block.states} />
                 )}
@@ -550,9 +658,19 @@ export function ChatPanel({
     const text = draft.trim();
     if (text.length === 0 && images.length === 0) return;
     if (inputDisabled || locked) return;
-    onSend(text, images.map((i) => i.file));
+    // The previews go WITH the Files (host may render them on the message),
+    // so they are not revoked here — the transcript needs them. The composer
+    // still revokes what it discards (remove ×) and what is left at unmount.
+    onSend(
+      text,
+      images.map((i) => i.file),
+      images.map((i) => ({
+        url: i.previewUrl,
+        alt: i.file.name,
+        mimeType: i.file.type || undefined,
+      })),
+    );
     setDraft("");
-    for (const img of images) URL.revokeObjectURL(img.previewUrl);
     setImages([]);
   };
 
@@ -648,7 +766,11 @@ export function ChatPanel({
             <div key={m.id} className="vf-chat-system" data-testid="chat-system-line">
               {m.text.length > 0 && renderChatMarkdown(m.text)}
             </div>
-          ) : m.text.trim().length === 0 && (m.toolCalls ?? []).length === 0 ? null : (
+          ) : m.text.trim().length === 0 &&
+              (m.toolCalls ?? []).length === 0 &&
+              (m.images ?? []).length === 0
+            ? null
+            : (
           <div key={m.id} className={`vf-chat-msg vf-chat-msg-${m.role}`}>
             <span className="vf-chat-avatar" aria-hidden="true">
               {m.role === "user" ? <User size={13} /> : <Bot size={13} />}
@@ -657,6 +779,7 @@ export function ChatPanel({
               {m.text.length > 0 && (
                 <div className="vf-chat-text">{renderChatMarkdown(m.text)}</div>
               )}
+              {(m.images ?? []).length > 0 && <MessageImages images={m.images ?? []} />}
               {(m.toolCalls ?? []).length > 0 && <ToolRun calls={m.toolCalls ?? []} />}
             </div>
           </div>

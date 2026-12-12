@@ -18,6 +18,7 @@ export { AttentionBadge } from "./AttentionBadge";
 export { ChatPanel } from "./ChatPanel";
 export type {
   ChatMessage,
+  ChatImage,
   ChatToolCall,
   ChatApproval,
   ChatPanelProps,

@@ -29,6 +29,7 @@ import type { StreamFrame } from "@vibeflow-tools/shared";
 import {
   ChatPanel,
   type ChatApproval,
+  type ChatImage,
   type ChatMessage,
   type ChatPanelStatus,
   type ChatToolCall,
@@ -49,8 +50,16 @@ export type ChatFrame = StreamFrame;
 
 /** Anything that can carry frames for one chat. Closed = `onClose` fires. */
 export interface ChatTransport {
-  /** Type a line into the chat (the board relays it to the agent). */
-  send(text: string): void;
+  /**
+   * Type a line into the chat (the board relays it to the agent).
+   *
+   * `images` are the pasted attachments' references (chat images,
+   * vtpvatqpwnpy57usd6l9zga7) — OPTIONAL and additive: a transport with no
+   * wire for them (today's `StreamViewerInput` is `{t:'input', text}`) simply
+   * ignores the argument and sends the text it always sent. A transport that
+   * CAN carry them (slice b: upload, then ids/urls) takes them here.
+   */
+  send(text: string, images?: ChatImage[]): void;
   /** Leave the chat; the agent's session is terminated by the board. */
   close(): void;
   /** Subscribe to frames + terminal close. Returns an unsubscribe. */
@@ -80,6 +89,28 @@ export interface AgentStreamChatProps {
 const EMPTY_WAITING = "Opening a fresh session — nothing is sent to the agent until now.";
 const EMPTY_SILENT = "No output yet.";
 const EMPTY_CLOSED = "The stream closed before the agent said anything.";
+
+/**
+ * Attach the previews a send handed over to the user frame the SERVER echoes
+ * back (chat images, vtpvatqpwnpy57usd6l9zga7). The wire stays text-only —
+ * `StreamViewerInput` has no images — so the object URLs never leave the page:
+ * they ride along here, keyed by the line they were sent with, and are stamped
+ * onto the echo as `meta.images`, which is exactly the field slice (b)'s
+ * upload endpoint will fill from the server. A frame with no match (history,
+ * replay, a text-only send) passes through untouched.
+ */
+function stampUserImages(frames: ChatFrame[], sent: Map<string, ChatImage[]>): ChatFrame[] {
+  let stamped = frames;
+  frames.forEach((frame, index) => {
+    if (frame.kind !== "user") return;
+    const images = sent.get(frame.text ?? "");
+    if (images === undefined) return;
+    sent.delete(frame.text ?? ""); // one echo consumes the send it belongs to
+    if (stamped === frames) stamped = [...frames];
+    stamped[index] = { ...frame, meta: { ...frame.meta, images } };
+  });
+  return stamped;
+}
 
 /**
  * No approval cards ever reach this surface (thin meta cannot carry them —
@@ -229,14 +260,22 @@ export function AgentStreamChat({
   const [closedReason, setClosedReason] = React.useState<string | null>(null);
   const [waiting, setWaiting] = React.useState(true);
 
+  // Previews handed to `send`, keyed by the line they went out with, waiting
+  // for that line's echo (stampUserImages, below).
+  const sentImages = React.useRef(new Map<string, ChatImage[]>());
+
   React.useEffect(() => {
     const unsubscribe = transport.subscribe({
       onFrames: (incoming, _nextSeq, stillOpen) => {
         setWaiting(false);
         setOpen(stillOpen);
+        // Pasted previews are stamped onto the echoed user line BEFORE the
+        // frames reach state: `framesToParts` then reads `meta.images` the
+        // same way it will when the server sends it (slice b).
+        const withImages = stampUserImages(incoming, sentImages.current);
         setFrames((prev) => {
           const seen = new Set(prev.map((f) => f.seq));
-          const fresh = incoming.filter((f) => !seen.has(f.seq));
+          const fresh = withImages.filter((f) => !seen.has(f.seq));
           if (fresh.length === 0) return prev;
           return [...prev, ...fresh].sort((a, b) => a.seq - b.seq);
         });
@@ -284,12 +323,17 @@ export function AgentStreamChat({
     [history, frames, waiting, closedReason],
   );
 
-  const handleSend = (text: string) => {
+  const handleSend = (text: string, _files: File[], previews?: ChatImage[]) => {
     // The stream transport is text-only (StreamViewerInput has no images):
-    // what ChatPanel collects as pasted images has no wire path here and is
-    // not sent — text always is.
+    // what ChatPanel collects as pasted images has no wire path here, so only
+    // the text reaches the agent — slice (b) uploads the bytes. What the
+    // transcript CAN show is already in memory: the previews are kept for the
+    // echo and passed along for a transport that does support them.
     if (text.length === 0 || !open || !inputAllowed) return;
-    transport.send(text);
+    if (previews !== undefined && previews.length > 0) {
+      sentImages.current.set(text, previews);
+    }
+    transport.send(text, previews);
   };
 
   // The panel's CLOSED state is the host's, not a part: a `close` frame folds
