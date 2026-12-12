@@ -215,13 +215,17 @@ describe("vibeflow setup pi — the streaming half (mitbx8exo7e7f1a4o1pbfnn1)", 
     expect(forced.code, `stderr: ${forced.stderr}`).toBe(0);
     expect(existsSync(streamPath())).toBe(true);
 
-    // Uninstall removes EVERY file the integration owns, not just the follower.
+    // Uninstall removes EVERY path the integration owns: both extension halves
+    // AND the role skills we install (a leftover skill would keep instructing
+    // agents about a board they are no longer wired to).
     const removed = await runCli(["setup", "pi", "--uninstall", "--json"]);
     expect(removed.code, `stderr: ${removed.stderr}`).toBe(0);
     const removal = JSON.parse(removed.stdout) as { removed: boolean; paths: string[] };
     expect(removal.removed).toBe(true);
-    expect(removal.paths).toHaveLength(2);
+    expect(removal.paths).toHaveLength(3);
+    expect(removal.paths.some((p) => p.endsWith("skills"))).toBe(true);
     expect(existsSync(streamPath())).toBe(false);
     expect(existsSync(installedPath())).toBe(false);
+    expect(existsSync(join(cliHome, ".pi", "agent", "skills", "vibeflow-worker"))).toBe(false);
   });
 });

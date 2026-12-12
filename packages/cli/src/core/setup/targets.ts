@@ -15,7 +15,7 @@
  * Decision: parent ticket 4e4feca1 (agent integration surface), sub-ticket
  * C4 6b437690.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { CLI_VERSION } from "../../version.js";
 
@@ -60,6 +60,13 @@ export interface AgentTarget {
     installed: boolean;
     version?: string;
     drift?: boolean;
+    /**
+     * WHICH parts drifted, in human words. `drift` alone cannot explain itself:
+     * a missing role skill and a stale extension are different problems, and the
+     * renderer used to print "is 0.29.0, this CLI is 0.29.0 — run --force" for
+     * both, which is a message that lies about its own cause.
+     */
+    driftReasons?: string[];
     path?: string;
     /** Every file this integration owns, for --uninstall. */
     extraPaths?: string[];
@@ -148,6 +155,67 @@ export function writePiStreamExtension(o: {
 }
 
 /**
+ * The role skills this CLI installs next to the extensions (ticket
+ * i520vjpcogvxmogwehzu2o76). They are exactly the two roles the board knows:
+ * an orchestrator routes work, a worker does it. Installed at the same
+ * auto-discovery root pi uses for extensions, so `setup pi` remains the ONE
+ * command a user needs.
+ */
+export const PI_SKILL_NAMES = ["vibeflow-orchestrator", "vibeflow-worker"] as const;
+
+/** Where the role skills live: the same scope choice as the extensions. */
+export function piSkillsDir(o: {
+  home: string;
+  projectDir: string;
+  project: boolean;
+}): string {
+  return o.project
+    ? join(o.projectDir, ".pi", "skills")
+    : join(o.home, ".pi", "agent", "skills");
+}
+
+/**
+ * Where THIS CLI run's built skills live (`dist/skills/`, next to the entry).
+ * Null when the run carries no built artefacts — same rule as the streaming
+ * extension: report the absence, never fail the install over it.
+ */
+export function resolvePiSkillsSource(cliEntry: string | null): string | null {
+  if (cliEntry === null) return null;
+  try {
+    const dir = dirname(cliEntry);
+    for (const candidate of [join(dir, "skills"), join(dir, "..", "skills")]) {
+      if (existsSync(join(candidate, PI_SKILL_NAMES[0], "SKILL.md"))) return candidate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Are both role skills already on disk at this directory? */
+export function piSkillsInstalled(dir: string): boolean {
+  return PI_SKILL_NAMES.every((name) => existsSync(join(dir, name, "SKILL.md")));
+}
+
+/**
+ * Copy the shipped skills into the discovery directory. Overwrites on purpose:
+ * a skill is instructions, and a stale copy teaches the wrong loop. That is the
+ * opposite of the extension files, where a silent overwrite would hide local
+ * edits — hence `--force` there and always-refresh here.
+ */
+export function writePiSkills(o: { source: string; dir: string }): string[] {
+  const names = readdirSync(o.source, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+  for (const name of names) {
+    mkdirSync(join(o.dir, name), { recursive: true });
+    cpSync(join(o.source, name), join(o.dir, name), { recursive: true });
+  }
+  return names;
+}
+
+/**
  * The installed version stamp, or undefined when the file is missing, has no
  * stamp, or cannot be read. Never throws: a status probe must answer even when
  * the file is unreadable (the caller reports that as drift, not as a crash).
@@ -220,6 +288,12 @@ const piTarget: AgentTarget = {
       o.streamSource !== undefined
         ? o.streamSource
         : resolvePiStreamSource(defaultCliEntry());
+    // Role skills carry no version stamp, so "current" is not knowable from
+    // disk: every run that CARRIES them refreshes them. A stale skill teaches
+    // the wrong loop, and the copy is two small files.
+    const skillsSource = resolvePiSkillsSource(defaultCliEntry());
+    const skillsDir = piSkillsDir(o);
+    const wantSkills = skillsSource !== null;
     const notifExists = existsSync(path);
     const notifVersion = readStampedVersion(path);
     const streamExists = existsSync(streamPath);
@@ -233,7 +307,7 @@ const piTarget: AgentTarget = {
     // this CLI run carries no built artefact (tsx, PATH shim).
     const wantNotif = o.force || !notifExists;
     const wantStream = source !== null && (o.force || !streamCurrent);
-    if (!wantNotif && !wantStream) {
+    if (!wantNotif && !wantStream && !wantSkills) {
       return {
         ok: true,
         target: "pi",
@@ -245,9 +319,11 @@ const piTarget: AgentTarget = {
       };
     }
     if (o.dryRun) {
-      const wanted = [wantNotif ? path : null, wantStream ? streamPath : null].filter(
-        (p): p is string => p !== null,
-      );
+      const wanted = [
+        wantNotif ? path : null,
+        wantStream ? streamPath : null,
+        wantSkills ? skillsDir : null,
+      ].filter((p): p is string => p !== null);
       return {
         ok: true,
         target: "pi",
@@ -267,6 +343,9 @@ const piTarget: AgentTarget = {
       }
       if (wantStream && source !== null) {
         writePiStreamExtension({ source, dest: streamPath, version: o.version });
+      }
+      if (wantSkills && skillsSource !== null) {
+        writePiSkills({ source: skillsSource, dir: skillsDir });
       }
     } catch (error) {
       return {
@@ -294,11 +373,24 @@ const piTarget: AgentTarget = {
         "streaming extension not bundled with this CLI run — skipped (notifications half installed)",
       );
     }
+    if (wantSkills) {
+      parts.push(
+        `installed role skills (${PI_SKILL_NAMES.join(", ")}) at ${skillsDir}`,
+      );
+    } else {
+      parts.push(
+        "role skills not bundled with this CLI run — skipped (run from an installed package to get them)",
+      );
+    }
+    // `wrote` means the EXTENSION files changed: the restart hint follows it
+    // because /reload is what reloads extension code. A skills-only refresh is
+    // still reported in the message, but it must not claim the extension moved.
+    const wroteExtension = wantNotif || (wantStream && source !== null);
     return {
       ok: true,
       target: "pi",
       path,
-      wrote: true,
+      wrote: wroteExtension,
       message: parts.join("; "),
     };
   },
@@ -311,6 +403,10 @@ const piTarget: AgentTarget = {
         : resolvePiStreamSource(defaultCliEntry());
     const notifExists = existsSync(path);
     const streamExists = existsSync(streamPath);
+    // A run that carries skills must report them missing as drift — the same
+    // honesty as the streaming half, and the reason `--check` is useful.
+    const skillsSource = resolvePiSkillsSource(defaultCliEntry());
+    const skillsMissing = skillsSource !== null && !piSkillsInstalled(piSkillsDir(o));
     if (!notifExists && !streamExists) return { installed: false, path };
     const installed = readStampedVersion(path);
     // The streaming half counts as drift ONLY when this CLI run could have
@@ -319,13 +415,37 @@ const piTarget: AgentTarget = {
     const streamDrift =
       source !== null &&
       (!streamExists || readStampedVersion(streamPath) !== CLI_VERSION);
+    // Name the cause. `--check` must never say "is 0.29.0, this CLI is 0.29.0".
+    const driftReasons: string[] = [];
+    if (!notifExists) driftReasons.push("notifications extension is not installed");
+    else if (installed !== CLI_VERSION) {
+      driftReasons.push(`notifications extension is ${installed ?? "unstamped"}, expected ${CLI_VERSION}`);
+    }
+    if (streamDrift) {
+      driftReasons.push(
+        streamExists
+          ? `streaming extension is ${readStampedVersion(streamPath) ?? "unstamped"}, expected ${CLI_VERSION}`
+          : "streaming extension is missing",
+      );
+    }
+    if (skillsMissing) {
+      driftReasons.push(`role skills are missing at ${piSkillsDir(o)}`);
+    }
     return {
       installed: true,
       ...(installed !== undefined ? { version: installed } : {}),
       // No readable stamp is drift: the file cannot prove it matches this CLI.
-      drift: (notifExists ? installed !== CLI_VERSION : true) || streamDrift,
+      drift: driftReasons.length > 0,
+      ...(driftReasons.length > 0 ? { driftReasons } : {}),
       path,
       ...(source !== null && streamExists ? { extraPaths: [streamPath] } : {}),
+      // Skills are ours too: uninstall must not leave them instructing agents.
+      ...(piSkillsInstalled(piSkillsDir(o))
+        ? { extraPaths: [
+            ...(source !== null && streamExists ? [streamPath] : []),
+            piSkillsDir(o),
+          ] }
+        : {}),
     };
   },
 };

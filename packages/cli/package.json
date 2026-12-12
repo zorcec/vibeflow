@@ -27,6 +27,7 @@
     "dist/hook-console-guard.mjs",
     "dist/hooks/",
     "dist/extensions/",
+    "dist/skills/",
     "dist/cli/hook-loader.mjs",
     "dist/hooks.d.ts",
     "dist/openapi.json",
@@ -141,6 +142,9 @@
   "pi": {
     "extensions": [
       "./dist/extensions/vibeflow-pi.js"
+    ],
+    "skills": [
+      "./dist/skills"
     ]
   }
 }

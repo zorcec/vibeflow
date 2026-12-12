@@ -189,6 +189,16 @@ for (const [src, dest] of [
   mkdirSync(dirname(dest), { recursive: true });
   copyFileSync(resolve(cliRoot, "src", "core", "hooks", src), dest);
 }
+/** Recursive verbatim copy — the shape every static tree below ships with. */
+const copyTree = (from, to) => {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const src = resolve(from, entry.name);
+    const dest = resolve(to, entry.name);
+    if (entry.isDirectory()) copyTree(src, dest);
+    else copyFileSync(src, dest);
+  }
+};
 // Shipped hook defaults (ADR-0007): the `src/core/hooks/defaults/` tree
 // (VERSION + after/*.after.mjs) ships verbatim as `dist/hooks/defaults/`
 // and is read in place — never materialised into $HOME. Copied here
@@ -197,16 +207,21 @@ for (const [src, dest] of [
 {
   const srcDefaults = resolve(cliRoot, "src", "core", "hooks", "defaults");
   const destDefaults = resolve(stagingDir, "hooks", "defaults");
-  const copyTree = (from, to) => {
-    mkdirSync(to, { recursive: true });
-    for (const entry of readdirSync(from, { withFileTypes: true })) {
-      const src = resolve(from, entry.name);
-      const dest = resolve(to, entry.name);
-      if (entry.isDirectory()) copyTree(src, dest);
-      else copyFileSync(src, dest);
-    }
-  };
   copyTree(srcDefaults, destDefaults);
+}
+// Role skills (ticket i520vjpcogvxmogwehzu2o76): `src/skills/<name>/SKILL.md`
+// ships verbatim as `dist/skills/<name>/SKILL.md`, read in place by `setup pi`
+// and declared in package.json `pi.skills` — so installing the package delivers
+// the extension AND the role instructions as one unit (owner, 2026-12-12:
+// "those skills should be in the src, and bundled into npm package"). A missing
+// tree fails the build LOUDLY: a package that advertises skills it does not
+// carry is worse than one with none.
+{
+  const srcSkills = resolve(cliRoot, "src", "skills");
+  if (!existsSync(srcSkills)) {
+    throw new Error(`[build-atomic] missing skill source tree: ${srcSkills}`);
+  }
+  copyTree(srcSkills, resolve(stagingDir, "skills"));
 }
 // Shipped hook runtime utility (owner ticket c478fd86): `hook-runtime.mjs`
 // + `hook-runtime.d.ts` ship as `dist/hooks/`, resolved by hooks via the

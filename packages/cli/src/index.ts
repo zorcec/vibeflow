@@ -9570,7 +9570,10 @@ program
             (p): p is string => typeof p === "string",
           );
           if (opts.dryRun !== true) {
-            for (const p of removals) rmSync(p, { force: true });
+            // `extraPaths` now includes the role-skills DIRECTORY, so the
+            // removal must be recursive — a flat rmSync throws on a directory
+            // and would leave the skills behind after "uninstall".
+            for (const p of removals) rmSync(p, { force: true, recursive: true });
           }
           if (opts.json === true) {
             process.stdout.write(
@@ -9627,6 +9630,7 @@ program
             installed: state.installed,
             version: state.version ?? null,
             drift: state.drift === true,
+            ...(state.driftReasons !== undefined ? { driftReasons: state.driftReasons } : {}),
             path: state.path ?? null,
             actions: [] as string[],
           };
@@ -9639,13 +9643,15 @@ program
                 chalk.cyan(`vibeflow setup ${target.id}`),
             );
           } else if (state.drift === true) {
+            // Name the cause. Printing the version twice ("is 0.29.0, this CLI is
+            // 0.29.0 — run --force") told the reader nothing and was wrong
+            // whenever a missing role skill, not a stale file, caused the drift.
+            const reasons = state.driftReasons ?? [];
             console.log(
-              chalk.red(
-                `✗ ${target.title} extension is ${state.version ?? "unstamped"}, this CLI is ${CLI_VERSION}`,
-              ) +
-                chalk.dim(" — run ") +
-                chalk.cyan(`vibeflow setup ${target.id} --force`),
+              chalk.red(`✗ ${target.title} integration needs attention`) +
+                (reasons.length > 0 ? chalk.dim(` — ${reasons.join("; ")}`) : ""),
             );
+            console.log(chalk.dim("  run ") + chalk.cyan(`vibeflow setup ${target.id} --force`));
           } else {
             console.log(
               chalk.green(`✓ ${target.title} extension ${state.version} is up to date`) +
