@@ -40,6 +40,14 @@ why; they are not a place to converse.
 
 The orchestrator reads THIS, not your prose. Missing block = incomplete work.
 
+It is now READ, not just taught: `tasks --set-status review` parses the block and
+warns by name when it is absent or broken; `--require-result-block` turns that
+warning into a refusal for a harness that wants the gate. `blocked` is `null`
+when nothing blocks and a **non-empty sentence** when something does (`""` is
+refused — it says blocked and tells nobody why). `verify` is one of
+`pass` / `fail` / `cannot`, or `null` for a Research task. `tasks --aggregate
+<parent>` is what the orchestrator reads it back with.
+
 ## Hard rules
 
 - **Never set `done`.** `review` is your ceiling; only the human closes.

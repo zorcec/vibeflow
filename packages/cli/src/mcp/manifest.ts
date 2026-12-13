@@ -180,6 +180,13 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
     // gate exists to stop. Hosted parity is PROVISIONAL on the ticket.
     "tasks --decompose":
       "creates the child a stage-4 decomposition promises (an epic, an owner, `todo`, and the four required sections) or refuses by name — a LOCAL create-time guarantee. `create_task` has no assignee field to pair it with, so an MCP `decompose` input would promise an enforcement the hosted route cannot keep",
+    // The opt-in STRICT form of the result-block check (§12.1 stage 7, ticket
+    // veauupz25). The check itself is CLI-only today: `update_task` does not
+    // parse the block, so a `requireResultBlock` input field would promise a
+    // gate MCP does not run — the exact lie the flag exists to stop. When the
+    // hosted comment writer gets the reader, this is the field it becomes.
+    "tasks --require-result-block":
+      "turns the result-block WARNING on the review transition into a refusal for the caller that wants the gate (CI, a hook, an agent harness). CLI-only while `update_task` does not parse the block: a schema field would promise an enforcement MCP cannot keep",
     "agents delegate --json":
       "rendering switch only — the MCP tool answer is already JSON",
     // `--json` is a RENDERING switch for a human or a shell script; the MCP

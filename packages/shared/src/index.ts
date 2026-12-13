@@ -101,6 +101,16 @@ export type {
   BoardBrief,
 } from "./agent-registry";
 
+// The result block (`{done, changed[], blocked, verify}`) — ONE reader for the
+// CLI submit warning and `tasks --aggregate`.
+export { parseResultBlock, RESULT_BLOCK_SHAPE } from "./result-block";
+export type {
+  TaskResultBlock,
+  ResultBlockCheck,
+  ResultBlockProblem,
+  ResultBlockProblemCode,
+} from "./result-block";
+
 // Utils
 export {
   generateId,

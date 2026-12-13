@@ -1693,6 +1693,10 @@ program
     "When claiming (--next): take a ticket assigned to ANOTHER agent. Off by default — your own tickets come first, then the unassigned pool, and someone else's ticket is refused with ASSIGNED_TO_OTHER naming the holder. Use it only when that agent is gone and the work must move",
   )
   .option(
+    "--require-result-block",
+    "On --set-status review: REFUSE when --comment carries no parseable result block ({done, changed[], blocked, verify} in a fenced json block), naming the missing part. Off by default — a submit without the block only WARNS, because a human writing a comment must not be blocked by a machine format. Turn it on in a CI/hook that submits agent work. Research tasks are exempt: their .md report is the artifact",
+  )
+  .option(
     "--no-verify",
     "Skip the pre-hook gate for this invocation (local CLI + local stdio MCP scope only) — prints HOOK_BYPASSED and writes a local append-only audit record; after-hooks still run",
   )
@@ -1792,6 +1796,12 @@ program
         dryRun?: boolean;
         /** `--override`: claim a ticket assigned to another agent. */
         override?: boolean;
+        /**
+         * `--require-result-block`: turn the result-block WARNING on the review
+         * transition into a refusal. Off by default (a human writing a comment
+         * with no machine block must not be blocked); a CI or hook turns it on.
+         */
+        requireResultBlock?: boolean;
         fields?: string;
         verify?: boolean;
         setVerify?: "pass" | "fail" | "cannot";
@@ -5411,6 +5421,65 @@ program
               }
               process.exitCode = ExitCode.USAGE;
               return;
+            }
+
+            // ── The result block (§12.1 stage 7; ticket veauupz25) ────────
+            // The worker skill REQUIRES a fenced `{done, changed[], blocked,
+            // verify}` block in the submitting comment, and §12.2 treats a
+            // submit without one as incomplete. Until now nothing read it, so
+            // "required" was a sentence — and the aggregate step (§12.1 stage
+            // 8, `tasks --aggregate`) had nothing to check a claim against.
+            //
+            // NON-BLOCKING BY DEFAULT, on purpose: a human typing a comment is
+            // not submitting machine work and must not be stopped by a format
+            // they never agreed to. `--require-result-block` makes it a
+            // refusal for the caller that DOES want the gate (CI, a hook, an
+            // agent harness); the code and the shape are the same either way,
+            // and the warning names exactly what is missing.
+            //
+            // RESEARCH IS EXEMPT, stated here rather than inferred: a report
+            // IS the artifact and the review gate already demands the .md, so
+            // asking for a block on top would be a second format for the same
+            // answer. (The type is read from the local record, the same read
+            // the Research verdict check above and gate 5 use.)
+            const blockTask = listTasks(projectDir).find(
+              (t) => t.id === editTargetId,
+            );
+            if (!isResearchType(blockTask?.type)) {
+              const { parseResultBlock } = await import(
+                "@vibeflow-tools/shared"
+              );
+              const resultBlock = parseResultBlock(opts.comment ?? "");
+              if (!resultBlock.ok) {
+                if (opts.requireResultBlock) {
+                  const suggestion =
+                    'Add the block to --comment as a fenced json last line — { "done": true, "changed": ["path/to/file.ts"], "blocked": null, "verify": "pass" } — or drop --require-result-block to submit without one (`tasks --aggregate <parent>` reads it)';
+                  if (opts.json) {
+                    // Same single failure channel as every other refusal: the
+                    // code reaches --json consumers on stderr.
+                    outputEnvelope({
+                      ok: false,
+                      code: resultBlock.code,
+                      message: resultBlock.message,
+                      suggestion,
+                      json: opts.json,
+                    });
+                  } else {
+                    console.log(chalk.red(`✗ ${resultBlock.message}`));
+                    console.log(chalk.dim(`  ${suggestion}`));
+                  }
+                  process.exitCode = ExitCode.USAGE;
+                  return;
+                }
+                // Warning: stdout for a human, stderr under --json so the
+                // machine document on stdout stays parseable (the same split
+                // the list notices use).
+                if (opts.json) {
+                  console.error(chalk.yellow(`⚠ ${resultBlock.message}`));
+                } else {
+                  console.log(chalk.yellow(`⚠ ${resultBlock.message}`));
+                }
+              }
             }
           }
           // ── Research report upload (mutation — runs AFTER the gate) ──
