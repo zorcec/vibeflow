@@ -218,7 +218,11 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
   };
 
   return (
-    <aside
+    // A `div`, not an `aside`: `role="dialog"` is not allowed on `aside`
+    // (axe aria-allowed-role, caught when this panel moved into the shared UI
+    // and came under the stories' a11y gate). The panel is a floating panel, not
+    // a modal — the board behind it stays usable, so no `aria-modal`.
+    <div
       id="team-panel"
       role="dialog"
       aria-label="Team"
@@ -413,7 +417,16 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                           ? `Promote ${agent.name} to the front door — ${props.orchestrator} becomes a worker`
                           : `Promote ${agent.name} to the front door`
                       }
-                      aria-label={`Promote ${agent.name}`}
+                      // The accessible name must CONTAIN the visible text
+                      // (axe label-content-name-mismatch, serious — caught by the
+                      // stories' a11y gate once this panel became shared UI). The
+                      // visible label is "Promote · replaces Ada", so the agent's
+                      // name goes in parentheses instead of replacing that phrase.
+                      aria-label={
+                        props.orchestrator
+                          ? `Promote · replaces ${props.orchestrator} (${agent.name})`
+                          : `Promote (${agent.name})`
+                      }
                       onClick={() =>
                         void run(`promote:${agent.id}`, () => props.onPromote(agent.id))
                       }
@@ -510,6 +523,6 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
       </p>
       <CopyCommand command="vibeflow agents list" />
       {props.adSlot}
-    </aside>
+    </div>
   );
 }
