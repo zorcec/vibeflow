@@ -256,6 +256,8 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "mode selector for create_task — the tool name is `tasks --add`, and a not-yet-existing task has no field the selector could map to",
     "tasks --get":
       "mode selector for get_task; the target arrives as the tool's `id` input, so the CLI flag that picks the mode has no schema field",
+    "tasks --aggregate":
+      "a READ RENDERING of a parent's children (workflow §12.1 stage 8), not a capability an MCP client lacks: get_task already returns the child rows and their comments, so an orchestrator over MCP composes the same answer from those rows, and the report prints through the SHARED result-block parser rather than a second one. The flag selects the render mode, so no input field can spell it — same reason as tasks --get",
     "tasks --next":
       "mode selector for claim_next_task — the tool claims the next task itself, so there is nothing for an input field to select",
     // CLI spellings of fields the schema spells differently. Each mirrors an

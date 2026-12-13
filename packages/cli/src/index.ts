@@ -138,6 +138,12 @@ import {
 import { loadSettings } from "./core/settings.js";
 import type { Task, TaskComment, TaskStatus } from "./core/types.js";
 import { pickTaskFields } from "./core/operations/tasks.js";
+import {
+  aggregateChild,
+  assembleReport,
+  renderAggregate,
+  type ChildAggregateRow,
+} from "./core/aggregate-children.js";
 import { TASK_STATUSES, TASK_TYPE_VALUES } from "./core/types.js";
 import { getMode, resolveCommandAccess } from "./auth/mode.js";
 import { runStdioMcp } from "./mcp/stdio.js";
@@ -1620,6 +1626,10 @@ program
     "Destination path for the --get-file download (defaults to ./<filename> in the current directory)",
   )
   .option(
+    "--aggregate <parent-id>",
+    "Read one parent's children as ONE report (workflow §12.1 stage 8): per child — id, status, the board's verdict, and the `changed[]` summary from its result block, or an explicit 'NO RESULT BLOCK — <why>' line when it has none. --json prints the SAME report object the text form renders (one answer, two renderings). Standalone read: refuses every write flag (--add/--edit/--set-status/--commit/--delete/--next/--attach…) BEFORE anything is resolved, because a report that silently writes is worse than no report",
+  )
+  .option(
     "--delete <task-id>",
     "Delete a task by ID (supports partial ID prefix; refused without --yes; --yes --dry-run only previews, deleting nothing). A LOCAL parent with children is refused — delete the children first. The ONLINE delete cascades: descendants go with the parent (named in the preview) and matching local records are dropped so push cannot recreate them",
   )
@@ -1821,6 +1831,12 @@ program
         apply?: boolean;
         getFile?: string[];
         out?: string;
+        /**
+         * `--aggregate <parent-id>`: ONE read of a parent's children as one
+         * report (workflow §12.1 stage 8). Standalone and read-only — the
+         * handler refuses every write flag BEFORE resolving anything.
+         */
+        aggregate?: string;
       },
     ) => {
       async function runTasks() {
@@ -1999,6 +2015,42 @@ program
           });
           process.exitCode = ExitCode.USAGE;
           return;
+        }
+
+        // ── --aggregate is a READ, and exclusively so ──────────────────
+        // Workflow §12.1 stage 8 (ticket wac9e6v3). A report that performs a
+        // write while answering is worse than no report: the first attempt at
+        // this flag ran `--aggregate --edit <id> --set-status` and MOVED the
+        // ticket, then printed a report about a board it had just changed.
+        // So the combination is refused HERE — before any mode resolves a
+        // task, opens a store, or reaches a write branch below.
+        if (opts.aggregate !== undefined) {
+          const conflictingFlags: string[] = [];
+          if (opts.add) conflictingFlags.push("--add");
+          if (opts.edit !== undefined) conflictingFlags.push("--edit");
+          if (opts.setStatus !== undefined) conflictingFlags.push("--set-status");
+          if (opts.setVerify !== undefined) conflictingFlags.push("--set-verify");
+          if (opts.setAttention) conflictingFlags.push("--set-attention");
+          if (opts.clearAttention) conflictingFlags.push("--clear-attention");
+          if (opts.commit) conflictingFlags.push("--commit");
+          if (opts.delete !== undefined) conflictingFlags.push("--delete");
+          if (opts.next) conflictingFlags.push("--next");
+          if (opts.attach !== undefined) conflictingFlags.push("--attach");
+          if (opts.get !== undefined) conflictingFlags.push("--get");
+          if (opts.getFile !== undefined) conflictingFlags.push("--get-file");
+          if (opts.reindexSortKeys) conflictingFlags.push("--reindex-sort-keys");
+          if (opts.normalize) conflictingFlags.push("--normalize");
+          if (conflictingFlags.length > 0) {
+            outputEnvelope({ ok: false,
+              code: "E_USAGE",
+              message: `--aggregate is a read-only report and cannot be combined with ${conflictingFlags.join(", ")} — nothing was changed`,
+              suggestion:
+                "Run the report on its own (`vibeflow tasks --aggregate <parent-id>`) and do the write in a separate call, so the report and the board cannot disagree about what just happened.",
+              json: opts.json,
+            });
+            process.exitCode = ExitCode.USAGE;
+            return;
+          }
         }
 
         // ── --out requires --get-file ──────────────────────────────────
@@ -2556,6 +2608,109 @@ program
                 ),
               );
             }
+          }
+          return;
+        }
+
+        // ── Aggregate mode (workflow §12.1 stage 8, ticket wac9e6v3) ────
+        // ONE read of a parent's children, from the board. The exclusivity
+        // check above refused every write flag before this point, so nothing
+        // below can mutate. The report is assembled ONCE
+        // (`core/aggregate-children`) and BOTH renderings print that object:
+        // the text lines below and the `--json` payload. The first attempt
+        // built them separately — the JSON path emitted store order while the
+        // text path sorted — which is exactly how one question got two
+        // answers.
+        if (opts.aggregate) {
+          const aggregateCtx: OperationContext = {
+            projectDir: resolve(dir),
+            mode: (await getMode(dir)) === "saas" ? "saas" : "local",
+            hookScope: handle.scope,
+          };
+          // The parent resolves through the SAME operation `--get` uses: the
+          // one-id rule (exact id, unique prefix, ambiguous prefix refused
+          // naming the candidates) and the same refusal envelope.
+          const aggregateParent = await operations.getTask(aggregateCtx, {
+            id: opts.aggregate,
+          });
+          if (!aggregateParent.ok) {
+            const refusal = operationRefusalEnvelope(aggregateParent.error);
+            if (opts.json) {
+              outputEnvelope({ ...refusal, json: opts.json });
+            } else {
+              console.log(chalk.red(`✗ ${refusal.message}`));
+              if (refusal.suggestion) {
+                console.log(chalk.dim(`  ${refusal.suggestion}`));
+              }
+            }
+            process.exitCode = refusalExitCode(aggregateParent.error.code);
+            return;
+          }
+          // SAFETY: the operation reports `ok: true` only with a task body;
+          // the cast names that for the reader (the `--get` path does the same).
+          const aggregateParentTask = aggregateParent.data as Task;
+          const { store: aggregateStore } = resolveReadPorts(aggregateCtx);
+          // Children come from the relations SLICE (the parent + the child
+          // rows the store names), so a remote board is never enumerated:
+          // locally that is a store read, remotely it is the detail response
+          // already fetched above it.
+          const aggregateScope =
+            typeof aggregateStore.relationScope === "function"
+              ? await aggregateStore.relationScope(
+                  aggregateCtx.projectDir,
+                  aggregateParentTask.id,
+                )
+              : await aggregateStore.listTasks(aggregateCtx.projectDir);
+          const { taskRelations } = await import("./core/task-links.js");
+          const childRefs = taskRelations(
+            aggregateScope,
+            aggregateParentTask.id,
+          ).children;
+          const aggregateRows: ChildAggregateRow[] = [];
+          for (const ref of childRefs) {
+            const child = await aggregateStore.getTask(
+              aggregateCtx.projectDir,
+              ref.id,
+            );
+            if (!child) {
+              // Vanished between the relation read and the child read. It is
+              // still a child the parent has; losing it silently would make
+              // the report's count a lie, so it is listed by name with the
+              // reason — the same honesty rule as "no block yet".
+              aggregateRows.push({
+                id: ref.id,
+                title: ref.title,
+                status: ref.status ?? "todo",
+                verdict: "none",
+                block: null,
+                note: "the child's record could not be read — it vanished between the relation read and the child read",
+              });
+              continue;
+            }
+            // Comments come from the store's comment port (not the embedded
+            // field) so the same normalization and soft-delete rule applies on
+            // both backends — the submit warning reads comments the same way.
+            const comments = await aggregateStore.listComments(
+              aggregateCtx.projectDir,
+              child.id,
+            );
+            aggregateRows.push(
+              aggregateChild({
+                id: child.id,
+                title: child.title,
+                status: child.status,
+                verified: child.verified,
+                comments,
+              }),
+            );
+          }
+          const report = assembleReport(aggregateParentTask, aggregateRows);
+          if (opts.json) {
+            outputEnvelope({ ok: true, json: opts.json, payload: { report } });
+            return;
+          }
+          for (const line of renderAggregate(report)) {
+            console.log(line);
           }
           return;
         }

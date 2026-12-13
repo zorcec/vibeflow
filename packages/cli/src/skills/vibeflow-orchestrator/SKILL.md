@@ -28,9 +28,12 @@ no conversation.
 4. **Assign** with `delegate_task` (assignee + brief). One ticket, one owner.
 5. **Wait on the board, not on a socket.** Notification events + `list_tasks`
    (status `review`, `needsAttention`) tell you what changed. Never poll a loop.
-6. **Aggregate**: for each `review` child, read the result block
-   `{done, changed[], blocked, verify}` and the evidence. Then accept (leave in
-   `review`), redo (comment the specific gap → `in-progress`), or escalate.
+6. **Aggregate**: `vibeflow tasks --aggregate <epic-id>` prints one line per
+   child — status, verdict, `changed[]`, and the blocker or `NO RESULT BLOCK YET`
+   by name; `--json` carries the SAME report. Read it, check the evidence. Then
+   accept (leave in `review`), redo (comment the specific gap → `in-progress`), or
+   escalate. It is a READ: it refuses any write flag, so the report and the board
+   can never disagree about what just happened.
 7. **Report** to the human: landed / in progress / blocked / needs-you. Nothing else.
 
 ## Hard rules
