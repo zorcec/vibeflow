@@ -138,6 +138,15 @@ export type {
 } from "./components/use-agents";
 export { useFrontDoorAgent } from "./components/use-front-door";
 export type { UseFrontDoorOptions } from "./components/use-front-door";
+// The live SESSIONS a roster has no row for (ticket o7o4oj8sn3djgfr0j3wavbuq):
+// the panel's optional `sessions` prop is plain data, and this is the shared
+// reader each board feeds it from — with its own endpoint and headers.
+export { useLiveSessions } from "./components/use-live-sessions";
+export type {
+  LiveSession,
+  UseLiveSessionsOptions,
+  UseLiveSessionsResult,
+} from "./components/use-live-sessions";
 export type {
   FrontDoorAgent,
   AgentFrontDoorChipProps,

@@ -368,6 +368,7 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
       { name: "LocalBoard", covers: "the local board's footer slot: one line naming the online board as where a full team runs" },
       { name: "FullTeam", covers: "the local cap's LOCAL_TEAM_FULL refusal rendered verbatim, with every existing row still listed (grandfathered)" },
       { name: "Empty", covers: "an empty board says what an agent is for and prints the command that adds one" },
+      { name: "LiveSessions", covers: "a live socket with no row is listed as 'unregistered session' with the same chat entry a row has, while an agent that HAS a row appears once — as a row (ticket o7o4oj8sn3djgfr0j3wavbuq)" },
     ],
   },
   {

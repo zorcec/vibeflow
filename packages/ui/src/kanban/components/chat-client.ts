@@ -94,6 +94,12 @@ function subscriberFrom(raw: unknown): WatchingSubscriber | null {
     // follower row and a stream agent are two registrations, so the board says
     // whether this one can stream. Absent stays absent (unknown ≠ no).
     ...(typeof s.streaming === "boolean" ? { streaming: s.streaming } : {}),
+    // The socket's own facts, when the board reports them (ticket
+    // o7o4oj8sn3djgfr0j3wavbuq: the Team panel names an unregistered session's
+    // harness/pid instead of leaving it anonymous). Optional and never invented:
+    // a board that omits them renders no line, never a guessed one.
+    ...(typeof s.harness === "string" && s.harness !== "" ? { harness: s.harness } : {}),
+    ...(typeof s.pid === "number" && Number.isFinite(s.pid) ? { pid: s.pid } : {}),
   };
 }
 

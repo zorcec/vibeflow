@@ -46,6 +46,15 @@ export interface WatchingSubscriber {
   activity?: WatchingActivity;
   /** The agent's own status; absent when it never set one — no line then. */
   status?: WatchingStatus;
+  /**
+   * The harness that opened the socket (`pi`, `pi-extension`, …), when the board
+   * reports it (ticket o7o4oj8sn3djgfr0j3wavbuq). Optional because the roster's
+   * own fields are `subscriberId/user/agent/registeredAt/lastSeenAt`: a board
+   * that does not know the harness says nothing rather than "custom".
+   */
+  harness?: string;
+  /** The OS process behind the socket, when the board reports it. */
+  pid?: number;
 }
 
 /** The whole roster answer: totals plus the rows they were counted from. */

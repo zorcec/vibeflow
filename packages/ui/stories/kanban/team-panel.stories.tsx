@@ -5,13 +5,16 @@ import { TeamPanel } from "../../src";
 import { themeDecorator } from "../../.storybook/ThemeDecorator";
 
 /**
- * The Team panel (ADR-0009; ticket qns74pma) — ONE component on both boards.
+ * The Team panel (ADR-0008 items 2 and 5, ADR-0009; ticket qns74pma) — ONE
+ * component on both boards.
  *
- * The stories that matter are the last two: `LocalBoard` passes the optional
- * footer slot that advertises the online board, `HostedBoard` passes nothing and
- * renders the identical panel. That slot is the only per-host difference; the
- * local CAP is the board's (it refuses a third agent with `LOCAL_TEAM_FULL`),
- * so the panel only ever renders the refusal it is handed — see `FullTeam`.
+ * The stories that matter are `LocalBoard`/`HostedBoard`: the local one passes the
+ * optional footer slot that advertises the online board, the hosted one passes
+ * nothing and renders the identical panel. That slot is the only per-host
+ * difference; the local CAP is the board's (it refuses a third agent with
+ * `LOCAL_TEAM_FULL`), so the panel only ever renders the refusal it is handed —
+ * see `FullTeam`. `LiveSessions` covers the socket-with-no-row case (ticket
+ * o7o4oj8sn3djgfr0j3wavbuq).
  */
 const agents = [
   {
@@ -71,6 +74,10 @@ export const HostedBoard: Story = {
     await expect(canvas.getByRole("dialog", { name: "Team" })).toBeInTheDocument();
     await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
     await expect(canvas.queryByText(/online board runs a full team/)).toBeNull();
+    // No sessions prop ⇒ no live-sessions section at all: a board with no stray
+    // sockets renders exactly what it rendered before ticket
+    // o7o4oj8sn3djgfr0j3wavbuq.
+    await expect(canvas.queryByRole("group", { name: "Live sessions" })).toBeNull();
     await expectNoA11yViolations(canvasElement);
   },
 };
@@ -119,5 +126,40 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/No agents yet/)).toBeInTheDocument();
+  },
+};
+
+/**
+ * A live socket with NO row (ticket o7o4oj8sn3djgfr0j3wavbuq) — the one job the
+ * deleted Watching badge still had.
+ *
+ * `pi-1479` is the alias an unnamed attach presents: it streams, it is chatable,
+ * and it registers NOTHING by design (`register-attach.ts`: an alias names THIS
+ * PROCESS, a name names an agent), so the roster has no row for it. Bo HAS a row,
+ * so Bo must appear ONCE — as a row, never twice, under any casing.
+ */
+export const LiveSessions: Story = {
+  args: {
+    sessions: [
+      { name: "pi-1479", harness: "pi-extension", pid: 1479 },
+      { name: "Bo" },
+      { name: "bo " },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const section = canvas.getByRole("group", { name: "Live sessions" });
+    await expect(within(section).getByText("pi-1479")).toBeInTheDocument();
+    await expect(within(section).getByText("unregistered session")).toBeInTheDocument();
+    // Harness/pid are shown when the board reports them — never invented.
+    await expect(within(section).getByText(/pi-extension/)).toBeInTheDocument();
+    await expect(within(section).getByText(/pid 1479/)).toBeInTheDocument();
+    // ONE NAME, ONE ENTRY: both spellings of Bo have a row, so the section holds
+    // the ONE unregistered session and nothing else.
+    await expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    await expect(
+      within(section).getByRole("button", { name: "Chat with pi-1479" }),
+    ).toBeInTheDocument();
+    await expectNoA11yViolations(canvasElement);
   },
 };

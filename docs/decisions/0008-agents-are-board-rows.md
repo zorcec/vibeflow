@@ -17,6 +17,7 @@
 - Reviewed: 2026-12-13 (create-time defaults are part of the contract: `notify` now defaults BY ROLE in the SHARED module, `defaultNotifyForRole` — a worker is created muted, the orchestrator woken — because the local writer applied a flat `true` while the hosted route defaulted by role, so one act produced two rows on two surfaces; item 6, decision unchanged, ticket d4ma9souslh44k6c7dy6wqh8)
 - Reviewed: 2026-12-13 (the registry document now ALSO carries the board's BRIEF — the standing instructions, authored on the board and injected once at session start (P5-1). Item 7 is unchanged and now says so explicitly: a brief is an ARTIFACT that is read, not a message that is sent, so it adds no recipient, no queue and no delivery. Every registry writer now SPREADS the document instead of rebuilding `{version, agents}`, because a rebuilt document silently deleted the authored brief; item 6, decision unchanged, ticket kw31rp8c2qnxxbutwon0ls6i)
 - Reviewed: 2026-12-13 (item 3 now covers the SOCKET, not just the row: a name that is ALREADY LIVE is refused `409 AGENT_ALREADY_LIVE` and the FIRST session keeps it, decided once in `liveAgentConflict` so the local board and the hosted ws service cannot answer differently; item 3, decision unchanged, ticket gd138fcr)
+- Reviewed: 2026-12-13 (the TEAM PANEL now shows the sockets that have no row — a pi attach under an ALIAS (`pi-1479`) streams and is chatable but registers nothing, and deleting the Watching badge left it invisible in the UI. The section lists them from the same subscriber roster the badge read, with the same chat entry a row has; it writes NOTHING (item 2: presence is still computed per read, and `agents.json` is byte-identical after a panel read), and an agent that HAS a row is still shown once, as a row, never twice. Items 2 and 5, decision unchanged, ticket o7o4oj8sn3djgfr0j3wavbuq)
 - Reviewed: 2026-12-12
 - Decided by: owner (epic a7omn95kthrhx8nm3ef4s1hv)
 
@@ -123,3 +124,4 @@ ADR-0022 and must not contradict items 1–8 here.
 - Pins: `packages/cli/tests/unit/agent-registry.test.ts`
 - Pins: `packages/cli/tests/integration/stream-agent-identity.test.ts` (one name, one live session — local board)
 - Pins: `packages/cli/tests/unit/core/agent-identity.test.ts` (the board identity: env → live attach → none, and a stale lock is not trusted)
+- Pins: `packages/ui/src/kanban/components/__tests__/use-live-sessions.test.tsx` (a session is SHOWN, never written: presence is read per open, and an agent with a row never appears twice — ticket o7o4oj8sn3djgfr0j3wavbuq)

@@ -22,6 +22,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { TeamPanel } from "../TeamPanel";
 import type { TeamAgent, TeamRefusal } from "../use-agents";
+import type { LiveSession } from "../use-live-sessions";
 
 afterEach(() => cleanup());
 
@@ -49,6 +50,7 @@ interface Overrides {
   agents?: TeamAgent[];
   orchestrator?: string | null;
   refusal?: TeamRefusal | null;
+  sessions?: readonly LiveSession[];
   onAdd?: (name: string) => Promise<boolean>;
   onPromote?: (agentId: string) => Promise<boolean>;
   onRemove?: (agentId: string) => Promise<boolean>;
@@ -70,6 +72,7 @@ function renderPanel(over: Overrides = {}) {
     onClearRefusal: vi.fn(),
     onClose: vi.fn(),
     ...(over.adSlot !== undefined ? { adSlot: over.adSlot } : {}),
+    ...(over.sessions !== undefined ? { sessions: over.sessions } : {}),
   };
   render(<TeamPanel {...props} />);
   return props;
@@ -218,6 +221,62 @@ describe("TeamPanel — the row cannot squeeze the agent name away", () => {
     expect(group.style.flexWrap).toBe("wrap");
     // The row's own children are exactly: dot, identity block, actions group.
     expect(row.children).toHaveLength(3);
+  });
+});
+
+/**
+ * The LIVE SESSIONS section (ticket o7o4oj8sn3djgfr0j3wavbuq) — what the deleted
+ * Watching badge showed and the panel, which lists ROWS, used to hide.
+ *
+ * The properties that make it safe are pinned here: a session is named and
+ * labelled (so a human can tell it from an agent the board knows), an agent that
+ * HAS a row appears ONCE as a row, and the section disappears when there is
+ * nothing unregistered to say — which is every board that never runs a bare
+ * attach.
+ */
+describe("TeamPanel — live sessions that have no row", () => {
+  it("lists an unregistered session with its label and the SAME chat entry a row has", async () => {
+    const user = userEvent.setup();
+    const props = renderPanel({
+      sessions: [{ name: "pi-1479", harness: "pi-extension", pid: 1479 }],
+    });
+    const section = screen.getByRole("group", { name: "Live sessions" });
+    expect(within(section).getByText("pi-1479")).toBeDefined();
+    expect(within(section).getByText("unregistered session")).toBeDefined();
+    expect(within(section).getByText(/pi-extension/)).toBeDefined();
+    expect(within(section).getByText(/pid 1479/)).toBeDefined();
+
+    await user.click(within(section).getByRole("button", { name: "Chat with pi-1479" }));
+    expect(props.onOpenChat).toHaveBeenCalledWith("pi-1479");
+  });
+
+  it("shows an agent that HAS a row ONCE — as a row, never twice", () => {
+    // Both spellings: a name is an identifier case-insensitively (ADR-0008
+    // item 3), so neither may grow a second entry beside the row.
+    renderPanel({ sessions: [{ name: "ProbeWorker" }, { name: " probeWorker " }] });
+    expect(screen.queryByRole("group", { name: "Live sessions" })).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("hides the section when every live socket has a row, and when none is passed", () => {
+    renderPanel({
+      sessions: [{ name: "Ada" }, { name: "ProbeWorker" }, { name: "ProbeIdle" }],
+    });
+    expect(screen.queryByRole("group", { name: "Live sessions" })).toBeNull();
+    cleanup();
+    // A host that reads no roster passes nothing: the panel is what it was.
+    renderPanel();
+    expect(screen.queryByRole("group", { name: "Live sessions" })).toBeNull();
+  });
+
+  it("offers nothing but the chat — a session is shown, never written", () => {
+    renderPanel({ sessions: [{ name: "pi-1500" }] });
+    const section = screen.getByRole("group", { name: "Live sessions" });
+    expect(within(section).getAllByRole("button")).toHaveLength(1);
+    expect(within(section).queryByRole("switch")).toBeNull();
+    expect(within(section).queryByText(/notify/i)).toBeNull();
+    // Harness/pid are omitted, never invented, when the board reports none.
+    expect(within(section).queryByText(/pid/)).toBeNull();
   });
 });
 

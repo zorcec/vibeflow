@@ -50,6 +50,7 @@ import {
   TeamPanel,
   useAgents,
   useFrontDoorAgent,
+  useLiveSessions,
 } from "@vibeflow-tools/ui/kanban";
 import type { ChatTransport } from "@vibeflow-tools/ui/kanban";
 import { createLocalStreamTransport } from "./stream-transport.js";
@@ -1909,6 +1910,16 @@ function BoardApp() {
   // headers (the local server has no auth) — so the header's count, the chip
   // and the roster in the panel can never disagree.
   const agentsApi = useAgents({ endpoint: "/api/v0/agents" });
+  // The board's LIVE SESSIONS — sockets the registry has no row for (ticket
+  // o7o4oj8sn3djgfr0j3wavbuq). Read from the roster the deleted Watching badge
+  // used, and ONLY while the panel is open: a closed panel makes no request, so
+  // the board's "no traffic while nothing is happening" property survives. The
+  // local server has no auth, so no headers — the hosted board passes its scope
+  // header to the same hook with its own `/api/v0` endpoint.
+  const liveSessions = useLiveSessions({
+    endpoint: "/api/notifications/subscribers",
+    enabled: teamOpen,
+  });
 
   /**
    * "Queued N tickets" (P2-2, hpgyflru9hi11qvlin9g3nx6) — counted from the task
@@ -2158,6 +2169,10 @@ function BoardApp() {
           // The panel's chat button opens the SAME 1-1 chat the Watching row
           // does — one entry point, so the two cannot diverge.
           onOpenChat={(agentName) => void openAgentChatFor(agentName)}
+          // A socket with no row is still chatable, and it is the ONE job the
+          // deleted Watching badge still had (ticket o7o4oj8sn3djgfr0j3wavbuq).
+          // Nothing is written: the panel only compares what it was handed.
+          sessions={liveSessions.sessions}
           onClearRefusal={agentsApi.clearRefusal}
           onClose={() => setTeamOpen(false)}
           adSlot={<LocalTeamAd />}

@@ -4,12 +4,13 @@
  * The Team panel (ADR-0009; tickets plzvokfp, mdih5iqhx) — ONE component for
  * BOTH boards (ADR-0008 item 6; ticket qns74pma).
  *
- * It lives in the design system, beside the header chip and the Watching badge,
- * because a local board and a hosted board show the same roster of the same
- * wire rows over the same endpoint (`/api/v0/agents`); a second copy is how the
- * two quietly diverge. The only thing a host decides differently is the footer
- * slot ({@link TeamPanelProps.adSlot}) — the local board advertises the online
- * board there, the hosted one passes nothing.
+ * It lives in the design system, beside the header chip, because a local board
+ * and a hosted board show the same roster of the same wire rows over the same
+ * endpoint (`/api/v0/agents`); a second copy is how the two quietly diverge. The
+ * only thing a host decides differently is the footer slot
+ * ({@link TeamPanelProps.adSlot}) — the local board advertises the online board
+ * there, the hosted one passes nothing — and the endpoint its live sessions are
+ * read from ({@link TeamPanelProps.sessions}).
  *
  * Presentational by design: it renders what `useAgents` read and calls back for
  * every act. The rules it must NOT enforce itself are the ones the board already
@@ -17,7 +18,7 @@
  * a UI that refuses first would hide the refusal a CLI or a second tab still
  * gets. So the panel OFFERS, the board REFUSES, and the refusal is shown verbatim.
  *
- * Four things it makes visible instead of discovering them as errors:
+ * Five things it makes visible instead of discovering them as errors:
  *  1. the NAME is the identifier — the add form says so before you type, and the
  *     footer says a name that is already STREAMING cannot be taken over by a
  *     second machine (the socket refuses the newcomer, `AGENT_ALREADY_LIVE`);
@@ -26,7 +27,11 @@
  *  3. a streaming agent is not removable — the row says "stop it first";
  *  4. every act has ONE copyable CLI command, because the panel is a convenience
  *     and the command is the durable path (a hosted board and a laptop board
- *     accept the same operation; only the endpoint differs).
+ *     accept the same operation; only the endpoint differs);
+ *  5. a LIVE SESSION with no row is listed as such, with the same chat entry a
+ *     row has — the one job the deleted Watching badge still had (ticket
+ *     o7o4oj8sn3djgfr0j3wavbuq). It is shown, never written: a session is a
+ *     socket, and presence stays computed (ADR-0008 item 2).
  */
 
 import * as React from "react";
@@ -40,6 +45,7 @@ import {
   X,
 } from "lucide-react";
 import type { TeamAgent, TeamRefusal } from "./use-agents";
+import type { LiveSession } from "./use-live-sessions";
 
 export interface TeamPanelProps {
   agents: TeamAgent[];
@@ -53,6 +59,19 @@ export interface TeamPanelProps {
   onToggleNotify: (agentId: string, notify: boolean) => Promise<boolean>;
   /** Open the 1-1 chat for a worker — the deliberate path, never a broadcast. */
   onOpenChat: (agentName: string) => void;
+  /**
+   * The board's LIVE SESSIONS: sockets, not rows (ticket o7o4oj8sn3djgfr0j3wavbuq).
+   *
+   * The host reads them from the same roster the header's Watching badge used
+   * (`/api/notifications/subscribers` locally, its scoped `/api/v0` twin hosted)
+   * — the endpoint stays the HOST's decision, because the two boards serve
+   * different spellings of the same thing. `undefined` means "this board reads
+   * no roster" and renders nothing; the panel never fetches and never polls.
+   *
+   * `useLiveSessions` is the shared reader, and this prop is plain data, so the
+   * panel stays presentational: it compares the two lists and draws the result.
+   */
+  sessions?: readonly LiveSession[];
   onClearRefusal: () => void;
   onClose: () => void;
   /**
@@ -147,6 +166,15 @@ const identityStyle: React.CSSProperties = {
   minWidth: 0,
 };
 
+/** The identifier itself: ellipsised, never wrapped — it is what we are showing. */
+const nameStyle: React.CSSProperties = {
+  fontWeight: 600,
+  color: "var(--t-text)",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
+
 /** All four actions in ONE non-shrinking group, so they wrap as a unit. */
 const actionsStyle: React.CSSProperties = {
   display: "flex",
@@ -216,6 +244,23 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
       setBusy(null);
     }
   };
+
+  /**
+   * The board's LIVE SESSIONS minus the roster's rows — the set the deleted
+   * Watching badge showed and the panel used to hide (ticket
+   * o7o4oj8sn3djgfr0j3wavbuq).
+   *
+   * ONE NAME, ONE ENTRY: an agent that HAS a row renders ONCE, as a row. The
+   * comparison is case-insensitive because a name is an identifier
+   * case-insensitively on both boards (ADR-0008 item 3) — a socket presenting
+   * "ada" while the row says "Ada" is that same agent, and a case difference
+   * must not grow a second entry. Empty names are noise, never a session.
+   */
+  const rowNames = new Set(props.agents.map((agent) => agent.name.trim().toLowerCase()));
+  const liveSessions = (props.sessions ?? []).filter((session) => {
+    const key = session.name.trim().toLowerCase();
+    return key !== "" && !rowNames.has(key);
+  });
 
   return (
     // A `div`, not an `aside`: `role="dialog"` is not allowed on `aside`
@@ -336,15 +381,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                 />
                 <div style={identityStyle}>
                   <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        color: "var(--t-text)",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
+                    <span style={nameStyle}>
                       {agent.name}
                     </span>
                     {isOrchestrator && (
@@ -466,6 +503,106 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
             );
           })}
         </ul>
+      )}
+
+      {/*
+        THE LIVE SESSIONS (ticket o7o4oj8sn3djgfr0j3wavbuq) — a socket with no
+        row is still an agent a human can chat to, and the panel is the only
+        roster left (ADR-0008 item 5: the Watching badge that used to show these
+        is deleted). Rendered AFTER the rows, never instead of them, and HIDDEN
+        whenever every live socket already has a row: a board with no stray
+        session looks exactly as it did before this section existed.
+
+        NOTHING IS WRITTEN: there is no add, no promote, no remove and no wake
+        switch here — a session is not a row and cannot become one from the UI
+        (presence stays computed, ADR-0008 item 2). The one act it offers is the
+        SAME chat entry a row has, because that is the whole point of being
+        visible.
+      */}
+      {liveSessions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Live sessions"
+          data-section="live-sessions"
+          style={{ marginTop: 10 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <span style={{ fontWeight: 600, color: "var(--t-text)" }}>Live sessions</span>
+            <span style={{ color: "var(--t-text-faint)", fontSize: 11 }}>
+              {liveSessions.length} unregistered
+            </span>
+          </div>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+            {liveSessions.map((session) => (
+              <li key={session.name} style={rowStyle}>
+                <span
+                  aria-hidden="true"
+                  title="online"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 99,
+                    background: dotColor(true),
+                    flexShrink: 0,
+                  }}
+                />
+                <div style={identityStyle}>
+                  <span style={nameStyle}>{session.name}</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 4,
+                      marginTop: 2,
+                      fontSize: 10.5,
+                      color: "var(--t-text-faint)",
+                    }}
+                  >
+                    {session.harness !== undefined && (
+                      <span>
+                        {session.harness}
+                        {session.pid !== undefined ? ` · pid ${session.pid}` : ""}
+                      </span>
+                    )}
+                    {session.harness === undefined && session.pid !== undefined && (
+                      <span>pid {session.pid}</span>
+                    )}
+                    {/* The LABEL the ticket asks for: a human must be able to tell
+                        this entry from an agent the board actually knows, or the
+                        roster silently means two different things again. */}
+                    <span
+                      title="A live socket with no row on this board — it registers nothing by design"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        fontSize: 10,
+                        padding: "1px 5px",
+                        borderRadius: 99,
+                        border: "1px solid var(--t-border)",
+                        color: "var(--t-text-muted)",
+                      }}
+                    >
+                      unregistered session
+                    </span>
+                  </div>
+                </div>
+
+                <div style={actionsStyle}>
+                  <button
+                    type="button"
+                    title={`Open the chat with ${session.name}`}
+                    aria-label={`Chat with ${session.name}`}
+                    onClick={() => props.onOpenChat(session.name)}
+                    style={actionStyle}
+                  >
+                    <MessageSquare size={12} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <form

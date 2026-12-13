@@ -4,12 +4,15 @@
  * — and a real Chromium opening the session from the TEAM panel.
  *
  * (Until ticket g0m65q4f this opened from the header's Watching badge; the badge
- * is gone and the Team panel is the roster, so the entry point moved with it.)
+ * is gone and the Team panel is the roster, so the entry point moved with it —
+ * and since ticket o7o4oj8sn3djgfr0j3wavbuq the panel has a "Live sessions"
+ * section for a socket that never registers a row, which is exactly this case: a
+ * pi attach under an ALIAS registers nothing by design.)
  *
  * WHY THIS EXISTS ON TOP OF THE TWO E2E FILES: those prove the API contract
  * (register, click through HTTP, frames, close ≠ kill). Only a browser proves
- * the thing the owner actually asked for: the agent APPEARS in the popover, the
- * row is clickable, the panel opens on it, and the text streams into that panel.
+ * the thing the owner actually asked for: the session APPEARS in the panel, its
+ * chat entry is clickable, the chat opens on it, and the text streams into it.
  * Everything below that line was untested when this file was written.
  *
  * No paid provider: the fake model answers every request with a fixed line.
@@ -178,14 +181,13 @@ describe("pi extension in a browser: the row appears, the row streams", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  // SKIPPED, not deleted: the badge was the only place a SESSION could be seen.
-  // A pi attach that presents an ALIAS (`pi-1479`) registers NO row by design
-  // (register-attach.ts: an alias names this process, a name names an agent), so
-  // the Team panel — which lists registry ROWS — cannot show it. The badge listed
-  // live sockets, which is why this test passed before g0m65q4f. The panel has to
-  // grow a "live sessions" section before this can be re-enabled; filed as its own
-  // ticket rather than quietly dropped.
-  it.skip(
+  // RE-ENABLED (ticket o7o4oj8sn3djgfr0j3wavbuq). It was skipped because the
+  // badge was the only place a SESSION could be seen: a pi attach that presents an
+  // ALIAS (`pi-1479`) registers NO row by design (`register-attach.ts`: an alias
+  // names THIS PROCESS, a name names an agent), so the Team panel — which listed
+  // registry ROWS — could not show it. The panel now grows a "Live sessions"
+  // section for exactly that socket, which is what this spec drives.
+  it(
     "the Team panel lists the pi session, opens its chat, and streams into it",
     async () => {
       await page.goto(`${BASE}/kanban`, { waitUntil: "domcontentloaded" });
@@ -194,27 +196,47 @@ describe("pi extension in a browser: the row appears, the row streams", () => {
       // was being looked at; the panel does not, so waiting for the pi session to
       // register BEFORE opening it is what makes this deterministic instead of a
       // race the old spec won by accident.
+      //
+      // AND THE POINT OF THE WHOLE TICKET: the session is LIVE in the roster and
+      // has NO row. `beforeAll` already waited for the pi name to register as a
+      // subscriber; this waits for the SOCKET to be the live one behind that
+      // row, and asserts the registry does not list the alias — if a row ever
+      // appears, this spec would go on to prove the WRONG thing (a row, not an
+      // unregistered session).
       await expect
         .poll(
           async () => {
-            const res = await page.request.get(`${BASE}/api/v0/agents`);
+            const res = await page.request.get(`${BASE}/api/notifications/subscribers`);
             const body = (await res.json().catch(() => ({}))) as {
-              agents?: Array<{ name?: string }>;
+              subscribers?: Array<{ agent?: string; streaming?: boolean }>;
             };
-            return (body.agents ?? []).some((a) => a.name === agentName);
+            const row = (body.subscribers ?? []).find((entry) => entry.agent === agentName);
+            return row?.streaming === true;
           },
           { timeout: 30_000 },
         )
         .toBe(true);
 
+      const registered = await page.request.get(`${BASE}/api/v0/agents`);
+      const registry = (await registered.json().catch(() => ({}))) as {
+        agents?: Array<{ name?: string }>;
+      };
+      expect((registry.agents ?? []).some((a) => a.name === agentName)).toBe(false);
+
       // The Team panel is the human's entry point since the Watching badge was
       // removed (ticket g0m65q4f): the header button opens the shared roster,
-      // and each row's chat button is what the badge's row used to be.
+      // and the live session's chat button is what the badge's row used to be.
       const team = page.getByRole("button", { name: /^Team/ }).first();
       await team.waitFor({ state: "visible", timeout: 20_000 });
       await team.click();
 
-      const chat = page.getByRole("button", { name: `Chat with ${agentName}` }).first();
+      // The section exists because this socket has no row, and the chat entry is
+      // the SAME one a row offers (`aria-label="Chat with <name>"`).
+      const live = page.getByRole("group", { name: "Live sessions" });
+      await live.waitFor({ state: "visible", timeout: 20_000 });
+      await live.getByText("unregistered session").waitFor({ state: "visible", timeout: 20_000 });
+
+      const chat = live.getByRole("button", { name: `Chat with ${agentName}` });
       await chat.waitFor({ state: "visible", timeout: 20_000 });
       await chat.click();
 
