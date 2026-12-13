@@ -5123,7 +5123,7 @@
       "post": {
         "operationId": "create-agent",
         "summary": "Register an agent on the board",
-        "description": "Defaults to worker. The created row answers the SAME field set as a listed one (`AGENT_WIRE_FIELDS`, `notificationFilter` included — `null` when the row stores none), so the shape cannot depend on which verb produced it (ADR-0008 item 6). Refusals: 422 AGENT_NAME_INVALID for a name that fails validation (empty after normalisation, over 64 characters, control characters) — a validation refusal, because nothing is taken; 409 AGENT_NAME_TAKEN for a real duplicate; 409 ORCHESTRATOR_EXISTS for a second orchestrator. Never a 500 from the unique index.",
+        "description": "Defaults to worker. The created row answers the SAME field set as a listed one (`AGENT_WIRE_FIELDS`, `notificationFilter` included — `null` when the row stores none), so the shape cannot depend on which verb produced it (ADR-0008 item 6). Refusals: 422 AGENT_NAME_INVALID for a name that fails validation (empty after normalisation, over 64 characters, control characters) — a validation refusal, because nothing is taken; 409 AGENT_NAME_TAKEN for a real duplicate; 409 ORCHESTRATOR_EXISTS for a second orchestrator; 409 LOCAL_TEAM_FULL on the LOCAL surface only, whose team is capped at one orchestrator + one worker (a third agent is refused at the registry writer, and a board that already holds more keeps every row — the hosted board runs an unlimited team and never answers that code). Never a 500 from the unique index.",
         "tags": [
           "Tasks"
         ],

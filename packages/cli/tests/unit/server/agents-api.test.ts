@@ -15,6 +15,7 @@ import { AGENT_WIRE_FIELDS, agentErrorStatus, listAgentsResponseSchema } from "@
 import { createAgentRoutes } from "../../../src/server/agents-api";
 import { addAgent, listAgents } from "../../../src/core/agents/registry";
 import { createTask, listTasks, updateTask } from "../../../src/core/tasks";
+import { seedAgentRows } from "../../helpers/agents-seed";
 
 function project(): string {
   return mkdtempSync(join(tmpdir(), "vf-agents-api-"));
@@ -72,9 +73,14 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
 
   it("orders rows FRONT DOOR FIRST, then by name — the contract, not an accident", () => {
     const dir = project();
-    addAgent(dir, { name: "zoe" });
-    addAgent(dir, { name: "Ada" });
-    addAgent(dir, { name: "front", role: "orchestrator" });
+    // A GRANDFATHERED registry: three rows on disk, past the local cap (ticket
+    // qns74pma). The cap refuses a new addition; it never hides one, so the
+    // served order must still be stated for more than two.
+    seedAgentRows(dir, [
+      { name: "zoe" },
+      { name: "Ada" },
+      { name: "front", role: "orchestrator" },
+    ]);
     const { res, out } = fakeRes();
     createAgentRoutes(dir).getAgents(req(), res);
     const names = (out.body as { agents: { name: string }[] }).agents.map((a) => a.name);
@@ -144,6 +150,22 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
 });
 
 describe("POST — a duplicate or a second orchestrator is a named refusal", () => {
+  it("refuses a THIRD agent as 409 LOCAL_TEAM_FULL, through the shared status map", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", role: "orchestrator" });
+    addAgent(dir, { name: "Bo" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "Cy" }), res);
+    // The local cap is the board's, so the ROUTE answers it — never the panel.
+    // 409 comes from `AGENT_ERROR_STATUS`, not from this route choosing one.
+    expect(out.status).toBe(agentErrorStatus("LOCAL_TEAM_FULL"));
+    expect(out.status).toBe(409);
+    const body = out.body as { code: string; error: string };
+    expect(body.code).toBe("LOCAL_TEAM_FULL");
+    expect(body.error).toContain("https://app.vibeflow.tools");
+    expect(listAgents(dir)).toHaveLength(2);
+  });
+
   it("refuses a BLANK name 422 AGENT_NAME_INVALID — invalid input, not a conflict", () => {
     const dir = project();
     addAgent(dir, { name: "Ada" });

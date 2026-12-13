@@ -1995,6 +1995,24 @@
             "code": "ORCHESTRATOR_EXISTS",
             "conformance": "a board has exactly one front door; promotion is how it moves"
           }
+        },
+        {
+          "name": "local-team-full",
+          "request": {
+            "method": "POST",
+            "path": "/api/v0/agents",
+            "body": {
+              "name": "Dee"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "code": "LOCAL_TEAM_FULL",
+            "conformance": "LOCAL ONLY: a local board runs one orchestrator + one worker, so a third agent is refused at the registry writer with its own code (ticket qns74pma). A board that already holds more keeps every row \u2014 the cap refuses an addition, never hides one. The hosted board has no cap, so this case is 201 there."
+          },
+          "expectCloud": {
+            "status": 201
+          }
         }
       ]
     },

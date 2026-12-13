@@ -76,6 +76,9 @@ describe("the stored row has no presence", () => {
     expect(AGENT_ERROR_CODES).toContain("ASSIGNED_TO_OTHER");
     expect(AGENT_ERROR_CODES).toContain("AGENT_NAME_INVALID");
     expect(AGENT_ERROR_CODES).toContain("AGENT_ALREADY_LIVE");
+    // The LOCAL team cap (ticket qns74pma): a named refusal with its own code,
+    // so no surface has to parse a sentence to learn the team is full.
+    expect(AGENT_ERROR_CODES).toContain("LOCAL_TEAM_FULL");
   });
 
   it("decides ONE status per refusal code (item 6)", () => {
@@ -90,6 +93,7 @@ describe("the stored row has no presence", () => {
       AGENT_STREAMING: 409,
       AGENT_ALREADY_LIVE: 409,
       ASSIGNED_TO_OTHER: 409,
+      LOCAL_TEAM_FULL: 409,
     });
     for (const code of AGENT_ERROR_CODES) {
       expect(agentErrorStatus(code), `${code} must have a status`).toBe(

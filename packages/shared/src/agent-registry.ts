@@ -120,6 +120,17 @@ export const AGENT_ERROR_CODES = [
   "AGENT_ALREADY_LIVE",
   /** `claim_next_task(override:false)` on someone else's ticket. */
   "ASSIGNED_TO_OTHER",
+  /**
+   * The LOCAL board's team is FULL — one orchestrator + one worker is the whole
+   * local team (owner, 2026-12-13). Refused by the local registry writer, never
+   * by a UI, and only for a NEW row: an existing registry that already holds
+   * more than the cap keeps every row it has (grandfathered — the cap refuses an
+   * addition, it never deletes or hides one).
+   *
+   * LOCAL ONLY. The hosted board runs an unlimited team, so its create route
+   * never answers this code and the cap must not be ported there.
+   */
+  "LOCAL_TEAM_FULL",
 ] as const;
 export type AgentErrorCode = (typeof AGENT_ERROR_CODES)[number];
 
@@ -141,7 +152,27 @@ export const AGENT_ERROR_STATUS: Readonly<Record<AgentErrorCode, number>> = {
   AGENT_STREAMING: 409,
   AGENT_ALREADY_LIVE: 409,
   ASSIGNED_TO_OTHER: 409,
+  // 409, like every other "the board is already in that state" refusal: the
+  // request is valid, this board's team simply cannot take another row.
+  LOCAL_TEAM_FULL: 409,
 };
+
+/**
+ * THE LOCAL TEAM CAP: one orchestrator + one worker (owner, 2026-12-13).
+ *
+ * A local board is one machine and one checkout, so the team it can actually
+ * run is a pair — a front door and a worker. The cap is enforced by the LOCAL
+ * registry writer (`packages/cli/src/core/agents/registry.ts#addAgent`), which
+ * the local `POST /api/v0/agents` goes through, and by nothing else: a UI that
+ * refused first would hide the refusal a CLI or a second tab still gets.
+ *
+ * It refuses a NEW addition only. Grandfathering is deliberate: a registry that
+ * already holds three rows keeps all three — the cap is not a migration, and
+ * silently deleting or hiding an agent a human created is the worse failure.
+ *
+ * The HOSTED board has no cap; the online board is where the full team runs.
+ */
+export const LOCAL_TEAM_MAX_AGENTS = 2;
 
 /** The HTTP status for a registry refusal. Never a surface's own choice. */
 export function agentErrorStatus(code: AgentErrorCode): number {

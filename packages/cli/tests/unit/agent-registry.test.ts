@@ -22,6 +22,7 @@ import {
   updateAgent,
 } from "../../src/core/agents/registry";
 import { PROTO_DIR } from "../../src/core/types";
+import { seedAgentRow, seedAgentRows } from "../helpers/agents-seed";
 
 function project(): string {
   return mkdtempSync(join(tmpdir(), "vf-agents-"));
@@ -106,11 +107,13 @@ describe("adding an agent", () => {
 
   it("orders the list front door first, then by name (case-insensitively)", () => {
     const dir = project();
+    // Three rows on a board that is PAST the local cap: a grandfathered
+    // registry (ticket qns74pma) — the cap refuses a new addition, it never
+    // hides or deletes an existing one, so ordering must still work with more
+    // than two.
     // Insertion order deliberately disagrees with the answer, so this cannot
     // pass by accident on write order.
-    addAgent(dir, { name: "zoe" });
-    addAgent(dir, { name: "Ada" });
-    addAgent(dir, { name: "front" });
+    seedAgentRows(dir, [{ name: "zoe" }, { name: "Ada" }, { name: "front" }]);
     promoteAgent(dir, findAgentByName(dir, "front")!.id);
     expect(listAgents(dir).map((a) => a.name)).toEqual(["front", "Ada", "zoe"]);
     // Recasing must not move a row: the comparison is on the lowercased form.
@@ -126,8 +129,13 @@ describe("adding an agent", () => {
     // the local writer must say the same thing for the same act.
     expect(addAgent(dir, { name: "Lead", role: "orchestrator" }).notify).toBe(true);
     expect(addAgent(dir, { name: "Ada", role: "worker" }).notify).toBe(false);
-    // An explicit value wins over the role default, in both directions.
-    expect(addAgent(dir, { name: "Quiet", role: "worker", notify: true }).notify).toBe(true);
+    // An explicit value wins over the role default. A SECOND board, because the
+    // local team is capped at two (ticket qns74pma) and this is about the
+    // default, not about capacity.
+    const explicit = project();
+    expect(
+      addAgent(explicit, { name: "Quiet", role: "worker", notify: true }).notify,
+    ).toBe(true);
   });
 
   it("allows an orchestrator only on a board that has none", () => {
@@ -224,5 +232,60 @@ describe("removal is explicit and reversible by re-adding", () => {
     removeAgent(dir, "Ada");
     expect(getOrchestrator(dir)).toBeNull();
     expect(existsSync(agentsPath(dir))).toBe(true);
+  });
+});
+
+/**
+ * THE LOCAL TEAM CAP (owner, 2026-12-13; ticket qns74pma): one orchestrator +
+ * one worker, refused by the WRITER the local `POST /api/v0/agents` goes
+ * through, and grandfathered — a board that already holds more keeps every row.
+ */
+describe("the local team cap — one orchestrator + one worker", () => {
+  it("refuses a THIRD agent with the named code, and says where the full team runs", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", role: "orchestrator" });
+    addAgent(dir, { name: "Bo" });
+    let refusal: AgentRegistryError | null = null;
+    try {
+      addAgent(dir, { name: "Cy" });
+    } catch (err) {
+      refusal = err as AgentRegistryError;
+    }
+    // A NAMED code, not a sentence: the CLI, the route and the panel can all
+    // branch on it without parsing prose.
+    expect(refusal?.code).toBe("LOCAL_TEAM_FULL");
+    // The message names the cap AND the way out — a refusal that only says "no"
+    // leaves the human with nothing to do next.
+    expect(refusal?.message).toContain("one orchestrator + one worker");
+    expect(refusal?.message).toContain("https://app.vibeflow.tools");
+    // Nothing was written by the refused call.
+    expect(listAgents(dir)).toHaveLength(2);
+  });
+
+  it("GRANDFATHERS a board that already holds three: 3 listed, a 4th refused", () => {
+    const dir = project();
+    // A pre-cap board (or a restored backup): three rows on disk already.
+    seedAgentRows(dir, [
+      { name: "Ada", role: "orchestrator" },
+      { name: "Bo" },
+      { name: "Cy" },
+    ]);
+    expect(listAgents(dir)).toHaveLength(3);
+    expect(code(() => addAgent(dir, { name: "Dee" }))).toBe("LOCAL_TEAM_FULL");
+    // The cap refuses an ADDITION; it never deletes or hides an existing row.
+    expect(listAgents(dir).map((a) => a.name)).toEqual(
+      expect.arrayContaining(["Ada", "Bo", "Cy"]),
+    );
+    expect(listAgents(dir)).toHaveLength(3);
+  });
+
+  it("opens up again when a row is removed", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", role: "orchestrator" });
+    addAgent(dir, { name: "Bo" });
+    expect(code(() => addAgent(dir, { name: "Cy" }))).toBe("LOCAL_TEAM_FULL");
+    removeAgent(dir, "Bo");
+    expect(addAgent(dir, { name: "Cy" }).name).toBe("Cy");
+    expect(listAgents(dir)).toHaveLength(2);
   });
 });

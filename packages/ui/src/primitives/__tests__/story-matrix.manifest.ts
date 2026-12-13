@@ -370,6 +370,17 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     ],
   },
     {
+    component: "TeamPanel",
+    storyFile: "stories/kanban/team-panel.stories.tsx",
+    title: "Design System/Kanban/TeamPanel",
+    stories: [
+      { name: "HostedBoard", covers: "the hosted board's roster with no advertisement — the identical component, no slot" },
+      { name: "LocalBoard", covers: "the local board's footer slot: one line naming the online board as where a full team runs" },
+      { name: "FullTeam", covers: "the local cap's LOCAL_TEAM_FULL refusal rendered verbatim, with every existing row still listed (grandfathered)" },
+      { name: "Empty", covers: "an empty board says what an agent is for and prints the command that adds one" },
+    ],
+  },
+  {
     component: "AgentFrontDoorChip",
     storyFile: "stories/kanban/agent-front-door-chip.stories.tsx",
     title: "Design System/Kanban/AgentFrontDoorChip",

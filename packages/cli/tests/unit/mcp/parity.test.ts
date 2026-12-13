@@ -35,6 +35,7 @@ import {
 import type { Task } from "../../../src/core/types.js";
 import { readConfig, writeConfig } from "../../../src/core/config.js";
 import { addAgent } from "../../../src/core/agents/registry.js";
+import { seedAgentRow } from "../../helpers/agents-seed.js";
 
 /**
  * The verify engine shells out to Playwright. Mocked here so a dry run that
@@ -186,8 +187,11 @@ describe("dryRun parity", () => {
     // worker — and none of that may leak into the other parity cases, which
     // assume a one-agent board and a two-task store.
     steer_agent: () => {
-      addAgent(testDir, { name: "Bilbo" });
-      addAgent(testDir, { name: "Carl", role: "orchestrator" });
+      // Two rows are SEEDED, not created: the board already holds one agent
+      // below (`Ana`), so this role tree is the GRANDFATHERED case — a board
+      // past the local cap (ADR-0009, ticket qns74pma) keeps every row it has.
+      seedAgentRow(testDir, { name: "Bilbo" });
+      seedAgentRow(testDir, { name: "Carl", role: "orchestrator" });
       writeConfig(testDir, { ...readConfig(testDir), stream: { extension: true, input: "on" } });
       savedActor = process.env.VIBEFLOW_ACTOR;
       process.env.VIBEFLOW_ACTOR = "Carl";

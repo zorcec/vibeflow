@@ -62,6 +62,7 @@ export {
   AGENT_ERROR_CODES,
   AGENT_ERROR_STATUS,
   AGENT_WIRE_FIELDS,
+  LOCAL_TEAM_MAX_AGENTS,
   ROLE_NOTIFY_DEFAULT,
   defaultNotifyForRole,
   attachRegistration,

@@ -47,6 +47,8 @@ import {
   AgentStreamChat,
   openStreamChat,
   queuedTicketCount,
+  TeamPanel,
+  useAgents,
   useFrontDoorAgent,
 } from "@vibeflow-tools/ui/kanban";
 import type { ChatTransport } from "@vibeflow-tools/ui/kanban";
@@ -340,6 +342,37 @@ export function App() {
   return <BoardApp />;
 }
 
+/**
+ * The LOCAL board's footer slot in the shared Team panel (ticket qns74pma).
+ *
+ * The panel is the SAME component on both boards; the only per-host difference
+ * is this slot. A local board runs one orchestrator + one worker, so a full team
+ * is the online board's job — one line, no hype, one link, and no modal: the
+ * panel is exactly where the cap gets questioned, so it is where it is answered.
+ */
+function LocalTeamAd(): React.ReactElement {
+  return (
+    <p
+      style={{
+        margin: "10px 0 0",
+        fontSize: 10.5,
+        lineHeight: 1.5,
+        color: "var(--t-text-faint)",
+      }}
+    >
+      one orchestrator + one worker here; the online board runs a full team —{" "}
+      <a
+        href="https://app.vibeflow.tools"
+        target="_blank"
+        rel="noreferrer"
+        style={{ color: "var(--t-agent)" }}
+      >
+        app.vibeflow.tools
+      </a>
+    </p>
+  );
+}
+
 function BoardApp() {
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -350,6 +383,10 @@ function BoardApp() {
     tab: "details",
   });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  // The Team panel (ADR-0009; ticket qns74pma) — the SAME shared component the
+  // hosted board renders, over the same `/api/v0/agents` endpoint. The only
+  // local-only part is the footer slot: this board advertises the online one.
+  const [teamOpen, setTeamOpen] = React.useState(false);
   const [whatsNew, setWhatsNew] = React.useState<{
     open: boolean;
     startMode: "whatsnew" | "full";
@@ -1865,6 +1902,10 @@ function BoardApp() {
   // The board's front door (ADR-0008 item 5) — one shared hook, no polling, and
   // null whenever the board has not chosen one (the Watching badge then applies).
   const frontDoor = useFrontDoorAgent({ endpoint: "/api/v0/agents" });
+  // The panel's data: the SAME endpoint the front-door chip reads, with no
+  // headers (the local server has no auth) — so the header's count, the chip
+  // and the roster in the panel can never disagree.
+  const agentsApi = useAgents({ endpoint: "/api/v0/agents" });
 
   /**
    * "Queued N tickets" (P2-2, hpgyflru9hi11qvlin9g3nx6) — counted from the task
@@ -1919,6 +1960,12 @@ function BoardApp() {
         }}
         extraActions={
           <>
+            <HeaderActionButton
+              id="btn-team-panel"
+              title="Team — agents on this board"
+              onClick={() => setTeamOpen((open) => !open)}
+              label={`Team ${agentsApi.agents.length}`}
+            />
             <HeaderActionButton
               id="changelog-btn"
             title="View changelog"
@@ -2095,6 +2142,25 @@ function BoardApp() {
           </div>
         )}
       </div>
+
+      {teamOpen && (
+        <TeamPanel
+          agents={agentsApi.agents}
+          orchestrator={agentsApi.orchestrator}
+          loading={agentsApi.loading}
+          refusal={agentsApi.refusal}
+          onAdd={agentsApi.add}
+          onPromote={agentsApi.promote}
+          onRemove={agentsApi.remove}
+          onToggleNotify={agentsApi.setNotify}
+          // The panel's chat button opens the SAME 1-1 chat the Watching row
+          // does — one entry point, so the two cannot diverge.
+          onOpenChat={(agentName) => void openAgentChatFor(agentName)}
+          onClearRefusal={agentsApi.clearRefusal}
+          onClose={() => setTeamOpen(false)}
+          adSlot={<LocalTeamAd />}
+        />
+      )}
 
       {showLostConnectionOverlay &&
         createPortal(

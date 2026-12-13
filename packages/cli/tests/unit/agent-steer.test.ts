@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planSteer, steerAgentCall, STEER_LOCAL_PATH } from "../../src/core/agents/steer.js";
 import { addAgent } from "../../src/core/agents/registry.js";
+import { seedAgentRow } from "../helpers/agents-seed.js";
 import { assignTaskToAgent } from "../../src/core/agents/assignments.js";
 import { readConfig, writeConfig } from "../../src/core/config.js";
 import { createTask } from "../../src/core/operations.js";
@@ -78,7 +79,11 @@ beforeEach(async () => {
   // project's own input permission ON — the same setting the human chat needs.
   addAgent(projectDir, { name: "Carl", role: "orchestrator" });
   addAgent(projectDir, { name: "Bilbo" });
-  addAgent(projectDir, { name: "Dora" });
+  // A THIRD row is SEEDED: the local team is capped at one orchestrator + one
+  // worker (ADR-0009, ticket qns74pma), and this suite needs a second worker to
+  // tell "a peer" from "the front door". A board past the cap is the
+  // GRANDFATHERED case — every row it already holds keeps working.
+  seedAgentRow(projectDir, { name: "Dora" });
   writeConfig(projectDir, { ...readConfig(projectDir), stream: { extension: true, input: "on" } });
   await createTask(ctx, { title: "Bilbo's ticket", status: "in-progress" });
 });

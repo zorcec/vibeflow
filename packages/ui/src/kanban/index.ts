@@ -124,6 +124,19 @@ export type {
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
 export { AgentFrontDoorChip } from "./components/AgentFrontDoorChip";
+// The Team panel and its data hook (ADR-0009, ADR-0008 item 6; ticket qns74pma).
+// ONE component for both boards: the props are plain data + callbacks, and the
+// only per-host difference is the optional footer `adSlot` the local board
+// fills with the online-version line.
+export { TeamPanel } from "./components/TeamPanel";
+export type { TeamPanelProps } from "./components/TeamPanel";
+export { useAgents, readTeamRefusal } from "./components/use-agents";
+export type {
+  TeamAgent,
+  TeamRefusal,
+  UseAgentsOptions,
+  UseAgentsResult,
+} from "./components/use-agents";
 export { useFrontDoorAgent } from "./components/use-front-door";
 export type { UseFrontDoorOptions } from "./components/use-front-door";
 export type {

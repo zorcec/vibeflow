@@ -39,6 +39,7 @@ import {
   agentNameKey,
   compareAgentsForList,
   defaultNotifyForRole,
+  LOCAL_TEAM_MAX_AGENTS,
   normalizeAgentName,
   type AgentErrorCode,
   type AgentRole,
@@ -209,6 +210,25 @@ export function addAgent(projectDir: string, input: AddAgentOptions): AgentRow {
 
   const doc = readRegistry(projectDir);
   assertNameFree(doc.agents, name);
+
+  // THE LOCAL TEAM CAP (ADR-0009; owner, 2026-12-13): one orchestrator + one worker, and
+  // the ONLINE board is where a bigger team runs. Enforced HERE, in the one
+  // writer the local `POST /api/v0/agents` goes through, so a CLI add, a board
+  // add and a second tab cannot disagree about what this board holds — the
+  // panel OFFERS, the board REFUSES (ADR-0009).
+  //
+  // GRANDFATHERING, deliberately: the test is on the NEW addition, never on the
+  // existing rows. A registry that already holds three keeps all three; the cap
+  // refuses the next one and never deletes or hides an agent a human created.
+  //
+  // LOCAL ONLY: a hosted board runs an unlimited team, so the hosted create
+  // route does not (and must not) answer this code.
+  if (doc.agents.length >= LOCAL_TEAM_MAX_AGENTS) {
+    throw new AgentRegistryError(
+      "LOCAL_TEAM_FULL",
+      `This board runs a local team of one orchestrator + one worker (${LOCAL_TEAM_MAX_AGENTS} agents), and it is full. Existing agents stay listed — remove one with \`vibeflow agents remove <name>\` to make room, or run a full team on the online board at https://app.vibeflow.tools.`,
+    );
+  }
 
   const role: AgentRole = input.role ?? "worker";
   if (role === "orchestrator" && doc.agents.some((a) => a.role === "orchestrator")) {

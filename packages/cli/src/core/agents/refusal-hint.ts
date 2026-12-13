@@ -48,6 +48,8 @@ export const AGENT_REFUSAL_HINT: Readonly<Record<AgentErrorCode, string>> = {
     "One name is one agent: `vibeflow agents list` shows the session that holds it — stop that one (Ctrl-C in its terminal) or present a different `--name` here.",
   ASSIGNED_TO_OTHER:
     "That ticket already has an owner: pass `override` to claim it deliberately, or reassign the ticket first.",
+  LOCAL_TEAM_FULL:
+    "A local board runs one orchestrator + one worker and refuses a third; existing agents stay listed. Remove one (`vibeflow agents remove <name>`) or run a full team on the online board — https://app.vibeflow.tools.",
 };
 
 /**
