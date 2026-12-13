@@ -385,3 +385,24 @@ export function computeBackfillPlan(tasks: BackfillTask[]): ReorderPatch[] {
   }
   return patches;
 }
+
+/**
+ * Browser tab title for the kanban board.
+ *
+ * Project-first order (`"<Project> — Vibeflow Board"`) so the unique part
+ * stays visible when the browser truncates tab titles — brand-first
+ * (`"Vibeflow — <Project> — Board"`) buries the project where tabs cut it
+ * off. The static server shells (`Vibeflow — Board` / `Vibeflow — Board
+ * (dev)`) remain the fallback before the client learns the project name via
+ * `/api/project`. Capitalization mirrors the header (`Header.tsx`): first
+ * letter upper-cased, the rest untouched.
+ */
+export function formatBoardTitle(
+  projectName: string | null | undefined,
+  opts?: { dev?: boolean },
+): string {
+  const raw = (projectName ?? "").trim();
+  const display = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
+  const base = display ? `${display} — Vibeflow Board` : "Vibeflow — Board";
+  return opts?.dev ? `${base} (dev)` : base;
+}
