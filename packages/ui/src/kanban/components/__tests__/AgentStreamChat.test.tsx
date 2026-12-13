@@ -141,13 +141,17 @@ describe("AgentStreamChat", () => {
 
   it("reopens on the conversation this agent already had", async () => {
     // Owner, 2026-12-10: what was sent and received must survive the panel.
+    // The two content waits below carry an explicit budget: this case does two
+    // round trips (render, unmount, render again) through a fake transport, and
+    // Testing Library's 1 s default is what timed it out under the five-lane
+    // gate (o870o58w) — the assertion, not the clock, is the test.
     const first = fakeTransport();
     const view = render(
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={first.transport} onClose={() => {}} />,
     );
     first.push([frame(1, "what the owner said", "user")]);
     first.push([frame(2, "what the agent answered")]);
-    await screen.findByText("what the agent answered");
+    await screen.findByText("what the agent answered", {}, { timeout: 5_000 });
     view.unmount();
 
     // Reopened — a FRESH component with an empty transport, exactly what a
@@ -162,9 +166,9 @@ describe("AgentStreamChat", () => {
     // The board replays the same window on reconnect; seq dedupe means the
     // rehydrated lines are not printed twice.
     second.push([frame(1, "what the owner said", "user"), frame(2, "what the agent answered")]);
-    await screen.findByText("what the agent answered");
+    await screen.findByText("what the agent answered", {}, { timeout: 5_000 });
     expect(transcriptTexts().filter((t) => t === "what the agent answered")).toHaveLength(1);
-  });
+  }, 20_000);
 
   it("keeps an EARLIER chat as history when the board opens a new one", async () => {
     const first = fakeTransport();
