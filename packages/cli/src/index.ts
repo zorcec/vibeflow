@@ -104,7 +104,7 @@ import {
 import { unassignAgentTickets } from "./core/agents/assignments.js";
 import { delegateTask } from "./core/operations.js";
 import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
-import { resolveFrontDoor } from "@vibeflow-tools/shared";
+import { resolveFrontDoor, type AgentErrorCode } from "@vibeflow-tools/shared";
 import {
   resolveProjectRoot,
   formatProjectRootAnnouncement,
@@ -9140,6 +9140,30 @@ function refuseAgentUsage(
   process.exitCode = ExitCode.USAGE;
 }
 
+/**
+ * The hint printed under an `agents add` refusal, chosen by the REFUSAL CODE
+ * (ticket nxh5kls4v7fecaji2wehp7sm).
+ *
+ * A hint earns its second line by naming the way forward for THAT refusal.
+ * `agents add` printed the duplicate-name hint under every refusal, so the
+ * correct `ORCHESTRATOR_EXISTS` refusal ("this board already has one") was
+ * followed by an explanation of identifiers — a wrong answer to a question the
+ * user had not asked, in the exact seconds they are learning the model. Mapped
+ * by code, and a code with no hint gets ONE line rather than someone else's.
+ */
+const AGENTS_ADD_HINT: Partial<Record<AgentErrorCode, string>> = {
+  AGENT_NAME_TAKEN:
+    "Names are identifiers: an existing name means a different agent, not a second one.",
+  ORCHESTRATOR_EXISTS:
+    "One front door per board: `vibeflow agents promote <name>` demotes the current orchestrator and promotes its successor in the same write.",
+};
+
+/** The code a registry refusal carries, or undefined for anything else. */
+function agentRefusalCode(err: unknown): AgentErrorCode | undefined {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? (code as AgentErrorCode) : undefined;
+}
+
 agentsCommand
   .command("list")
   .description("List this board's registered agents, who is live, and the front door")
@@ -9305,9 +9329,11 @@ agentsCommand
             );
           }
         } catch (err) {
+          const code = agentRefusalCode(err);
           refuseAgentUsage(
             (err as Error).message,
-            "Names are identifiers: an existing name means a different agent, not a second one.",
+            (code !== undefined ? AGENTS_ADD_HINT[code] : undefined) ??
+              "vibeflow agents add --help",
             opts.json,
           );
         }
