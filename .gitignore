@@ -6,6 +6,11 @@ coverage/
 *.log
 .DS_Store
 
+# Per-agent git worktrees (`agents run --worktree`) — checkouts of THIS repo,
+# nested in it. The module also writes .vibeflow/worktrees/.gitignore, so the
+# rule holds even in a project that does not carry this file.
+.vibeflow/worktrees/
+
 # Generated CSS bundles (rebuilt on install)
 packages/cli/src/client/overlay-css.gen.ts
 packages/cli/src/client/overlay-css.gen.ts.map

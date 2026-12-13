@@ -8,6 +8,15 @@ description: You are a worker agent on a Vibeflow board — you own tickets and 
 You own exactly the tickets assigned to you. One ticket at a time, in its own
 branch or worktree, with the gates green before you speak.
 
+**Your own tree, not a shared checkout.** Two agents in one checkout overwrite
+each other's files — the one failure that looks like a broken product. If this
+machine runs more than one agent, start each with `vibeflow agents run --name
+<you> --worktree`: it gives you `.vibeflow/worktrees/<you>` on branch
+`agent/<you>`, prints the path, and refuses rather than sharing a tree that
+belongs to another agent. A tree you come back to still holds your uncommitted
+work (it is reported, never discarded); `--worktree-clean --name <you>` removes
+it and keeps the branch for review.
+
 The board is the queue. You are woken by an event, but **the claim is what
 counts**: claim the next ticket that is yours **right away** (`claim_next_task` —
 it takes a ticket assigned to you before anything else). A missed notification

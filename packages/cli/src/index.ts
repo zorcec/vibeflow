@@ -119,6 +119,12 @@ import {
 } from "./core/agents/harness-version.js";
 import { resolveBoardPointer } from "./core/agents/board-pointer.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
+import {
+  ensureAgentWorktree,
+  removeAgentWorktree,
+  worktreeLine,
+  type WorktreeReady,
+} from "./core/agents/worktree.js";
 import { checkDecomposedChild } from "./core/agents/decompose.js";
 import { delegateTask } from "./core/operations.js";
 import { resolveLivePresence } from "./core/agents/presence.js";
@@ -10332,6 +10338,14 @@ agentsCommand
   )
   .option("--local", "Talk to the local board (default when the project is local)")
   .option("--online", "Talk to the linked online board")
+  .option(
+    "--worktree",
+    "Give this agent its OWN git worktree before attaching: `.vibeflow/worktrees/<agent>` on branch `agent/<agent>` (workflow §12.1 stage 6). Requires --name. Idempotent — a returning agent finds its tree and its uncommitted work intact — and it refuses by name when that path belongs to ANOTHER agent rather than letting two agents share one tree. The path is printed so the worker can `cd` into it",
+  )
+  .option(
+    "--worktree-clean",
+    "Remove this agent's worktree (requires --name) and stop there: no attach. Refuses a tree with uncommitted changes and names --force as the deliberate override; the BRANCH is always left behind for review. Never silently deletes work",
+  )
   .option("--quiet", "Print nothing on stdout — the attach still happens")
   .option("--json", "Emit machine-readable JSON instead of the human summary")
   .action(
@@ -10347,6 +10361,8 @@ agentsCommand
           board?: string;
           local?: boolean;
           online?: boolean;
+          worktree?: boolean;
+          worktreeClean?: boolean;
           quiet?: boolean;
           json?: boolean;
         },
@@ -10415,6 +10431,97 @@ agentsCommand
             opts.json,
           );
           return;
+        }
+        // ── --worktree / --worktree-clean (workflow §12.1 stage 6) ──────
+        // Two agents in one checkout overwrite each other's files — the
+        // documented failure §12.2 names. A worktree per agent is the cheap
+        // prevention, and it is named after the agent, so it needs a name: a
+        // worktree per `cli-<pid>` would be a directory per process, which is
+        // litter, not isolation.
+        if ((opts.worktree === true || opts.worktreeClean === true) && !opts.name?.trim()) {
+          refuseAgentUsage(
+            "--worktree needs --name: the worktree and its branch are named after the agent.",
+            "vibeflow agents run --name Ana --worktree",
+            opts.json,
+          );
+          return;
+        }
+        if (opts.worktree === true && opts.worktreeClean === true) {
+          refuseAgentUsage(
+            "Pass either --worktree or --worktree-clean, not both.",
+            "vibeflow agents run --name Ana --worktree",
+            opts.json,
+          );
+          return;
+        }
+        if (opts.worktreeClean === true) {
+          // A standalone act: no board is read, no socket is opened, nothing is
+          // attached. The removal is what was asked for.
+          const cleaned = removeAgentWorktree(
+            {},
+            {
+              projectDir: boardProjectDir,
+              agent: opts.name!.trim(),
+              ...(opts.force === true ? { force: true } : {}),
+            },
+          );
+          if (!cleaned.ok) {
+            outputEnvelope({
+              ok: false,
+              code: cleaned.code,
+              message: cleaned.message,
+              suggestion: cleaned.suggestion,
+              json: opts.json,
+            });
+            process.exitCode = ExitCode.GENERAL;
+            return;
+          }
+          if (opts.json === true) {
+            outputEnvelope({
+              ok: true,
+              json: true,
+              payload: {
+                agent: opts.name!.trim(),
+                worktree: {
+                  path: cleaned.path,
+                  branch: cleaned.branch,
+                  removed: true,
+                  dirtyFiles: cleaned.dirtyFiles,
+                },
+              },
+            });
+          } else if (opts.quiet !== true) {
+            process.stdout.write(
+              `${cleaned.path} removed · branch ${cleaned.branch} kept for review\n`,
+            );
+          }
+          return;
+        }
+        // The tree is created BEFORE the socket, and before the streaming
+        // opt-out is even read: a worktree is about isolation, not about
+        // attaching, so a board that is not listening (or a project that
+        // streamed once and opted out) must not leave the agent treeless.
+        let worktree: WorktreeReady | null = null;
+        if (opts.worktree === true) {
+          const ensured = ensureAgentWorktree(
+            {},
+            { projectDir: boardProjectDir, agent: opts.name!.trim() },
+          );
+          if (!ensured.ok) {
+            outputEnvelope({
+              ok: false,
+              code: ensured.code,
+              message: ensured.message,
+              suggestion: ensured.suggestion,
+              json: opts.json,
+            });
+            process.exitCode = ExitCode.GENERAL;
+            return;
+          }
+          worktree = ensured;
+          if (opts.quiet !== true && opts.json !== true) {
+            process.stdout.write(`${worktreeLine(ensured, boardProjectDir)}\n`);
+          }
         }
         // Everything below that says "this project" means the project the
         // pointer RESOLVED (same directory unless --board named one), so the
@@ -10521,6 +10628,16 @@ agentsCommand
               input: started.input,
               target: started.target,
               line: started.line,
+              ...(worktree === null
+                ? {}
+                : {
+                    worktree: {
+                      path: worktree.path,
+                      branch: worktree.branch,
+                      created: worktree.created,
+                      dirtyFiles: worktree.dirtyFiles,
+                    },
+                  }),
             },
           });
         }
