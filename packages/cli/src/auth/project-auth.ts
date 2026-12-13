@@ -205,7 +205,14 @@ async function warnLegacyTokenOnce(): Promise<void> {
   } catch {
     return;
   }
-  console.log(
+  // STDERR, never stdout (ticket utmnjlcvwsv5ofyy51s6yu5b). This is a
+  // diagnostic about THIS process's credential resolution, not the answer:
+  // stdout must stay parseable alone — `--json` promises "empty or exactly one
+  // JSON document" (README §Machine-readable output), and the MCP stdio
+  // transport (src/mcp/stdio.ts) carries JSON-RPC frames on stdout, where a
+  // prose line is protocol corruption. The resolver is shared by both
+  // surfaces, so there is one rule here rather than a per-caller split.
+  console.error(
     "  Legacy global token is ignored — run `vibeflow login` in this project to link it.",
   );
 }

@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findEnclosingProject, resolveProjectAuth } from "../../../src/auth/project-auth.js";
+import {
+  findEnclosingProject,
+  resetLegacyTokenWarning,
+  resolveProjectAuth,
+} from "../../../src/auth/project-auth.js";
 import { writeCredential } from "../../../src/auth/credentials.js";
 import { writeProjectPointer } from "../../../src/auth/project-pointer.js";
 import { getApiUrl } from "../../../src/core/api-url.js";
@@ -170,5 +174,60 @@ describe("pointer governs the board; credential proves identity", () => {
     expect(auth.token).toBe(TOKEN);
     expect(auth.workspaceId).toBe(BOARD_A);
     expect(auth.notice).toBeNull();
+  });
+});
+
+/**
+ * Ticket utmnjlcvwsv5ofyy51s6yu5b: the legacy-token notice is a DIAGNOSTIC
+ * about this process's credential resolution, so it belongs on stderr.
+ *
+ * On stdout it broke the README's machine contract — under `--json` stdout is
+ * "empty or exactly one JSON document" (README §Machine-readable output) — and
+ * it corrupted the MCP stdio transport, whose stdout carries JSON-RPC frames
+ * only (src/mcp/stdio.ts). This suite pins the STREAM, not the wording, so a
+ * future edit cannot quietly move it back.
+ */
+describe("legacy global-token notice is a stderr diagnostic", () => {
+  let home: string;
+  let projectDir: string;
+
+  beforeEach(async () => {
+    home = await fs.mkdtemp(path.join(os.tmpdir(), "vibeflow-legacy-notice-home-"));
+    projectDir = await fs.mkdtemp(path.join(os.tmpdir(), "vibeflow-legacy-notice-proj-"));
+    vi.spyOn(os, "homedir").mockReturnValue(home);
+    resetLegacyTokenWarning();
+  });
+
+  afterEach(async () => {
+    resetLegacyTokenWarning();
+    vi.restoreAllMocks();
+    await fs.rm(home, { recursive: true, force: true });
+    await fs.rm(projectDir, { recursive: true, force: true });
+  });
+
+  it("writes the notice to stderr and never to stdout", async () => {
+    await fs.mkdir(path.join(home, ".vibeflow"), { recursive: true });
+    await fs.writeFile(path.join(home, ".vibeflow", "token"), "legacy-token", {
+      mode: 0o600,
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // A pointer-less project: local mode, and the retired global file is noticed.
+    const auth = await resolveProjectAuth(projectDir);
+
+    expect(auth.mode).toBe("local");
+    expect(error.mock.calls.flat().join("\n")).toContain(
+      "Legacy global token is ignored",
+    );
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("stays silent on both streams when no legacy file exists", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await resolveProjectAuth(projectDir);
+    expect(log).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 });
