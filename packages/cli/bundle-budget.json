@@ -22,9 +22,9 @@
       "why": "board client bundle (React 19, ADR-0019); +5,917 B from the board adopting ChatPanel — AgentStreamChat is now a thin host over it, so ChatPanel + chatMarkdown + its lucide icons enter the board bundle (ticket dag86qw8bk9wp0owwesd2s1i) — re-measured 1,161,531 B on 2026-12-09, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,155,614 → 1,184,768"
     },
     "packages/cli/dist/client/overlay-browser.js": {
-      "bytes": 1996543,
-      "budget": 2036736,
-      "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019); +944 B from mock #5a/#5b (CardActivityLine + SendToAgentButton bundle in through the overlay's ui/kanban barrel import) — re-measured 1,996,543 B on 2026-11-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,995,599 → 2,036,736"
+      "bytes": 2036774,
+      "budget": 2077696,
+      "why": "overlay client bundle (includes the shadow-root chat + annotation UI; React 19, ADR-0019); +944 B from mock #5a/#5b (CardActivityLine + SendToAgentButton bundle in through the overlay's ui/kanban barrel import) — re-measured 1,996,543 B on 2026-11-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,995,599 → 2,036,736; +40,231 B up to 2026-12-13 from the chat work that ships inside the shadow root — the image thumbnails + lightbox rules and the tool-run toggle (chat images vtpvatqpwnpy57usd6l9zga7, tool-run uup0u0s7a3o374q8ky9owp4j) plus the watching badge, all reachable through the overlay's ui/kanban barrel import (checked: the front-door chip is NOT in this bundle, so board-only UI is still staying out) — re-measured 2,036,774 B on 2026-12-13, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 2,036,736 → 2,077,696"
     },
     "packages/cli/src/client/overlay-css.gen.ts": {
       "bytes": 78556,
