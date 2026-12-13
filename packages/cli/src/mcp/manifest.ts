@@ -176,6 +176,14 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
     // input field to carry. Same rule the other read commands' --json follows.
     "agents list --json":
       "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
+    // `--board` is a PROJECT POINTER, not a per-call scope (P4-2). A tool call
+    // has no working directory to be pointed at: `list_agents` reads the
+    // project's own board (ADR-0005) and the server applies its own scope, so
+    // there is nothing for an input field to spell — and exposing a board
+    // selector over MCP would reintroduce exactly the machine-global selection
+    // the pointer rule removes.
+    "agents list --board":
+      "a PROJECT POINTER: a board id CONFIRMS the link this directory already has (a mismatch is refused, never adopted) and a directory re-roots the command onto that project. It has no MCP counterpart because a remote call has no cwd to point from — and because a board selector a client could set per call is the cross-board act ADR-0005 forbids.",
     // `demo` is a human first-run affordance: it seeds a disposable example
     // store and opens a browser (see the `demo` command entry above). Its
     // flags tune that one boot — port/host/browser opening and a reseed — and

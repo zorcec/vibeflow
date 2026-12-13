@@ -108,6 +108,7 @@ import {
   harnessVersionLabel,
   resolveHarnessVersion,
 } from "./core/agents/harness-version.js";
+import { resolveBoardPointer } from "./core/agents/board-pointer.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
 import { delegateTask } from "./core/operations.js";
 import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
@@ -9174,11 +9175,31 @@ function agentRefusalCode(err: unknown): AgentErrorCode | undefined {
 agentsCommand
   .command("list")
   .description("List this board's registered agents, who is live, and the front door")
+  .option(
+    "--board <id|dir>",
+    "Which board to read: a board id ASSERTING this project's link, or a project directory to read instead (a project pointer, never a global selector)",
+  )
   .option("--json", "Emit machine-readable JSON instead of the human table")
   .action(
-    toolAction("agents.list", async (_handle, opts: { json?: boolean }) => {
+    toolAction("agents.list", async (_handle, opts: { board?: string; json?: boolean }) => {
       capture("command_run", { surface: "cli", command: "agents list" });
-      const projectDir = resolve(".");
+      // P4-2: the board comes FROM THE PROJECT. `--board` can confirm that link
+      // or re-root the command onto another project; it can never redirect this
+      // read onto a board this directory is not linked to (a silent cross-board
+      // act is exactly what the flag must not be able to do).
+      const target = resolveBoardPointer({ flag: opts.board, cwd: resolve(".") });
+      if (!target.ok) {
+        outputEnvelope({
+          ok: false,
+          code: target.code,
+          message: target.message,
+          suggestion: target.suggestion,
+          json: opts.json,
+        });
+        process.exitCode = ExitCode.USAGE;
+        return;
+      }
+      const projectDir = target.projectDir;
       const rows = listAgents(projectDir);
       const live = new Set(
         (getStreamStore()?.listAgents() ?? [])
@@ -9200,6 +9221,13 @@ agentsCommand
               agents: rows.map((r) => ({ ...r, live: live.has(r.name) })),
               orchestrator: orchestrator?.name ?? null,
               frontDoor: front,
+              // WHICH board this listing came from, and why — the answer a
+              // caller must never have to infer (P4-2).
+              board: {
+                id: target.boardId,
+                projectDir: target.projectDir,
+                source: target.source,
+              },
             },
             null,
             2,
@@ -9207,6 +9235,9 @@ agentsCommand
         );
         return;
       }
+      // The resolved board is PRINTED, always: a listing whose board a human has
+      // to guess is how a wrong-board act goes unnoticed.
+      console.log(`Board: ${target.line}`);
       if (rows.length === 0) {
         console.log(
           "No agents registered on this board.\n" +
@@ -9745,6 +9776,10 @@ agentsCommand
     "on|off — typed input from the board into this session (default: this project's stream.input, which is off)",
   )
   .option("--force", "Attach even when this project is already attached")
+  .option(
+    "--board <id|dir>",
+    "Which board to present on: a board id ASSERTING this project's link, or a project directory to run against instead (a project pointer, never a global selector)",
+  )
   .option("--local", "Talk to the local board (default when the project is local)")
   .option("--online", "Talk to the linked online board")
   .option("--quiet", "Print nothing on stdout — the attach still happens")
@@ -9759,6 +9794,7 @@ agentsCommand
           role?: string;
           input?: string;
           force?: boolean;
+          board?: string;
           local?: boolean;
           online?: boolean;
           quiet?: boolean;
@@ -9781,6 +9817,29 @@ agentsCommand
           return;
         }
         const projectDir = root.projectDir;
+        // P4-2: `--board` is a PROJECT POINTER. With no flag this reads the
+        // pointer of the root we just validated (the behaviour P4-1 shipped);
+        // with a flag it either CONFIRMS that link or re-roots the whole command
+        // onto another project. It never adopts a foreign board id, because a
+        // command that silently walks into another board is the bug.
+        const target = resolveBoardPointer({ flag: opts.board, cwd: projectDir });
+        if (!target.ok) {
+          outputEnvelope({
+            ok: false,
+            code: target.code,
+            message: target.message,
+            suggestion: target.suggestion,
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.USAGE;
+          return;
+        }
+        const boardProjectDir = target.projectDir;
+        if (target.source === "flag-path") {
+          // Say WHICH project (and board) the attach moved to — the statement
+          // that makes a re-root explicit instead of a surprise.
+          process.stderr.write(`  board: ${target.line}\n`);
+        }
         if (opts.local === true && opts.online === true) {
           refuseAgentUsage(
             "Pass either --local or --online, not both.",
@@ -9807,7 +9866,10 @@ agentsCommand
           );
           return;
         }
-        const config = readConfig(projectDir);
+        // Everything below that says "this project" means the project the
+        // pointer RESOLVED (same directory unless --board named one), so the
+        // config, the credential and the registry all come from one place.
+        const config = readConfig(boardProjectDir);
         // The project's opt-out is the SAME switch `agents chat` obeys — one
         // setting, one meaning. `run` has no --no-stream of its own: opting out
         // is a project decision, not a per-invocation accident.
@@ -9830,7 +9892,7 @@ agentsCommand
         let url: string;
         let token: string;
         if (opts.online === true) {
-          const access = await resolveOnlineAccess(projectDir);
+          const access = await resolveOnlineAccess(boardProjectDir);
           if (access === null) {
             outputEnvelope({
               ok: false,
@@ -9860,7 +9922,7 @@ agentsCommand
           /* keep the pid-derived name */
         }
         const started = await startAgentRun({
-          projectDir,
+          projectDir: boardProjectDir,
           ...(opts.name !== undefined ? { name: opts.name } : {}),
           ...(role !== undefined ? { role: role as "worker" | "orchestrator" } : {}),
           // P4-3: measure the harness ONCE per run and hand it to the row. The
@@ -9905,6 +9967,7 @@ agentsCommand
               registered: started.registered,
               role: started.role,
               harnessVersion: started.harnessVersion,
+              board: { id: target.boardId, projectDir: target.projectDir, source: target.source },
               input: started.input,
               target: started.target,
               line: started.line,

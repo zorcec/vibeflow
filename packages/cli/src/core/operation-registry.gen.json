@@ -45,6 +45,7 @@
     },
     "agents list": {
       "flags": [
+        "--board",
         "--json"
       ],
       "positionals": []
@@ -67,6 +68,7 @@
     },
     "agents run": {
       "flags": [
+        "--board",
         "--force",
         "--input",
         "--json",
