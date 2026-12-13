@@ -9258,7 +9258,13 @@ agentsCommand
     "The agent's name — it is the identifier chat and delegate_task use",
   )
   .option("--role <role>", "orchestrator | worker (default worker)")
-  .option("--notify <on|off>", "Whether the board wakes this agent (default on)")
+  .option(
+    "--notify <on|off>",
+    // The default is BY ROLE (ticket d4ma9souslh44k6c7dy6wqh8): advertising a
+    // flat "(default on)" told a user adding a worker the opposite of what
+    // happens, which is how the two surfaces drifted apart unnoticed.
+    "Whether the board wakes this agent (default: off for a worker, on for an orchestrator)",
+  )
   .option("--json", "Emit machine-readable JSON instead of the human summary")
   .action(
     toolAction(

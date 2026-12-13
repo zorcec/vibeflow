@@ -62,11 +62,14 @@ describe("reading a registry", () => {
 });
 
 describe("adding an agent", () => {
-  it("defaults to a worker with notifications on and no stored presence", () => {
+  it("defaults to a worker that is MUTED, with no stored presence", () => {
     const dir = project();
     const row = addAgent(dir, { name: "Ana" });
     expect(row.role).toBe("worker");
-    expect(row.notify).toBe(true);
+    // By ROLE, not by surface: a worker is created muted, an orchestrator
+    // woken (ticket d4ma9souslh44k6c7dy6wqh8 — this used to be a flat `true`,
+    // which is exactly how the local and hosted writers came to disagree).
+    expect(row.notify).toBe(false);
     expect(row.harness).toBe("pi");
     expect(row.harnessVersion).toBeNull();
     expect(Object.keys(row)).not.toContain("live");
@@ -92,6 +95,16 @@ describe("adding an agent", () => {
     const dir = project();
     expect(code(() => addAgent(dir, { name: "   " }))).toBe("AGENT_NAME_TAKEN");
     expect(code(() => addAgent(dir, { name: `a${"\u0000"}b` }))).toBe("AGENT_NAME_TAKEN");
+  });
+
+  it("gives the two roles the two answers the hosted route gives", () => {
+    const dir = project();
+    // The hosted `POST /api/v0/agents` answers `notify ?? role === "orchestrator"`;
+    // the local writer must say the same thing for the same act.
+    expect(addAgent(dir, { name: "Lead", role: "orchestrator" }).notify).toBe(true);
+    expect(addAgent(dir, { name: "Ada", role: "worker" }).notify).toBe(false);
+    // An explicit value wins over the role default, in both directions.
+    expect(addAgent(dir, { name: "Quiet", role: "worker", notify: true }).notify).toBe(true);
   });
 
   it("allows an orchestrator only on a board that has none", () => {

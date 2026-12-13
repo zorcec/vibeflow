@@ -31,9 +31,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import {
   AGENT_ERROR_CODES,
-  DEFAULT_AGENT_NOTIFY,
   agentNameError,
   agentNameKey,
+  defaultNotifyForRole,
   normalizeAgentName,
   type AgentErrorCode,
   type AgentRole,
@@ -153,6 +153,11 @@ export interface AddAgentOptions extends CreateAgentInput {
  *
  * Role defaults to `worker`: adding an agent must never silently take the front
  * door. Creating an orchestrator is allowed only on a board that has none.
+ *
+ * `notify` defaults BY ROLE (`defaultNotifyForRole`) — a new worker is MUTED,
+ * a new orchestrator WOKEN — so this surface and the hosted one answer the same
+ * act the same way (ticket d4ma9souslh44k6c7dy6wqh8). An explicit value always
+ * wins; the default is a create-time choice, nothing to migrate.
  */
 export function addAgent(projectDir: string, input: AddAgentOptions): AgentRow {
   const name = normalizeAgentName(input.name);
@@ -177,7 +182,10 @@ export function addAgent(projectDir: string, input: AddAgentOptions): AgentRow {
     role,
     harness: input.harness ?? "pi",
     harnessVersion: input.harnessVersion ?? null,
-    notify: input.notify ?? DEFAULT_AGENT_NOTIFY,
+    // BY ROLE, never a flat default: a worker is created muted, the
+    // orchestrator woken (ticket d4ma9souslh44k6c7dy6wqh8 — the hosted route
+    // already answered this way, so the local writer was the divergent one).
+    notify: input.notify ?? defaultNotifyForRole(role),
     settings: input.settings ?? {},
     createdAt: at,
     updatedAt: at,

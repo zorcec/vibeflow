@@ -180,12 +180,33 @@ export const updateAgentSchema = z
 export type UpdateAgentInput = z.infer<typeof updateAgentSchema>;
 
 /**
- * The default for a NEW agent. A worker is woken by narrow subscription and
- * then claims; notifications are an optimisation, the claim is the mechanism
- * (design §6). Default ON because a worker nobody wakes is a worker that never
- * starts; the row keeps its subscription either way.
+ * The wake default for a NEW agent, BY ROLE — one rule for every writer.
+ *
+ * The rule is a property of the ROLE, not of the surface that created the row
+ * (ADR-0008 item 6 — one contract, both surfaces, so a writer cannot answer
+ * differently from another writer). The ORCHESTRATOR is created WOKEN:
+ * it is the agent that has to react to what the board says. A WORKER is created
+ * MUTED: it is woken by its own claim path, and the feed is an optimisation
+ * beside the claim, which is the mechanism (design §6). A muted row is still
+ * listed, still readable, still delegable — `notify` gates the WAKE only, and
+ * `PATCH { "notify": true }` ends the mute without re-registering.
+ *
+ * Ticket d4ma9souslh44k6c7dy6wqh8: the two surfaces disagreed because this
+ * default used to be ONE boolean (`DEFAULT_AGENT_NOTIFY = true`) applied to
+ * every role by the local writer while the hosted route defaulted by role — so
+ * a locally added worker was woken and a hosted one was not, and nothing failed
+ * loudly. A per-role map cannot drift that way: a new role must state its
+ * default to compile.
  */
-export const DEFAULT_AGENT_NOTIFY = true;
+export const ROLE_NOTIFY_DEFAULT: Readonly<Record<AgentRole, boolean>> = {
+  orchestrator: true,
+  worker: false,
+};
+
+/** The wake default for an agent created with this role. Never a surface's call. */
+export function defaultNotifyForRole(role: AgentRole): boolean {
+  return ROLE_NOTIFY_DEFAULT[role];
+}
 
 /** Front-door resolution, in ONE place, so no surface has to guess. */
 export interface FrontDoorCandidates {

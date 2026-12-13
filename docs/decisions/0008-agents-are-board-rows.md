@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-12
 - Governed: `packages/shared/src/agent-registry.ts`, `packages/cli/src/core/agents/registry.ts`
+- Reviewed: 2026-12-13 (create-time defaults are part of the contract: `notify` now defaults BY ROLE in the SHARED module, `defaultNotifyForRole` — a worker is created muted, the orchestrator woken — because the local writer applied a flat `true` while the hosted route defaulted by role, so one act produced two rows on two surfaces; item 6, decision unchanged, ticket d4ma9souslh44k6c7dy6wqh8)
 - Reviewed: 2026-12-12
 - Decided by: owner (epic a7omn95kthrhx8nm3ef4s1hv)
 
@@ -52,7 +53,11 @@ record a human reads. So the model is inverted instead.
    and the hosted v0 API expose the same shape from the same module, so the
    shared Team panel and chip cannot drift between them. The local store
    enforces the same refusals and refuses to overwrite a corrupt file rather than
-   reading it as empty — a silent reset deletes agents a human created.
+   reading it as empty — a silent reset deletes agents a human created. That
+   includes the CREATE-TIME defaults: a default that one writer applies and the
+   other does not is the same drift one level down, so `notify` defaults by ROLE
+   in `defaultNotifyForRole` (`orchestrator` woken, `worker` muted) and no writer
+   states its own flat value.
 7. **The ticket is the artifact.** Agent-to-agent coordination is tool calls —
    `delegate_task` (a handoff IS a ticket), `steer_agent` (live, downward only),
    `list_agents`, `list_tasks(assignee/mine/changedSince)`. There is no message

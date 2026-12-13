@@ -69,13 +69,31 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
 });
 
 describe("POST — a duplicate or a second orchestrator is a named refusal", () => {
-  it("creates a worker with notifications on", () => {
+  it("creates a worker MUTED — the same default the hosted route gives", () => {
     const dir = project();
     const { res, out } = fakeRes();
     createAgentRoutes(dir).postAgents(req({ name: "Ana" }), res);
     expect(out.status).toBe(201);
     expect((out.body as { role: string; notify: boolean }).role).toBe("worker");
-    expect((out.body as { notify: boolean }).notify).toBe(true);
+    // By role, not by surface (ticket d4ma9souslh44k6c7dy6wqh8): the hosted
+    // route answers `notify ?? role === "orchestrator"`, so this twin must too.
+    expect((out.body as { notify: boolean }).notify).toBe(false);
+  });
+
+  it("creates an orchestrator WOKEN, and an explicit notify still wins", () => {
+    const dir = project();
+    const first = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "Lead", role: "orchestrator" }), first.res);
+    expect(first.out.status).toBe(201);
+    expect((first.out.body as { notify: boolean }).notify).toBe(true);
+
+    const other = project();
+    const explicit = fakeRes();
+    createAgentRoutes(other).postAgents(
+      req({ name: "Woken", role: "worker", notify: true }),
+      explicit.res,
+    );
+    expect((explicit.out.body as { notify: boolean }).notify).toBe(true);
   });
 
   it("refuses a case-insensitive duplicate with AGENT_NAME_TAKEN", () => {

@@ -15,4 +15,4 @@ Code points at these files with `ADR-NNNN`.
 
 How to add a decision: copy `TEMPLATE.md` to `NNNN-short-name.md`, fill it in,
 add one row above, and leave a one-line pointer in the code it governs.
-| [0008](0008-agents-are-board-rows.md) | An agent is a durable board row; presence is never stored | accepted | 2026-12-12 | An agent is a row (name = identifier, one orchestrator, presence computed and never stored); the front door is a decision, coordination is tool calls, and the ticket is the artifact. | `packages/shared/src/__tests__/agent-registry.test.ts` |
+| [0008](0008-agents-are-board-rows.md) | An agent is a durable board row; presence is never stored | accepted | 2026-12-12 | An agent is a row (name = identifier, one orchestrator, presence computed and never stored); the front door is a decision, coordination is tool calls, and the ticket is the artifact — and create-time defaults (`notify` by role) live in the shared module so no surface can answer differently. | `packages/shared/src/__tests__/agent-registry.test.ts` |
