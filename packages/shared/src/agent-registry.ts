@@ -535,6 +535,144 @@ export function defaultNotifyForRole(role: AgentRole): boolean {
   return ROLE_NOTIFY_DEFAULT[role];
 }
 
+/**
+ * AN AUTHENTICATED ATTACH REGISTERS THE AGENT (ticket x03nmltjryq2sl5jlntv8mei).
+ *
+ * WHAT THIS ENDS: registration and attach were built as two acts, so a human had
+ * to add the agent in the Team panel (or run `agents add`) before `agents run`,
+ * `agents chat` or the pi extension could present it. That manual step is the
+ * first thing an operator hits, and the owner's answer is the obvious one: an
+ * authenticated attach IS enough — the row appears because the agent attached.
+ *
+ * THE DECISION IS HERE, not on either surface, because the two surfaces have
+ * disagreed about the defaults before (a locally added worker was WOKEN while a
+ * hosted one was muted, ticket d4ma9souslh44k6c7dy6wqh8). A surface that decided
+ * `role` or `notify` itself could do it again; a surface that CALLS this function
+ * cannot — it only writes what it was handed.
+ *
+ * THE FOUR RULES, and why each one is a rule:
+ *
+ *  1. **A row this creates is a `worker` — never an orchestrator by default.**
+ *     The front door is a decision a human makes (`agents promote`, or an
+ *     explicit `--role orchestrator` typed on the attach itself), and an attach
+ *     that DEFAULTED to it would let the first agent to connect claim the board's
+ *     routing key. There is no inference here: `role` is absent ⇒ `worker`.
+ *  2. **An existing row is PRESENTED, never rewritten.** `role` and `notify` are
+ *     a human's configuration; the attach MEASURED a harness, so a harness is the
+ *     only thing it may touch (`refreshHarness`). `notify` is `null` on this path
+ *     — "the board already decided" — and a caller that wrote it anyway would be
+ *     waking an agent the board muted.
+ *  3. **A new row follows the BY-ROLE wake default** (`defaultNotifyForRole`), so
+ *     an auto-created worker is MUTED and wakes nobody. The value is returned
+ *     rather than left to each writer's own default: two defaults is one drift.
+ *  4. **The line says ONE thing.** `registered ada (worker) — the board lists it
+ *     now` or `attached as ada`: never both sentences, never silence. An operator
+ *     who cannot tell whether the board learned the agent will add it by hand
+ *     again, which is the manual step this whole ticket removes.
+ *
+ * WHAT IT IS NOT: not a writer. It answers a decision, and each surface applies it
+ * (`.vibeflow/agents.json` locally, `POST /api/v0/agents` hosted) — the writes
+ * have different transports and different refusals, and pretending otherwise
+ * would put a filesystem or a database in the shared module.
+ */
+export interface AttachRegistrationInput {
+  /** The name the caller attached as, as the caller spelled it. */
+  name: string;
+  /**
+   * The row the board already holds for that name (matched case-insensitively
+   * by the caller), or `null` when the board does not know it yet.
+   */
+  existing: {
+    role: AgentRole;
+    harness: string;
+    harnessVersion: string | null;
+  } | null;
+  /** The harness the attaching process reports (`pi`, `hosted`, `custom`). */
+  harness: AgentHarness;
+  /**
+   * The version the attach MEASURED, or `null` when it could not ask. `null`
+   * never erases a version a previous attach recorded: "we could not ask" is
+   * not "the version changed".
+   */
+  harnessVersion: string | null;
+  /**
+   * The role to CREATE the row with. Absent ⇒ `worker`.
+   *
+   * NOT an inference: the only caller that sets it is an operator who typed
+   * `--role orchestrator` on the attach itself — a human act, and the board still
+   * refuses a second orchestrator (`ORCHESTRATOR_EXISTS`). An attach with no such
+   * words creates a worker, which is the rule the ticket states.
+   */
+  role?: AgentRole | undefined;
+}
+
+export type AttachRegistrationAction = "registered" | "attached";
+
+export interface AttachRegistration {
+  /** Whether the board learned this agent just now, or already knew it. */
+  action: AttachRegistrationAction;
+  /** The name to present on the socket — the ROW's spelling when there is one. */
+  name: string;
+  /** The role the row carries after the attach. `worker` when it created one. */
+  role: AgentRole;
+  /**
+   * The wake setting for a row this attach CREATES (`defaultNotifyForRole`), and
+   * `null` for an existing row, whose setting this act must not touch.
+   */
+  notify: boolean | null;
+  /** The harness the row should carry — drift is what makes P4-3 visible. */
+  harness: AgentHarness;
+  /** The version the row should carry — the row's own when nothing was measured. */
+  harnessVersion: string | null;
+  /** True when the caller must WRITE `harness`/`harnessVersion` to the row. */
+  refreshHarness: boolean;
+  /** THE ONE SENTENCE an operator reads: what just happened to the registry. */
+  line: string;
+}
+
+/**
+ * Decide what an authenticated attach does to the board's registry.
+ *
+ * Pure: the same inputs answer the same rows on both surfaces, which is the
+ * whole point (see rule 1 above for why `role` defaults to `worker`).
+ */
+export function attachRegistration(input: AttachRegistrationInput): AttachRegistration {
+  const existing = input.existing;
+  if (existing === null) {
+    // A NEW ROW: worker unless a human said otherwise, muted by the by-role
+    // default, carrying the harness the attach reports because this is the only
+    // measurement there is.
+    const role: AgentRole = input.role ?? "worker";
+    return {
+      action: "registered",
+      name: input.name,
+      role,
+      notify: defaultNotifyForRole(role),
+      harness: input.harness,
+      harnessVersion: input.harnessVersion,
+      refreshHarness: true,
+      line: `registered ${input.name} (${role}) — the board lists it now`,
+    };
+  }
+  // AN EXISTING ROW: present it, and correct the ONE thing this act measured.
+  // A null version is not a measurement, so it never overwrites a stored one.
+  const versionChanged =
+    input.harnessVersion !== null && input.harnessVersion !== existing.harnessVersion;
+  const harnessChanged = existing.harness !== input.harness;
+  return {
+    action: "attached",
+    name: input.name,
+    role: existing.role,
+    // NEVER touched: the board decided the wake, and an attach is not a decision.
+    notify: null,
+    harness: input.harness,
+    harnessVersion:
+      input.harnessVersion === null ? existing.harnessVersion : input.harnessVersion,
+    refreshHarness: versionChanged || harnessChanged,
+    line: `attached as ${input.name}`,
+  };
+}
+
 /** Front-door resolution, in ONE place, so no surface has to guess. */
 export interface FrontDoorCandidates {
   /** The board's orchestrator row, when the registry has one. */

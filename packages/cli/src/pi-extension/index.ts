@@ -176,6 +176,16 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         const factory = deps.attachFactory ?? createBoardAttach;
         // One identity for both sockets and the popover row, so the board's
         // `streaming` match (agent name → subscriber) actually lines up.
+        //
+        // THIS NAME REGISTERS NO ROW, deliberately (ticket
+        // x03nmltjryq2sl5jlntv8mei). `pi-<pid>` names THIS PROCESS: a session
+        // does not survive its own exit, and the next one is `pi-1500`, so a row
+        // per session would be board litter nobody can ever chat to again. The
+        // extension is the one attach that has no human-chosen name at all — a
+        // named agent comes through `agents run --name ada`, `agents chat` under
+        // `VIBEFLOW_ACTOR=ada`, or the Team panel — and those DO register. It also
+        // keeps the extension bundle free of the registry writer it would
+        // otherwise have to carry.
         const agentName = `pi-${process.pid}`;
         attach = factory({
           url: target.socketUrl,

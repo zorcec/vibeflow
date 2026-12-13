@@ -7,6 +7,8 @@ import {
   AGENT_ROLES,
   AGENT_WIRE_FIELDS,
   agentAlreadyLiveRefusal,
+  attachRegistration,
+  defaultNotifyForRole,
   agentErrorStatus,
   agentNameError,
   agentNameKey,
@@ -419,5 +421,114 @@ describe("one name, one LIVE session (S12.2)", () => {
         '"Bo" is already streaming on this board from harness pi, pid 7. ' +
         "One name is one agent: that session keeps the name, and this registration was refused.",
     });
+  });
+});
+
+/**
+ * AN AUTHENTICATED ATTACH REGISTERS THE AGENT (ticket x03nmltjryq5jlntv8mei).
+ *
+ * The decision both surfaces call. Each assertion here is a rule from the ticket,
+ * and each one is a thing a surface could otherwise decide for itself — which is
+ * how the two surfaces came to disagree about the wake default before.
+ */
+describe("attachRegistration — what an attach does to the registry", () => {
+  const NEW = attachRegistration({
+    name: "ada",
+    existing: null,
+    harness: "pi",
+    harnessVersion: "1.6.2",
+  });
+
+  it("creates a WORKER — an attach never claims the front door", () => {
+    expect(NEW.action).toBe("registered");
+    expect(NEW.role).toBe("worker");
+    // Not by convention: the only way to get an orchestrator here is a human
+    // typing `--role orchestrator`, and the board still refuses a second one.
+    expect(
+      attachRegistration({ name: "x", existing: null, harness: "pi", harnessVersion: null })
+        .role,
+    ).toBe("worker");
+  });
+
+  it("mutes the new row by the BY-ROLE default, so it wakes nobody", () => {
+    expect(NEW.notify).toBe(defaultNotifyForRole("worker"));
+    expect(NEW.notify).toBe(false);
+    // The map is the source, not a literal copied beside it: an orchestrator
+    // created the same way follows, because that is what the role means.
+    expect(
+      attachRegistration({
+        name: "boss",
+        existing: null,
+        harness: "pi",
+        harnessVersion: null,
+        role: "orchestrator",
+      }).notify,
+    ).toBe(defaultNotifyForRole("orchestrator"));
+  });
+
+  it("records the harness it measured on a new row", () => {
+    expect(NEW.harness).toBe("pi");
+    expect(NEW.harnessVersion).toBe("1.6.2");
+    expect(NEW.refreshHarness).toBe(true);
+  });
+
+  it("says what happened, once, in the operator's words", () => {
+    expect(NEW.line).toBe("registered ada (worker) — the board lists it now");
+  });
+
+  it("an EXISTING row is attached, and its role and notify are not touched", () => {
+    const attached = attachRegistration({
+      name: "Ada",
+      existing: { role: "orchestrator", harness: "pi", harnessVersion: "1.0.0" },
+      harness: "pi",
+      harnessVersion: null,
+    });
+    expect(attached.action).toBe("attached");
+    expect(attached.role).toBe("orchestrator");
+    // `null` is the decision NOT to touch it — not "false", which would mute a
+    // row a human woken.
+    expect(attached.notify).toBeNull();
+    expect(attached.line).toBe("attached as Ada");
+  });
+
+  it("refreshes a STALE harness/version, and leaves a matching one alone", () => {
+    const stale = attachRegistration({
+      name: "Ada",
+      existing: { role: "worker", harness: "pi", harnessVersion: "1.0.0" },
+      harness: "pi",
+      harnessVersion: "1.6.2",
+    });
+    expect(stale.refreshHarness).toBe(true);
+    expect(stale.harnessVersion).toBe("1.6.2");
+
+    const same = attachRegistration({
+      name: "Ada",
+      existing: { role: "worker", harness: "pi", harnessVersion: "1.6.2" },
+      harness: "pi",
+      harnessVersion: "1.6.2",
+    });
+    expect(same.refreshHarness).toBe(false);
+    expect(same.harnessVersion).toBe("1.6.2");
+
+    // A DIFFERENT HARNESS is drift too, even with no version to report (P4-3).
+    const swapped = attachRegistration({
+      name: "Ada",
+      existing: { role: "worker", harness: "custom", harnessVersion: null },
+      harness: "pi",
+      harnessVersion: null,
+    });
+    expect(swapped.refreshHarness).toBe(true);
+    expect(swapped.harness).toBe("pi");
+  });
+
+  it("an UNMEASURED version never erases the one the row already knows", () => {
+    const unknown = attachRegistration({
+      name: "Ada",
+      existing: { role: "worker", harness: "pi", harnessVersion: "1.6.2" },
+      harness: "pi",
+      harnessVersion: null,
+    });
+    expect(unknown.harnessVersion).toBe("1.6.2");
+    expect(unknown.refreshHarness).toBe(false);
   });
 });

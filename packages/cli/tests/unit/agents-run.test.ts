@@ -116,7 +116,7 @@ describe("agents run — the one line", () => {
     // ONE line: no embedded newline, and the whole state is on it.
     expect(printed[0]).not.toContain("\n");
     expect(printed[0]).toBe(
-      `Ada · local board · input on · pid ${process.pid} · registered (worker) · Ctrl-C to stop`,
+      `registered Ada (worker) — the board lists it now · local board · input on · pid ${process.pid} · Ctrl-C to stop`,
     );
     // The credential NEVER reaches the line (it belongs in `hello`, nowhere else).
     expect(printed[0]).not.toContain("not-a-real-token");
@@ -148,10 +148,14 @@ describe("agents run — the one line", () => {
         target: "online",
         input: "off",
         pid: 7,
-        registered: false,
-        role: null,
+        registration: "attached as Ada",
       }),
-    ).toBe("Ada · online board · view-only (stream.input off) · pid 7 · Ctrl-C to stop");
+    ).toBe("attached as Ada · online board · view-only (stream.input off) · pid 7 · Ctrl-C to stop");
+    // A run with NO name registered nothing, so it has no sentence: the name
+    // stays where it was rather than inventing a registry act that did not happen.
+    expect(
+      agentRunLine({ agent: "cli-7", target: "local", input: "off", pid: 7 }),
+    ).toBe("cli-7 · local board · view-only (stream.input off) · pid 7 · Ctrl-C to stop");
   });
 });
 
@@ -195,6 +199,11 @@ describe("agents run — clean exit", () => {
     if (!second.ok) return;
     // Presented, not re-registered: the row already exists.
     expect(second.registered).toBe(false);
+    // ONE sentence, and it is the true one this time (ticket
+    // x03nmltjryq2sl5jlntv8mei): the board already knew the name, so nothing was
+    // registered — and the line does not say it was.
+    expect(second.line).toContain("attached as Ada");
+    expect(second.line).not.toContain("registered");
     second.stop();
   });
 
@@ -389,15 +398,19 @@ describe("agents run — presence is presented, never invented", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("AGENT_REGISTRY_UNREADABLE");
-    // No lock was taken for a run that never attached.
+    // No lock was taken for a run that never attached…
     expect(existsSync(extensionLockPath(projectDir))).toBe(false);
+    // …and NO SOCKET WAS OPENED: rule 8 of the ticket is "never attach to a row
+    // that does not exist", and a socket opened before the registry answered
+    // would present the agent on a board that never learned it.
+    expect(adapters).toHaveLength(0);
   });
 
   it("--role orchestrator registers the front door; a second one is the named refusal", async () => {
     const boss = await run({ name: "Boss", role: "orchestrator" });
     if (!boss.ok) throw new Error("expected a started run");
     expect(boss.role).toBe("orchestrator");
-    expect(boss.line).toContain("registered (orchestrator)");
+    expect(boss.line).toContain("registered Boss (orchestrator) — the board lists it now");
     boss.stop();
 
     // A second attach has to pass the lock, so stop first is already done; the

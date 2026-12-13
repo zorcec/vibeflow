@@ -1153,6 +1153,172 @@ export async function fetchSaasAgents(
 }
 
 /**
+ * Create one agent on a hosted board — `POST /api/v0/agents`.
+ *
+ * WHY THE CLI WRITES HERE AT ALL: an authenticated ATTACH registers its agent
+ * (ticket x03nmltjryq2sl5jlntv8mei). The local surface writes
+ * `.vibeflow/agents.json`; the hosted one has no file, so the only way an attach
+ * can make the row appear is through the route that already owns the write — the
+ * same `POST` the Team panel uses. A CLI that attached a name the board could not
+ * list was a live agent with no row, which is the manual step the ticket removes.
+ *
+ * THE REFUSAL TRAVELS AS THE BOARD'S OWN CODE (`serverCode`): `AGENT_NAME_INVALID`,
+ * `ORCHESTRATOR_EXISTS`, `AGENT_NAME_TAKEN`. The caller must fail the attach with
+ * that code rather than attaching to a row that does not exist, so the code is
+ * never flattened into "the request failed".
+ */
+export async function createSaasAgent(
+  projectDir: string | undefined,
+  input: {
+    name: string;
+    role?: AgentRole;
+    harness?: AgentHarness;
+    harnessVersion?: string | null;
+    notify?: boolean;
+  },
+  scopeBoardId?: string,
+): Promise<SaasResult<SaasAgentRow>> {
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
+  if (!headers) {
+    return { ok: false, error: { code: "NOT_AUTHENTICATED", message: "Not logged in" } };
+  }
+  const apiUrl = getApiUrl();
+  const path = surfacePath("cloud", "/api/v0/agents");
+  try {
+    // pi-lens-ignore: ts-ssrf — url is getApiUrl() + a constant v0 path
+    const res = await fetchWithTimeout(
+      `${apiUrl}${path}`,
+      {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(input),
+      },
+      { phase: "POST (agents)" },
+    );
+    return await agentWriteAnswer(res, path);
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message: err instanceof Error ? err.message : String(err),
+        path,
+      },
+    };
+  }
+}
+
+/**
+ * Refresh ONE agent row on a hosted board — `PATCH /api/v0/agents/:id`.
+ *
+ * Used for the only field an attach may touch: `harness`/`harnessVersion` drift
+ * (P4-3), so "Ada pi 1.5.0" cannot silently mean "Ada pi 1.6.2 since last
+ * Tuesday". `role` and `notify` are NOT patchable from here — that is a human's
+ * configuration, and the decision to leave it alone is the shared rule's
+ * (`attachRegistration` answers `notify: null` for an existing row).
+ */
+export async function updateSaasAgent(
+  projectDir: string | undefined,
+  agentId: string,
+  patch: { harness?: AgentHarness; harnessVersion?: string | null },
+  scopeBoardId?: string,
+): Promise<SaasResult<SaasAgentRow>> {
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
+  if (!headers) {
+    return { ok: false, error: { code: "NOT_AUTHENTICATED", message: "Not logged in" } };
+  }
+  const apiUrl = getApiUrl();
+  const path = surfacePath(
+    "cloud",
+    `/api/v0/agents/${encodeURIComponent(agentId)}`,
+  );
+  try {
+    // pi-lens-ignore: ts-ssrf — url is getApiUrl() + a constant v0 path
+    const res = await fetchWithTimeout(
+      `${apiUrl}${path}`,
+      {
+        method: "PATCH",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      },
+      { phase: "PATCH (agents)" },
+    );
+    return await agentWriteAnswer(res, path);
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message: err instanceof Error ? err.message : String(err),
+        path,
+      },
+    };
+  }
+}
+
+/**
+ * The answer to an agent write, as a row or as the board's own refusal.
+ *
+ * One reader for both verbs: a surface that parsed `POST` and `PATCH` answers
+ * separately would eventually drop `serverCode` on one of them, and the attach
+ * would report the wrong refusal for the act it just performed.
+ */
+async function agentWriteAnswer(
+  res: Response,
+  path: string,
+): Promise<SaasResult<SaasAgentRow>> {
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const serverMessage =
+      typeof body.error === "string" && body.error ? body.error : undefined;
+    return {
+      ok: false,
+      error: {
+        code: "HTTP_ERROR",
+        message: serverMessage ?? `HTTP ${res.status}`,
+        status: res.status,
+        path,
+        ...(typeof body.code === "string" && body.code
+          ? { serverCode: body.code }
+          : {}),
+      },
+    };
+  }
+  // A row with no id or no name cannot be presented on a socket: it is a broken
+  // answer, not an agent, and inventing one would hide the defect.
+  if (typeof body.id !== "string" || body.id === "" || typeof body.name !== "string") {
+    return {
+      ok: false,
+      error: { code: "BAD_RESPONSE", message: "The board answered no agent row", path },
+    };
+  }
+  return {
+    ok: true,
+    data: {
+      id: body.id,
+      name: body.name,
+      role: (AGENT_ROLES as readonly unknown[]).includes(body.role)
+        ? (body.role as AgentRole)
+        : "worker",
+      harness: (AGENT_HARNESSES as readonly unknown[]).includes(body.harness)
+        ? (body.harness as AgentHarness)
+        : "pi",
+      harnessVersion:
+        typeof body.harnessVersion === "string" ? body.harnessVersion : null,
+      notify: body.notify === true,
+      settings:
+        typeof body.settings === "object" && body.settings !== null && !Array.isArray(body.settings)
+          ? (body.settings as Record<string, unknown>)
+          : {},
+      createdAt: typeof body.createdAt === "string" ? body.createdAt : "",
+      updatedAt: typeof body.updatedAt === "string" ? body.updatedAt : "",
+      live: body.live === true,
+      notificationFilter: parseAgentNotificationFilter(body.notificationFilter),
+    },
+  };
+}
+
+/**
  * Fetch a single task from the SaaS by ID — exactly ONE detail request
  * (`GET /api/v0/tasks/:id`), never a whole-board listing. The returned
  * task still carries its comments/files: the single item is hydrated with

@@ -503,15 +503,25 @@ Agents can also run directly from the Kanban board via `POST /api/agent/run`, wh
 
 ```sh
 vibeflow agents run --name Ana
-# Ana · local board · view-only (stream.input off) · pid 41233 · registered (worker) · Ctrl-C to stop
+# registered Ana (worker) — the board lists it now · local board · view-only (stream.input off) · pid 41233 · Ctrl-C to stop
+vibeflow agents run --name Ana      # again: nothing new, and it says so
+# attached as Ana · local board · view-only (stream.input off) · pid 41234 · Ctrl-C to stop
 ```
 
 `agents run` is the attach you start once and stop thinking about: it presents
-`Ana` on the board (registering the row the first time), holds the same agent
-socket `agents chat` opens, prints **one** line of state, and exits **0** on
-Ctrl-C or `SIGTERM` with nothing left behind — the socket closes, the board
-lists the agent as offline, and the project's attach lock is released, so the
-next start is accepted immediately.
+`Ana` on the board — **registering the row when the board does not know the
+name yet**, so there is no separate "add the agent in the Team panel" step —
+holds the same agent socket `agents chat` opens, prints **one** line of state,
+and exits **0** on Ctrl-C or `SIGTERM` with nothing left behind — the socket
+closes, the board lists the agent as offline, and the project's attach lock is
+released, so the next start is accepted immediately.
+
+An auto-created agent is always a **muted worker**: the front door is a human
+decision (`vibeflow agents promote`), and a worker is woken by its own tickets,
+not by the board feed. Attaching to an agent the board already knows never
+touches its `role` or `notify` — only the reported harness/version is refreshed,
+so drift is visible instead of stale. The line always says which of the two
+happened, and never both.
 
 It is not a daemon and it does not spawn a harness: your shell already is the
 supervisor. `--quiet` prints nothing, `--json` carries the same sentence in one

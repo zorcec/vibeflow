@@ -43,13 +43,8 @@ import {
   type ExtensionLock,
 } from "../../pi-extension/lock.js";
 import { readStreamConfig, type StreamConfig } from "../../pi-extension/target.js";
-import {
-  AgentRegistryError,
-  addAgent,
-  findAgentByName,
-  readBoardBrief,
-  updateAgent,
-} from "./registry.js";
+import { readBoardBrief, AgentRegistryError } from "./registry.js";
+import { registerAttach, type RegisterAttachDeps } from "./register-attach.js";
 import { sessionBrief, type SessionBrief } from "./brief.js";
 import { agentRefusalHint } from "./refusal-hint.js";
 import { listTasks } from "../tasks.js";
@@ -73,6 +68,7 @@ export type AgentRunRefusalCode =
   | "STREAM_EXTENSION_ATTACHED"
   | "STREAM_ATTACH_FAILED"
   | "AGENT_REGISTRY_UNREADABLE"
+  | "AGENT_REGISTER_FAILED"
   | AgentErrorCode;
 
 export interface AgentRunRefusal {
@@ -133,6 +129,12 @@ export interface AgentRunDeps {
   printBrief: (text: string) => void;
   /** Read the board's brief + this agent's tickets. Seam: tests must not need a board. */
   readBrief: (projectDir: string, agent: string) => SessionBrief;
+  /**
+   * The registration seam. Absent ⇒ the real writers (the local registry, or
+   * `POST /api/v0/agents` on a hosted board). Present so a unit suite can prove
+   * the ATTACH treats a refusal as a failed attach without a board anywhere.
+   */
+  registerAttach?: RegisterAttachDeps | undefined;
 }
 
 const defaultDeps: AgentRunDeps = {
@@ -221,22 +223,29 @@ export interface StartAgentRunOptions {
  *
  * `view-only` names the SETTING, not just the state ("stream.input off"), because
  * the operator's next question is always "which file do I fix".
+ *
+ * THE FIRST SEGMENT IS WHAT HAPPENED TO THE REGISTRY (`registration`):
+ * `registered ada (worker) — the board lists it now` or `attached as ada`, the
+ * sentence the SHARED rule answers (`attachRegistration`). It leads the line — and
+ * replaces the bare name, because it already carries it — so the one thing an
+ * operator must know (did the board learn this agent?) is the first thing read.
+ * A run with NO name registers nothing, so it has no sentence and keeps the name
+ * where it was: nothing happened to the registry and the line must not pretend
+ * otherwise.
  */
 export function agentRunLine(input: {
   agent: string;
   target: "local" | "online";
   input: "on" | "off";
   pid: number;
-  registered: boolean;
-  role: AgentRole | null;
+  /** The shared registration sentence, when the attach touched the registry. */
+  registration?: string | undefined;
 }): string {
   const board = input.target === "local" ? "local board" : "online board";
   const typing =
     input.input === "on" ? "input on" : "view-only (stream.input off)";
-  const parts = [input.agent, board, typing, `pid ${input.pid}`];
-  if (input.registered) parts.push(`registered (${input.role ?? "worker"})`);
-  parts.push("Ctrl-C to stop");
-  return parts.join(" · ");
+  const lead = input.registration ?? input.agent;
+  return [lead, board, typing, `pid ${input.pid}`, "Ctrl-C to stop"].join(" · ");
 }
 
 /**
@@ -351,62 +360,50 @@ export async function startAgentRun(
   /** Only an attach that OWNS the project writes (and later removes) the claim. */
   const claiming = holder === null;
 
-  // 2. PRESENT THE AGENT — register a new name, never a second row for a name
-  //    that already exists (`addAgent` is the uniqueness authority; a local
-  //    registry row is board state, so a duplicate is a refusal, not a merge).
+  // 2. PRESENT THE AGENT — ATTACHING IS REGISTERING (ticket
+  //    x03nmltjryq2sl5jlntv8mei). The decision (default role, by-role wake
+  //    default, whether the harness drifted, the one sentence) is the SHARED
+  //    `attachRegistration`; this file only names the surface and applies it. A
+  //    name a human added by hand is PRESENTED, never re-created — and its `role`
+  //    and `notify` are nobody's business here.
   let agent = options.name?.trim() || options.identityName?.trim() || "";
   if (agent === "") agent = `cli-${pid}`;
   let registered = false;
   let role: AgentRole | null = null;
   let harnessVersion: string | null = options.harnessVersion ?? null;
+  /** The shared sentence, when this run touched the registry at all. */
+  let registrationLine: string | undefined;
   if (options.name !== undefined && options.name.trim() !== "") {
-    const wanted = options.name.trim();
-    try {
-      // Read + write are ONE failure surface: a corrupt registry must come back
-      // as a NAMED refusal, not an uncaught throw (found by the unit suite — the
-      // lookup threw before the write path was ever reached).
-      const existing = findAgentByName(options.projectDir, wanted);
-      if (existing !== null) {
-        // The ROW's spelling wins: the socket's agent name is what the roster
-        // matches against `live`, and "Ada" vs "ada" would be a dot on nobody.
-        agent = existing.name;
-        role = existing.role;
-        // REFRESH ON HELLO (P4-3): the row keeps reporting the harness it was
-        // created with until an attach measures it again, so "Ada pi 1.5.0"
-        // never silently means "Ada pi 1.6.2 since last Tuesday".
-        const reported = options.harnessVersion ?? null;
-        if (reported !== null && reported !== existing.harnessVersion) {
-          harnessVersion = updateAgent(options.projectDir, existing.id, {
-            harnessVersion: reported,
-          }).harnessVersion;
-        } else {
-          // Keep what the row knows — a probe that could not run must not erase
-          // a version a previous attach measured.
-          harnessVersion = existing.harnessVersion;
-        }
-      } else {
-        const row = addAgent(options.projectDir, {
-          name: wanted,
-          harness: "pi",
-          harnessVersion,
-          ...(options.role !== undefined ? { role: options.role } : {}),
-        });
-        agent = row.name;
-        role = row.role;
-        harnessVersion = row.harnessVersion;
-        registered = true;
-      }
-    } catch (err) {
-      const refusal = registryRefusal(err);
-      if (refusal !== null) return refusal;
+    const registration = await registerAttach(
+      {
+        projectDir: options.projectDir,
+        target: options.target,
+        name: options.name.trim(),
+        harnessVersion: options.harnessVersion ?? null,
+        ...(options.role !== undefined ? { role: options.role } : {}),
+        log,
+      },
+      options.deps?.registerAttach,
+    );
+    if (!registration.ok) {
+      // RULE 8: the board refused the row, so there is no row and there is no
+      // attach. The refusal carries the BOARD's code and hint — never
+      // `STREAM_ATTACH_FAILED`, which would describe a socket that was never
+      // opened and tell the operator to start a board that just answered.
       return {
         ok: false,
-        code: "AGENT_REGISTRY_UNREADABLE",
-        message: err instanceof Error ? err.message : String(err),
-        suggestion:
-          "Fix or remove the file — the registry is never silently replaced, because that would delete agents a human created.",
+        code: registration.code,
+        message: registration.message,
+        suggestion: registration.suggestion,
       };
     }
+    // The ROW's spelling wins: the socket's agent name is what the roster
+    // matches against `live`, and "Ada" vs "ada" would be a dot on nobody.
+    agent = registration.registration.name;
+    registered = registration.registration.action === "registered";
+    role = registration.registration.role;
+    harnessVersion = registration.registration.harnessVersion;
+    registrationLine = registration.registration.line;
   }
 
   // 3. CLAIM the attach before the socket opens (see the ordering note above).
@@ -487,8 +484,7 @@ export async function startAgentRun(
     target: options.target,
     input: options.input,
     pid,
-    registered,
-    role,
+    ...(registrationLine === undefined ? {} : { registration: registrationLine }),
   });
   // SESSION START (P5-1) — the board's standing instructions, injected ONCE.
   // Composed from current board state and printed; never appended to a document

@@ -119,6 +119,7 @@ import {
 } from "./core/agents/harness-version.js";
 import { resolveBoardPointer } from "./core/agents/board-pointer.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
+import { registerAttach, attachRegistrationName } from "./core/agents/register-attach.js";
 import {
   ensureAgentWorktree,
   removeAgentWorktree,
@@ -10247,12 +10248,50 @@ agentsCommand
         // writes, so the row a human clicks carries the same name; a machine
         // with no identity reports a pid-derived one instead of inventing a
         // stable alias that would collide across projects.
+        //
+        // A NAME REGISTERS, AN ALIAS DOES NOT (ticket x03nmltjryq2sl5jlntv8mei).
+        // `VIBEFLOW_ACTOR=ada` is a NAME a human chose, so attaching registers it
+        // and the board lists it — that is the manual step this removes. The
+        // DERIVED identity (`pi-1479`) names THIS PROCESS, not an agent: it dies
+        // with the session and the next one is `pi-1500`, so a row for it would be
+        // a row per session that nobody can ever chat to again. Attaching still
+        // presents it (presence is a socket); it registers nothing.
         let agent = `cli-${String(process.pid)}`;
+        let registerAs: string | null = null;
         try {
           const identity = resolveAgentIdentity();
-          if (typeof identity.id === "string" && identity.id !== "") agent = identity.id;
+          if (typeof identity.id === "string" && identity.id !== "") {
+            agent = identity.id;
+            registerAs = attachRegistrationName(identity);
+          }
         } catch {
           /* keep the pid-derived name */
+        }
+        // WHAT HAPPENED TO THE REGISTRY, from the ONE shared rule, said once. The
+        // attach FAILS when the board refused the row (rule 8): attaching anyway
+        // would put a live agent on a board that does not list it.
+        let registrationLine: string | null = null;
+        if (registerAs !== null) {
+          const registration = await registerAttach({
+            projectDir,
+            target: opts.online === true ? "online" : "local",
+            name: registerAs,
+            harnessVersion: resolveHarnessVersion(),
+            log: (line) => process.stderr.write(`  ${line}\n`),
+          });
+          if (!registration.ok) {
+            outputEnvelope({
+              ok: false,
+              code: registration.code,
+              message: registration.message,
+              suggestion: registration.suggestion,
+              json: opts.json,
+            });
+            process.exitCode = ExitCode.GENERAL;
+            return;
+          }
+          agent = registration.registration.name;
+          registrationLine = registration.registration.line;
         }
         const adapter = createStreamAdapter({
           url,
@@ -10294,8 +10333,12 @@ agentsCommand
           json: opts.json,
           payload: { agent, url, input: inputMode },
         });
+        // The registration sentence LEADS and says ONE thing: `registered ada
+        // (worker) — the board lists it now` or `attached as ada`. A session that
+        // only presents an alias says that too (`attached as pi-1479`) — silence
+        // there would read as "the board already knows me".
         process.stdout.write(
-          `Attached as ${agent} — waiting for a chat. Nothing runs until a human opens one.\n`,
+          `${registrationLine ?? `attached as ${agent}`} · waiting for a chat. Nothing runs until a human opens one.\n`,
         );
         // One honest line about attachability, per the ticket: a user must never
         // be surprised that the board can type into their agent.
