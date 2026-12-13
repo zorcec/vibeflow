@@ -495,7 +495,7 @@ export const V0_OPERATIONS: V0Operation[] = [
     scope: "tasks:read",
     planRow: 0,
     summary: "List the board's registered agents with live presence and the front door",
-    notes: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored.",
+    notes: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`.",
   },
   {
     id: "create-agent",

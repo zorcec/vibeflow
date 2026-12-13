@@ -349,3 +349,51 @@ describe("agents run — the typing permission", () => {
     result.stop();
   });
 });
+
+describe("agents run — the harness version lands ON THE ROW (P4-3)", () => {
+  it("records the version when the run registers a new row", async () => {
+    const result = await run({ name: "Ada", harnessVersion: "1.5.0" });
+    if (!result.ok) throw new Error("expected a started run");
+    expect(result.harnessVersion).toBe("1.5.0");
+    expect(listAgents(projectDir)[0]?.harnessVersion).toBe("1.5.0");
+    // A ROW fact, never presence: the row still has no stored live flag.
+    expect(Object.keys(listAgents(projectDir)[0] ?? {})).not.toContain("live");
+    result.stop();
+  });
+
+  it("refreshes the version on a later attach (drift becomes visible)", async () => {
+    const first = await run({ name: "Ada", harnessVersion: "1.5.0" });
+    if (!first.ok) throw new Error("expected a started run");
+    first.stop();
+
+    const second = await run({ name: "Ada", harnessVersion: "1.6.2" });
+    if (!second.ok) throw new Error("expected a started run");
+    expect(second.registered).toBe(false);
+    expect(second.harnessVersion).toBe("1.6.2");
+    expect(listAgents(projectDir)[0]?.harnessVersion).toBe("1.6.2");
+    second.stop();
+  });
+
+  it("an unmeasurable harness (null) never erases a version the row already has", async () => {
+    const first = await run({ name: "Ada", harnessVersion: "1.5.0" });
+    if (!first.ok) throw new Error("expected a started run");
+    first.stop();
+
+    // `pi --version` timing out is "we could not ask", not "it changed to none".
+    const second = await run({ name: "Ada", harnessVersion: null });
+    if (!second.ok) throw new Error("expected a started run");
+    expect(second.harnessVersion).toBe("1.5.0");
+    expect(listAgents(projectDir)[0]?.harnessVersion).toBe("1.5.0");
+    second.stop();
+  });
+
+  it("an unknown version is null on the row — never a fabricated number", async () => {
+    const result = await run({ name: "Ada" });
+    if (!result.ok) throw new Error("expected a started run");
+    expect(result.harnessVersion).toBeNull();
+    expect(listAgents(projectDir)[0]?.harnessVersion).toBeNull();
+    // The row is still complete and usable: an unknown version does not break it.
+    expect(listAgents(projectDir)[0]?.name).toBe("Ada");
+    result.stop();
+  });
+});

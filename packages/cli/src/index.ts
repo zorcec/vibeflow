@@ -102,6 +102,12 @@ import {
   removeAgent,
 } from "./core/agents/registry.js";
 import { unassignAgentTickets } from "./core/agents/assignments.js";
+import {
+  UNKNOWN_HARNESS_VERSION,
+  harnessVersionDrift,
+  harnessVersionLabel,
+  resolveHarnessVersion,
+} from "./core/agents/harness-version.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
 import { delegateTask } from "./core/operations.js";
 import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
@@ -9208,11 +9214,27 @@ agentsCommand
         );
         return;
       }
+      // ONE probe per listing, and only when some row already carries a version
+      // (nothing to compare otherwise). A probe that cannot run leaves the
+      // comparison `unknown` — never "up to date", never a fabricated number.
+      const localHarnessVersion = rows.some(
+        (r) => harnessVersionLabel(r.harnessVersion) !== UNKNOWN_HARNESS_VERSION,
+      )
+        ? resolveHarnessVersion()
+        : null;
       for (const row of rows) {
         const dot = live.has(row.name) ? "●" : "○";
         const role = row.role === "orchestrator" ? "  (orchestrator)" : "";
         const notify = row.notify ? "" : "  · notifications off";
-        console.log(`  ${dot} ${row.name}${role}${notify}`);
+        // P4-3: the harness VERSION is the fact that makes drift visible —
+        // "Ada, pi 1.5.0" is actionable, "Ada" is not. It is a ROW fact (never
+        // presence), and an unmeasured row prints `unknown`, never a number.
+        const harness = `  · ${row.harness} ${harnessVersionLabel(row.harnessVersion)}`;
+        const drift =
+          harnessVersionDrift(row.harnessVersion, localHarnessVersion) === "drift"
+            ? `  · drift: this machine runs ${row.harness} ${harnessVersionLabel(localHarnessVersion)}`
+            : "";
+        console.log(`  ${dot} ${row.name}${role}${harness}${drift}${notify}`);
       }
       console.log(
         front
@@ -9841,6 +9863,10 @@ agentsCommand
           projectDir,
           ...(opts.name !== undefined ? { name: opts.name } : {}),
           ...(role !== undefined ? { role: role as "worker" | "orchestrator" } : {}),
+          // P4-3: measure the harness ONCE per run and hand it to the row. The
+          // probe degrades to null (row reads `unknown`), never to a guess and
+          // never to a refusal — an attach must not depend on `pi --version`.
+          harnessVersion: resolveHarnessVersion(),
           url,
           token,
           target: opts.online === true ? "online" : "local",
@@ -9878,6 +9904,7 @@ agentsCommand
               agent: started.agent,
               registered: started.registered,
               role: started.role,
+              harnessVersion: started.harnessVersion,
               input: started.input,
               target: started.target,
               line: started.line,

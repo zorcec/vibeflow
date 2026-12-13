@@ -40,6 +40,7 @@ import {
   AgentRegistryError,
   addAgent,
   findAgentByName,
+  updateAgent,
 } from "./registry.js";
 import {
   createStreamAdapter,
@@ -70,6 +71,12 @@ export interface AgentRunStarted {
   registered: boolean;
   /** The row's role when it is registered, else null (an unregistered identity). */
   role: AgentRole | null;
+  /**
+   * The harness version the row now carries (P4-3), or null when it is not
+   * knowable. A ROW FACT, never presence: an absent version means "unmeasured",
+   * so every surface renders "unknown" rather than inventing a number.
+   */
+  harnessVersion: string | null;
   input: "on" | "off";
   target: "local" | "online";
   /** The ONE line of state. Empty when `announce` is false. */
@@ -124,6 +131,13 @@ export interface StartAgentRunOptions {
   onFinished?: ((reason: string) => void) | undefined;
   /** Agent identity fallback when `name` is absent; the caller resolves it. */
   identityName?: string | undefined;
+  /**
+   * The harness version this run reports (`resolveHarnessVersion`). Recorded on
+   * a NEW row, REFRESHED on an existing one — the attach is the `hello`, so it
+   * is where drift becomes visible. `null`/absent never overwrites a known
+   * version: "we could not ask" is not "the version changed".
+   */
+  harnessVersion?: string | null | undefined;
   pid?: number | undefined;
   /** Diagnostics channel (stderr on the CLI) — never the protocol. */
   log?: ((line: string) => void) | undefined;
@@ -233,6 +247,7 @@ export async function startAgentRun(
   if (agent === "") agent = `cli-${pid}`;
   let registered = false;
   let role: AgentRole | null = null;
+  let harnessVersion: string | null = options.harnessVersion ?? null;
   if (options.name !== undefined && options.name.trim() !== "") {
     const wanted = options.name.trim();
     try {
@@ -245,14 +260,29 @@ export async function startAgentRun(
         // matches against `live`, and "Ada" vs "ada" would be a dot on nobody.
         agent = existing.name;
         role = existing.role;
+        // REFRESH ON HELLO (P4-3): the row keeps reporting the harness it was
+        // created with until an attach measures it again, so "Ada pi 1.5.0"
+        // never silently means "Ada pi 1.6.2 since last Tuesday".
+        const reported = options.harnessVersion ?? null;
+        if (reported !== null && reported !== existing.harnessVersion) {
+          harnessVersion = updateAgent(options.projectDir, existing.id, {
+            harnessVersion: reported,
+          }).harnessVersion;
+        } else {
+          // Keep what the row knows — a probe that could not run must not erase
+          // a version a previous attach measured.
+          harnessVersion = existing.harnessVersion;
+        }
       } else {
         const row = addAgent(options.projectDir, {
           name: wanted,
           harness: "pi",
+          harnessVersion,
           ...(options.role !== undefined ? { role: options.role } : {}),
         });
         agent = row.name;
         role = row.role;
+        harnessVersion = row.harnessVersion;
         registered = true;
       }
     } catch (err) {
@@ -342,6 +372,7 @@ export async function startAgentRun(
     agent,
     registered,
     role,
+    harnessVersion,
     input: options.input,
     target: options.target,
     line,

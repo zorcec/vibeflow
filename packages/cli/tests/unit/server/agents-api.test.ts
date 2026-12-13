@@ -66,6 +66,25 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
     expect((out.body as { frontDoor: unknown }).frontDoor).toEqual({ name: "Bo" });
     expect((out.body as { orchestrator: unknown }).orchestrator).toBeNull();
   });
+
+  it("carries the harness VERSION on the wire — a row fact, not presence (P4-3)", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", harnessVersion: "1.5.0" });
+    addAgent(dir, { name: "Bo" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), res);
+    const parsed = listAgentsResponseSchema.parse(out.body);
+    const rows = parsed.agents as Array<{
+      name: string;
+      harnessVersion: string | null;
+      live: boolean;
+    }>;
+    expect(rows.find((r) => r.name === "Ada")?.harnessVersion).toBe("1.5.0");
+    // An unmeasured row answers NULL (its own "unknown"), never a fake number
+    // and never `true`-ish presence — the version must not be read as liveness.
+    expect(rows.find((r) => r.name === "Bo")?.harnessVersion).toBeNull();
+    expect(rows.every((r) => r.live === false)).toBe(true);
+  });
 });
 
 describe("POST — a duplicate or a second orchestrator is a named refusal", () => {
