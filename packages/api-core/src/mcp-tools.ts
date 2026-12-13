@@ -174,12 +174,17 @@ export const ListBoardsInput = z.object({});
 export type ListBoardsInputType = z.infer<typeof ListBoardsInput>;
 
 /**
- * `list_agents` (ADR-0008 item 7, ticket emv8rdtm).
+ * `list_agents` (ADR-0008 item 7, tickets nzs1rblo / emv8rdtm).
  *
  * No input: the board is the caller's own scope, the same way `list_tasks`
  * addresses the project's board. Keeping it empty is deliberate — an agent
  * lookup that accepts a boardId invites a cross-board guess, and the registry is
  * board-scoped by construction.
+ *
+ * BOTH SURFACES ANSWER IT (ticket emv8rdtmca6crrma8jy6v77z): the local CLI reads
+ * `.vibeflow/agents.json`, the hosted surface reads the board's rows through
+ * `GET /api/v0/agents`. Same rows, same computed `live`, same `frontDoor` — so a
+ * hosted `delegate_task` can validate a name instead of guessing one.
  */
 /**
  * `delegate_task` (ADR-0008 item 7; ticket nzs1rblo).
@@ -748,6 +753,24 @@ export interface McpToolDeclaration {
 
 export const MCP_TOOL_DECLARATIONS: McpToolDeclaration[] = [
   {
+    name: "list_agents",
+    title: "List agents",
+    // Description mirrors the CLI manifest's list_agents row — same vocabulary,
+    // same spelling; update both together (same rule as list_tasks).
+    description:
+      "List the agents registered on this board: name, role, harness, whether notifications wake them, the live/offline presence right now, and which one owns the FRONT DOOR. Read-only; changes nothing. Answers on BOTH surfaces from the project's own board: `.vibeflow/agents.json` locally, `GET /api/v0/agents` when the project is linked to a hosted board (whose rows, computed `live` and `frontDoor` are the same shape). An OFFLINE agent is still listed, as `live: false` — presence is computed at read time, never stored and never a filter. Use it to VALIDATE a target before `delegate_task` — delegation resolves an agent BY NAME, and a name you invented assigns the ticket to nobody. It deliberately does NOT answer \"what is each agent doing\": there is no stored status or last-seen (a stored last-seen outlives the process that wrote it), so an agent's work is read from its tickets and leases with `list_tasks(assignee)`. `live` means a socket is open this second, not that a registration exists.",
+    cliRef: { command: "agents list", flags: [] },
+    category: "task-read",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      // On a linked project the roster is an HTTP read of the board.
+      openWorldHint: true,
+    },
+    input: ListAgentsInput.shape,
+  },
+  {
     name: "list_tasks",
     title: "List tasks",
     description:
@@ -1080,11 +1103,12 @@ export const CLI_ONLY_MCP_TOOLS = [
   // hosted would ship a declaration no surface runs. Declared rather than
   // implied so the partition forces a decision when that changes.
   "list_boards",
-  // The agent registry is a LOCAL file today (`.vibeflow/agents.json`); a hosted
-  // board's registry is served by `/api/v0/agents` and needs the online client,
-  // which is its own ticket. Declared CLI-only rather than implied, so the total
-  // partition forces the decision when the hosted half lands (ADR-0008).
-  "list_agents",
+  // `list_agents` USED to be here: the registry was a local file and the hosted
+  // board's `GET /api/v0/agents` needed an online client. Both halves now exist
+  // (ticket emv8rdtmca6crrma8jy6v77z): the tool reads the project's own board —
+  // `/api/v0/agents` when linked, `.vibeflow/agents.json` otherwise — so it is
+  // declared for the hosted surface like every other read. It is what makes
+  // `delegate_task` able to VALIDATE a name against a hosted board.
   // Delegation writes the LOCAL ticket store today; the hosted twin needs the
   // v0 write path and is its own ticket. Declared, so the partition forces the
   // decision when the hosted half lands (ADR-0008).

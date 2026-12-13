@@ -292,17 +292,17 @@ export const OPERATION_REGISTRY: Record<OperationId, OperationRecord> = {
   },
   listAgents: {
     id: "listAgents",
-    // Reads `.vibeflow/agents.json` — a LOCAL file. The hosted twin is
-    // `/api/v0/agents` and needs the online client, which is its own ticket; the
-    // mode says so instead of pretending the tool already answers on both.
-    mode: "local",
-    requirement: "none",
+    // Both backends now answer it (ticket emv8rdtmca6crrma8jy6v77z): the local
+    // board's `.vibeflow/agents.json`, the hosted board's `/api/v0/agents`. The
+    // operation resolves the project's own board, the same rule the feed uses.
+    mode: "both",
+    requirement: "selected-board",
     mapping: "intentionally-different",
     cli: ["agents list"],
     mcpTools: ["list_agents"],
     operationFn: "listAgentsOp",
     reason:
-      "Same read, two names: `vibeflow agents list` renders the registry for a human (presence dots, front door) while the tool returns the same rows for a client that must VALIDATE a delegate target by name. Deliberately local-only until the hosted registry read lands — a hosted board's agents come from /api/v0/agents, and inventing an empty answer there would read as 'no agents'.",
+      "Same read, two names and two renderings: `vibeflow agents list` prints the LOCAL checkout's registry for a human (presence dots, front door) while the TOOL follows the project's board — `.vibeflow/agents.json` or `GET /api/v0/agents` — and returns the rows a client must VALIDATE a delegate target against. The tool and `delegate_task` share one roster resolution (`agents/roster.ts`), so validation and the listing cannot disagree; neither invents a status (no 'working on X', no last-seen), and an offline agent is listed as `live: false`.",
   },
   listTasks: {
     id: "listTasks",

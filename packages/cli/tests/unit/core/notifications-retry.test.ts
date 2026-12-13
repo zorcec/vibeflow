@@ -55,6 +55,14 @@ describe("isTerminalNotificationFailure", () => {
     expect(isTerminalNotificationFailure(refusal({ status: 404 }))).toBe(true);
     expect(isTerminalNotificationFailure(refusal({ code: "NOT_CONNECTED" }))).toBe(true);
     expect(isTerminalNotificationFailure(refusal({ code: "E_USAGE" }))).toBe(true);
+    // A muted agent (ticket q2tguq76y7jxgp6vlluw8ovn). The hosted gate answers
+    // 409, and the LOCAL twin is a file read with NO status at all — the same
+    // mute must behave the same on both, or a laptop retries fast while a
+    // board's follower waits 60 s. Only a write outside this process ends it.
+    expect(
+      isTerminalNotificationFailure(refusal({ code: "NOTIFY_DISABLED", status: 409 })),
+    ).toBe(true);
+    expect(isTerminalNotificationFailure(refusal({ code: "NOTIFY_DISABLED" }))).toBe(true);
   });
 
   it("retries the transient ones, and anything it does not recognise", () => {

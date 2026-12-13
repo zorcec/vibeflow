@@ -73,7 +73,22 @@ export function isCursorExpired(refusal: FetchRefusal): boolean {
  * notifier that goes quiet is worse than one that retries too hard.
  */
 export function isTerminalNotificationFailure(refusal: FetchRefusal): boolean {
-  if (refusal.code === "NOT_CONNECTED" || refusal.code === "E_USAGE") return true;
+  // `NOTIFY_DISABLED` is the one code listed as terminal (ticket
+  // q2tguq76y7jxgp6vlluw8ovn): the agent's ROW is muted, and only a write
+  // outside this process — the PATCH the message names — can end it, so a
+  // retry at backoff speed asks a question whose answer cannot have changed.
+  // The shipped slow path (60 s) keeps the follower alive, so turning the wake
+  // on resumes it with no restart. The hosted gate answers `409`, which the 4xx
+  // rule below already catches; the LOCAL twin is a file read with no status at
+  // all, and this is what keeps the same mute slow on a laptop instead of
+  // retrying fast there and slow on a board.
+  if (
+    refusal.code === "NOT_CONNECTED" ||
+    refusal.code === "E_USAGE" ||
+    refusal.code === "NOTIFY_DISABLED"
+  ) {
+    return true;
+  }
   const status = refusal.status;
   if (status === undefined) return false; // transport/timeout: retry
   if (RETRYABLE_STATUS.has(status)) return false;

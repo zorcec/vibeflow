@@ -1,0 +1,165 @@
+/**
+ * ONE roster, two backends (ticket emv8rdtmca6crrma8jy6v77z, plan §P2-9).
+ *
+ * `list_agents` is the fourth verb of the agent protocol (ADR-0008 item 7) and
+ * its job is VALIDATION: `delegate_task` resolves a NAME, and a name that was
+ * invented is a ticket assigned to nobody. A tool that answers only from the
+ * local file cannot do that job on a hosted board — the board's rows live in
+ * its `agents` table and are served by `GET /api/v0/agents`, which is also
+ * where presence is computed. So this module is the single place that decides
+ * WHICH board answers, and both the tool and the delegation refuse through it.
+ *
+ * The rule is the project's own, never a guess: an explicit context mode wins
+ * (the CLI passes `local` when it truly means the local file); otherwise the
+ * project's auth decides — online when the project is linked to a board and a
+ * token exists, local otherwise. Exactly the rule the notification feed uses,
+ * because two "which backend am I" rules in one CLI is two answers.
+ *
+ * WHAT NEITHER BACKEND MAY ADD: a status. Neither the row nor the wire carries
+ * "working on X" and neither carries a last-seen — `live` means a socket is
+ * open THIS SECOND, and an agent with no socket is listed as `live: false`, not
+ * omitted and not hidden. An OFFLINE AGENT IS STILL AN AGENT: dropping it would
+ * make `delegate_task` refuse a colleague who simply is not running right now.
+ */
+import { resolveFrontDoor, type AgentWithPresence } from "@vibeflow-tools/shared";
+import { resolveProjectAuth } from "../../auth/project-auth.js";
+import { readConfig } from "../config.js";
+import { getOrchestrator, listAgents } from "./registry.js";
+import { getStreamStore, isAgentSocketLive } from "../../server/stream-socket.js";
+
+/** What a roster read answers — the same shape on both surfaces (ADR-0008 item 6). */
+export interface AgentRoster {
+  agents: AgentWithPresence[];
+  /** Name of the single orchestrator, or null when the board has none. */
+  orchestrator: string | null;
+  /** Who owns the header chip right now, or null (falls back to Watching). */
+  frontDoor: { id?: string; name: string } | null;
+  /**
+   * Which board answered. Carried so a caller can say "the BOARD's roster" when
+   * it refuses — a refusal that does not name the board it checked is a
+   * refusal the reader has to guess about.
+   */
+  source: "local" | "online";
+}
+
+/** A roster that could not be read, as the caller must report it. */
+export interface AgentRosterRefusal {
+  ok: false;
+  error: { code: string; message: string; suggestion?: string; status?: number };
+}
+
+export type AgentRosterResult = { ok: true; roster: AgentRoster } | AgentRosterRefusal;
+
+/** Liveness at read time: a registration is not a socket (see stream-roster). */
+function liveAgentNames(): Set<string> {
+  const store = getStreamStore();
+  if (!store) return new Set();
+  return new Set(
+    store
+      .listAgents()
+      .filter((agent) => isAgentSocketLive(agent.agentId))
+      .map((agent) => agent.agent),
+  );
+}
+
+/** The local board's roster — `.vibeflow/agents.json`, exactly as `agents list` reads it. */
+export function localAgentRoster(projectDir: string): AgentRoster {
+  const rows = listAgents(projectDir);
+  const live = liveAgentNames();
+  const orchestrator = getOrchestrator(projectDir);
+  const frontDoor = resolveFrontDoor({
+    orchestrator: orchestrator
+      ? { id: orchestrator.id, name: orchestrator.name }
+      : null,
+    frontAgent: readConfig(projectDir).frontAgent ?? null,
+    live,
+  });
+  return {
+    agents: rows.map((row) => ({ ...row, live: live.has(row.name) })),
+    orchestrator: orchestrator?.name ?? null,
+    frontDoor,
+    source: "local",
+  };
+}
+
+/**
+ * Is this project's roster the BOARD's? `undefined` mode = ask the project.
+ *
+ * A project whose auth cannot be resolved (an unreadable pointer) answers
+ * `false` — the local file is the answer a contributor with no account has, and
+ * a registry read must never be the reason a CLI command cannot run.
+ */
+async function rosterIsOnline(
+  projectDir: string,
+  mode: "local" | "saas" | undefined,
+): Promise<boolean> {
+  if (mode !== undefined) return mode === "saas";
+  try {
+    return (await resolveProjectAuth(projectDir)).mode === "saas";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Read the roster for this project.
+ *
+ * Online: `GET /api/v0/agents` (rows + computed `live` + `frontDoor`). A failed
+ * read is a REFUSAL, never an empty list: "no agents on this board" is a claim,
+ * and a board that could not be reached has not made it.
+ */
+export async function resolveAgentRoster(opts: {
+  projectDir: string;
+  mode?: "local" | "saas";
+  /** Per-call board scope (an MCP `boardId` input), else the project pointer. */
+  boardId?: string | null;
+}): Promise<AgentRosterResult> {
+  if (!(await rosterIsOnline(opts.projectDir, opts.mode))) {
+    try {
+      return { ok: true, roster: localAgentRoster(opts.projectDir) };
+    } catch (err) {
+      // A corrupt registry is loud everywhere else (the write refuses rather
+      // than reset it); the read says so instead of pretending "no agents".
+      return {
+        ok: false,
+        error: {
+          code: "AGENT_REGISTRY_UNREADABLE",
+          message: err instanceof Error ? err.message : String(err),
+          suggestion:
+            "Fix .vibeflow/agents.json (it must be valid JSON with an `agents` array) — it was NOT replaced.",
+        },
+      };
+    }
+  }
+
+  // Dynamic import: the saas client is the wire layer, and the roster module is
+  // reached from operations that must not drag it in (same rule as assignments).
+  const { fetchSaasAgents } = await import("../../saas/client.js");
+  const fetched = await fetchSaasAgents(
+    opts.projectDir,
+    opts.boardId ?? undefined,
+  );
+  if (!fetched.ok) {
+    return {
+      ok: false,
+      error: {
+        code: fetched.error.code,
+        message: fetched.error.message,
+        ...(fetched.error.status !== undefined
+          ? { status: fetched.error.status }
+          : {}),
+        suggestion:
+          "The board's roster could not be read, so no agent name can be validated against it. Retry once the board answers (`vibeflow auth status`).",
+      },
+    };
+  }
+  return {
+    ok: true,
+    roster: {
+      agents: fetched.data.agents,
+      orchestrator: fetched.data.orchestrator,
+      frontDoor: fetched.data.frontDoor,
+      source: "online",
+    },
+  };
+}

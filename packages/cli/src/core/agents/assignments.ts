@@ -40,6 +40,22 @@ export function withBriefSection(description: string | undefined, brief: string)
 }
 
 /**
+ * A name the CALLER already resolved against the project's board roster
+ * (`list_agents` — ticket emv8rdtmca6crrma8jy6v77z).
+ *
+ * Why it exists: on a project linked to a hosted board the agents live in the
+ * BOARD's table, not in `.vibeflow/agents.json`. Re-checking the local file
+ * after the roster said yes would refuse a colleague who is registered on the
+ * board but not in this checkout — and a local file that DOES carry the name
+ * would bless one the board does not have. The roster is the authority; this
+ * tells the write that its lookup already happened, and with which spelling.
+ */
+export interface RosterResolvedAgent {
+  /** The agent's name exactly as the board's row spells it. */
+  name: string;
+}
+
+/**
  * Assign AND brief in one act (ticket nzs1rblo).
  *
  * Two writes, one intention: a delegation whose brief failed halfway would leave
@@ -52,8 +68,10 @@ export function delegateTaskToAgent(
   taskId: string,
   agentName: string,
   brief?: string,
+  /** Set only by a caller that already validated the name against the roster. */
+  resolved?: RosterResolvedAgent,
 ): { taskId: string; agent: string; unchanged: boolean; briefWritten: boolean } {
-  const assigned = assignTaskToAgent(projectDir, taskId, agentName);
+  const assigned = assignTaskToAgent(projectDir, taskId, agentName, resolved);
   if (brief === undefined || brief.trim() === "") {
     return { ...assigned, briefWritten: false };
   }
@@ -88,8 +106,12 @@ export function assignTaskToAgent(
   projectDir: string,
   taskId: string,
   agentName: string,
+  /** Already resolved against the board's roster — see {@link RosterResolvedAgent}. */
+  resolved?: RosterResolvedAgent,
 ): AssignResult {
-  const agent = findAgentByName(projectDir, agentName);
+  const agent = resolved
+    ? { name: resolved.name }
+    : findAgentByName(projectDir, agentName);
   if (!agent) {
     const err = new Error(
       `No agent named "${agentName}" on this board. Add it first (vibeflow agents add --name ${agentName}), or delegate to an agent that exists.`,
@@ -128,8 +150,12 @@ export function previewDelegation(
   projectDir: string,
   taskId: string,
   agentName: string,
+  /** Already resolved against the board's roster — see {@link RosterResolvedAgent}. */
+  resolved?: RosterResolvedAgent,
 ): { taskId: string; agent: string; unchanged: boolean } {
-  const agent = findAgentByName(projectDir, agentName);
+  const agent = resolved
+    ? { name: resolved.name }
+    : findAgentByName(projectDir, agentName);
   if (!agent) {
     const err = new Error(`No agent named "${agentName}" on this board.`);
     err.name = "AGENT_NOT_FOUND";

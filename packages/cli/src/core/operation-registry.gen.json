@@ -851,12 +851,12 @@
       "mcpTools": [
         "list_agents"
       ],
-      "mode": "local",
+      "mode": "both",
       "cli": [
         "agents list"
       ],
       "operationFn": "listAgentsOp",
-      "requirement": "none"
+      "requirement": "selected-board"
     },
     "listBoards": {
       "mapping": "intentionally-different",

@@ -537,14 +537,15 @@ export const manifest: ToolManifest[] = [
     name: "list_agents",
     title: "List agents",
     description:
-      "List the agents registered on this board: name, role, harness, whether notifications wake them, the live/offline presence right now, and which one owns the FRONT DOOR. Read-only; changes nothing. Use it to VALIDATE a target before `delegate_task` — delegation resolves an agent BY NAME, and a name you invented assigns the ticket to nobody. It deliberately does NOT answer \"what is each agent doing\": there is no stored status or last-seen (a stored last-seen outlives the process that wrote it), so an agent's work is read from its tickets and leases with `list_tasks(assignee)`. `live` means a socket is open this second, not that a registration exists.",
+      "List the agents registered on this board: name, role, harness, whether notifications wake them, the live/offline presence right now, and which one owns the FRONT DOOR. Read-only; changes nothing. Answers on BOTH surfaces from the project's own board: `.vibeflow/agents.json` locally, `GET /api/v0/agents` when the project is linked to a hosted board (whose rows, computed `live` and `frontDoor` are the same shape). An OFFLINE agent is still listed, as `live: false` — presence is computed at read time, never stored and never a filter. Use it to VALIDATE a target before `delegate_task` — delegation resolves an agent BY NAME, and a name you invented assigns the ticket to nobody. It deliberately does NOT answer \"what is each agent doing\": there is no stored status or last-seen (a stored last-seen outlives the process that wrote it), so an agent's work is read from its tickets and leases with `list_tasks(assignee)`. `live` means a socket is open this second, not that a registration exists.",
     cliRef: { command: "agents list", flags: [] },
     category: "task-read",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: false,
+      // It can reach the board: on a linked project the roster is an HTTP read.
+      openWorldHint: true,
     },
     input: ListAgentsInput.shape,
     schema: ListAgentsInput.strict(),

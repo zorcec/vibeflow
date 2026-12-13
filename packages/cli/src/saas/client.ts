@@ -15,6 +15,12 @@ import {
 import { getApiUrl, surfacePath } from "../core/api-url.js";
 import { projectCommentText } from "../core/comment-projection.js";
 import type { AgentClaimRequestType } from "@vibeflow-tools/api-core";
+import {
+  AGENT_HARNESSES,
+  AGENT_ROLES,
+  type AgentHarness,
+  type AgentRole,
+} from "@vibeflow-tools/shared";
 import { agentHeader } from "../core/agent-identity.js";
 
 export type SaasResult<T> =
@@ -968,6 +974,159 @@ export async function fetchBoards(
       if (!cursor) break;
     }
     return { ok: true, data: { boards } };
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message: err instanceof Error ? err.message : String(err),
+        path: listPath,
+      },
+    };
+  }
+}
+
+/**
+ * One agent row as the board serves it: the stored identity PLUS computed
+ * presence. There is deliberately no `status`, no `lastSeenAt` and no
+ * `currentTask` — the hosted route does not send them (ADR-0008 item 1/2: an
+ * agent's work is its tickets), so a client that wants "what is it doing" reads
+ * the board with `list_tasks(assignee)`. Nothing here invents one.
+ */
+export interface SaasAgentRow {
+  id: string;
+  name: string;
+  role: AgentRole;
+  harness: AgentHarness;
+  harnessVersion: string | null;
+  notify: boolean;
+  settings: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  /** Computed at read time — a socket is open this second. Never stored. */
+  live: boolean;
+}
+
+/**
+ * The board's roster: `GET /api/v0/agents` (ticket emv8rdtmca6crrma8jy6v77z).
+ *
+ * The same shape the local board answers from `.vibeflow/agents.json` — one
+ * contract, both surfaces (ADR-0008 item 6) — including `frontDoor`, which
+ * travels WITH the list so no caller re-derives the routing decision. The row
+ * is projected field by field: a field this client does not know is dropped
+ * rather than passed through as truth, and `live` defaults to FALSE rather than
+ * absent, so an offline agent is still a listed agent.
+ *
+ * Reads are scoped like every other v0 call (`getBearerHeaders`), so a
+ * multi-board account addresses exactly the selected board.
+ */
+export async function fetchSaasAgents(
+  projectDir?: string,
+  /** Per-call scope override (an MCP `boardId` input). */
+  scopeBoardId?: string,
+): Promise<
+  SaasResult<{
+    agents: SaasAgentRow[];
+    orchestrator: string | null;
+    frontDoor: { id?: string; name: string } | null;
+  }>
+> {
+  const headers = await getBearerHeaders(projectDir, scopeBoardId);
+  if (!headers) {
+    return {
+      ok: false,
+      error: { code: "NOT_AUTHENTICATED", message: "Not logged in" },
+    };
+  }
+  const apiUrl = getApiUrl();
+  // Already a v0 path — `surfacePath` is the ONE place path spellings live, and
+  // it passes an unknown-to-the-table v0 path through unchanged.
+  const listPath = surfacePath("cloud", "/api/v0/agents");
+  try {
+    // pi-lens-ignore: ts-ssrf — url is getApiUrl() + a constant v0 path
+    const res = await fetchWithTimeout(
+      `${apiUrl}${listPath}`,
+      { headers },
+      { phase: "GET (agents)" },
+    );
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      const serverMessage =
+        typeof errBody.error === "string" && errBody.error
+          ? errBody.error
+          : undefined;
+      return {
+        ok: false,
+        error: {
+          code: "HTTP_ERROR",
+          message: serverMessage ?? `HTTP ${res.status}`,
+          status: res.status,
+          path: listPath,
+          ...(typeof errBody.code === "string" && errBody.code
+            ? { serverCode: errBody.code }
+            : {}),
+        },
+      };
+    }
+    const body = (await res.json()) as {
+      agents?: unknown;
+      orchestrator?: unknown;
+      frontDoor?: unknown;
+    };
+    const rows = Array.isArray(body.agents) ? body.agents : [];
+    const agents: SaasAgentRow[] = [];
+    for (const row of rows) {
+      if (typeof row !== "object" || row === null) continue;
+      const r = row as Record<string, unknown>;
+      // A row with no id or no name cannot be addressed or delegated to; it is
+      // a broken row, not an anonymous agent — skip it rather than invent one.
+      if (typeof r.id !== "string" || r.id === "") continue;
+      if (typeof r.name !== "string" || r.name === "") continue;
+      agents.push({
+        id: r.id,
+        name: r.name,
+        // Closed sets: a value outside them is not an agent role/harness, and
+        // the schema says so — coerce to the defaults instead of widening a
+        // typed contract with whatever the wire carried.
+        role: (AGENT_ROLES as readonly unknown[]).includes(r.role)
+          ? (r.role as AgentRole)
+          : "worker",
+        harness: (AGENT_HARNESSES as readonly unknown[]).includes(r.harness)
+          ? (r.harness as AgentHarness)
+          : "pi",
+        harnessVersion:
+          typeof r.harnessVersion === "string" ? r.harnessVersion : null,
+        notify: r.notify === true,
+        settings:
+          typeof r.settings === "object" &&
+          r.settings !== null &&
+          !Array.isArray(r.settings)
+            ? (r.settings as Record<string, unknown>)
+            : {},
+        createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
+        updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : "",
+        live: r.live === true,
+      });
+    }
+    const orchestrator =
+      typeof body.orchestrator === "string" && body.orchestrator !== ""
+        ? body.orchestrator
+        : null;
+    const fd =
+      typeof body.frontDoor === "object" && body.frontDoor !== null
+        ? (body.frontDoor as Record<string, unknown>)
+        : null;
+    const frontDoor =
+      fd !== null && typeof fd.name === "string" && fd.name !== ""
+        ? {
+            name: fd.name,
+            ...(typeof fd.id === "string" && fd.id !== "" ? { id: fd.id } : {}),
+          }
+        : null;
+    return { ok: true, data: { agents, orchestrator, frontDoor } };
   } catch (err) {
     return {
       ok: false,

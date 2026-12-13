@@ -21,19 +21,20 @@ describe("MCP manifest single source", () => {
     expect(new Set([...hosted, ...cliOnly]).size).toBe(all.length);
   });
 
-  it("`pull`, `get_notifications`, the agent reads AND delegation are declared CLI-only, and they exist", () => {
+  it("`pull`, `get_notifications`, `list_boards`, delegation AND steer are declared CLI-only, and they exist", () => {
     // A hosted MCP server has no project directory to pull into. The exclusion
     // is declared in api-core so the hosted surface cannot answer a different
     // set of names without a decision. `list_boards` joins them for its own
     // reason (board discovery is what the LOCAL credential needs before it can
     // scope a call; see CLI_ONLY_MCP_TOOLS) — declared, never implied.
+    // `list_agents` is NOT in this list any more (ticket
+    // emv8rdtmca6crrma8jy6v77z): it reads the project's OWN board
+    // (`/api/v0/agents` when linked), so the hosted surface declares it — which
+    // is what lets a hosted `delegate_task` validate a name.
     expect([...CLI_ONLY_MCP_TOOLS]).toEqual([
       "pull",
       "get_notifications",
       "list_boards",
-      // The registry is a local file today; the hosted half rides
-      // /api/v0/agents and is its own ticket (ADR-0008).
-      "list_agents",
       // Delegation writes the local ticket store today; the hosted twin is a v0
       // write path and its own ticket.
       "delegate_task",
@@ -51,6 +52,11 @@ describe("MCP manifest single source", () => {
       HOSTED_MCP_TOOL_DECLARATIONS.map((tool) => tool.name),
     ).not.toContain("list_boards");
     expect(manifest.map((tool) => tool.name)).toContain("list_agents");
+    // The hosted surface must DECLARE it now — that is the point of the ticket:
+    // a hosted board's roster is the only roster that can validate a delegate.
+    expect(
+      HOSTED_MCP_TOOL_DECLARATIONS.map((tool) => tool.name),
+    ).toContain("list_agents");
   });
 
   it("has exactly 18 tools", () => {

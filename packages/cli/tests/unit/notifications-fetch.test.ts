@@ -31,6 +31,7 @@ import {
   type FetchTransport,
 } from "../../src/core/notifications-fetch.js";
 import type { NotificationEvent } from "../../src/core/notifications.js";
+import { addAgent, findAgentByName } from "../../src/core/agents/registry.js";
 
 let projectDir: string;
 
@@ -287,6 +288,168 @@ describe("fetchNotifications — online backend", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("NOT_AUTHENTICATED");
+  });
+
+  // ── The wake gate's key (ticket q2tguq76y7jxgp6vlluw8ovn) ────────────────
+  // The hosted feed refuses a MUTED agent by name and delivers an ANONYMOUS
+  // reader unchanged, so the follower must state its agent — and must state the
+  // BOARD identity `$VIBEFLOW_ACTOR`, never the echo identity `pi-<pid>`, which
+  // names no row. These three pins are the whole contract.
+  it("sends X-Vibeflow-Agent with the BOARD identity, not the pi-session echo", async () => {
+    vi.mocked(resolveProjectAuth).mockResolvedValue(saasAuth());
+    process.env.VIBEFLOW_ACTOR = "Ada";
+    try {
+      const { fetchImpl, calls } = stubTransport({
+        notifications: [],
+        nextTs: null,
+        earliestTs: null,
+        gap: false,
+        truncated: false,
+        count: 0,
+      });
+      await fetchNotifications(projectDir, { target: "online", fetchImpl });
+      const headers = calls[0]!.init.headers as Record<string, string>;
+      expect(headers["X-Vibeflow-Agent"]).toBe("Ada");
+      // The echo identity is a DIFFERENT thing (it suppresses this process's own
+      // writes) and would be resolved here as `pi-<pid>` — never sent.
+      expect(headers["X-Vibeflow-Agent"]).not.toMatch(/^pi-/);
+    } finally {
+      delete process.env.VIBEFLOW_ACTOR;
+    }
+  });
+
+  it("sends NO agent header when the operator named no agent — an anonymous read stays anonymous", async () => {
+    vi.mocked(resolveProjectAuth).mockResolvedValue(saasAuth());
+    delete process.env.VIBEFLOW_ACTOR;
+    const { fetchImpl, calls } = stubTransport({
+      notifications: [],
+      nextTs: null,
+      earliestTs: null,
+      gap: false,
+      truncated: false,
+      count: 0,
+    });
+    await fetchNotifications(projectDir, { target: "online", fetchImpl });
+    const headers = calls[0]!.init.headers as Record<string, string>;
+    expect(headers).not.toHaveProperty("X-Vibeflow-Agent");
+  });
+
+  it("409 NOTIFY_DISABLED is reported with the board's own sentence, never as an empty feed", async () => {
+    vi.mocked(resolveProjectAuth).mockResolvedValue(saasAuth());
+    process.env.VIBEFLOW_ACTOR = "Ada";
+    const sentence =
+      'Agent "Ada" is registered with notify=false: the row stays on the board, but the notification feed does not wake it. Turn the wake on with PATCH /api/v0/agents/ag_1 with { "notify": true } — it applies to the very next request, no re-registration.';
+    const { fetchImpl } = stubTransport(
+      { error: sentence, code: "NOTIFY_DISABLED" },
+      409,
+    );
+    try {
+      const result = await fetchNotifications(projectDir, {
+        target: "online",
+        fetchImpl,
+      });
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("NOTIFY_DISABLED");
+      expect(result.status).toBe(409);
+      // Verbatim: the sentence names the agent and the PATCH that ends the mute.
+      expect(result.message).toBe(sentence);
+      expect(result.message).toContain("notify=false");
+      expect(result.message).toContain('"notify": true');
+    } finally {
+      delete process.env.VIBEFLOW_ACTOR;
+    }
+  });
+
+  it("a board refusal with no readable body still names the status", async () => {
+    vi.mocked(resolveProjectAuth).mockResolvedValue(saasAuth());
+    const fetchImpl: FetchTransport = async () =>
+      ({
+        ok: false,
+        status: 409,
+        json: async () => {
+          throw new Error("not json");
+        },
+      }) as unknown as Response;
+    const result = await fetchNotifications(projectDir, {
+      target: "online",
+      fetchImpl,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("NOTIFICATIONS_FETCH_FAILED");
+    expect(result.message).toContain("409");
+  });
+
+  it("a NAMED server refusal keeps the status AND the board's words", async () => {
+    // Not every error body is a wake refusal: a 401 must still read as a 401
+    // (that is what an operator greps for), with the board's sentence after it.
+    vi.mocked(resolveProjectAuth).mockResolvedValue(saasAuth());
+    const { fetchImpl } = stubTransport(
+      { error: "unauthorized", code: "UNAUTHORIZED" },
+      401,
+    );
+    const result = await fetchNotifications(projectDir, {
+      target: "online",
+      fetchImpl,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("NOTIFICATIONS_FETCH_FAILED");
+    expect(result.message).toContain("HTTP 401");
+    expect(result.message).toContain("unauthorized");
+  });
+});
+
+describe("fetchNotifications — the LOCAL twin of the wake gate", () => {
+  // No header exists on a loopback board: the same rule is read from the
+  // project's own `.vibeflow/agents.json`, with `$VIBEFLOW_ACTOR` as the
+  // identity, so a muted agent's local follow prints the same refusal.
+  function seedMuted(name: string, notify: boolean): { id: string } {
+    addAgent(projectDir, { name, notify, role: "worker" });
+    const row = findAgentByName(projectDir, name);
+    if (row === null) throw new Error("seed failed");
+    return { id: row.id };
+  }
+
+  it("refuses a muted agent by name, before reading anything", async () => {
+    const { id } = seedMuted("Ada", false);
+    seedLog([event({ id: "evt_muted" })]);
+    process.env.VIBEFLOW_ACTOR = " ada "; // case/space must not create a new identity
+    try {
+      const result = await fetchNotifications(projectDir, { target: "local" });
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("NOTIFY_DISABLED");
+      expect(result.message).toContain('"Ada"');
+      expect(result.message).toContain(`/api/v0/agents/${id}`);
+      // Not an HTTP refusal — nothing was asked.
+      expect(result.status).toBeUndefined();
+    } finally {
+      delete process.env.VIBEFLOW_ACTOR;
+    }
+  });
+
+  it("reads normally once the wake is on, and for an agent with no row", async () => {
+    seedMuted("Ada", true);
+    seedLog([event({ id: "evt_awake" })]);
+    process.env.VIBEFLOW_ACTOR = "Ada";
+    try {
+      const awake = await fetchNotifications(projectDir, { target: "local" });
+      expect(awake.ok).toBe(true);
+      if (!awake.ok) return;
+      expect(awake.notifications).toHaveLength(1);
+    } finally {
+      delete process.env.VIBEFLOW_ACTOR;
+    }
+    // A name with no row is not muted: the row is the only authority.
+    process.env.VIBEFLOW_ACTOR = "Nobody";
+    try {
+      const anonymous = await fetchNotifications(projectDir, { target: "local" });
+      expect(anonymous.ok).toBe(true);
+    } finally {
+      delete process.env.VIBEFLOW_ACTOR;
+    }
   });
 });
 

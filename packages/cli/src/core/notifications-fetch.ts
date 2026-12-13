@@ -12,6 +12,18 @@
  *   a silent local read — a caller that asked for the board must never be
  *   shown a different feed.
  *
+ * THE CALLER STATES WHO IT IS (ticket q2tguq76y7jxgp6vlluw8ovn). The hosted
+ * feed gates on `X-Vibeflow-Agent`: a row with `notify = false` is refused
+ * `409 NOTIFY_DISABLED` BEFORE the hold arms, and an anonymous request is
+ * delivered unchanged. So the online read sends the BOARD identity
+ * (`resolveBoardActor()` — `$VIBEFLOW_ACTOR`, the value `claim_next_task` and
+ * `list_tasks {mine}` use, NOT the echo identity `pi-<pid>`), and sends nothing
+ * when the operator named no agent — an anonymous read stays anonymous. The
+ * refusal the board sends is carried through verbatim (it names the agent and
+ * the PATCH that ends the mute) instead of being flattened into "HTTP 409" or,
+ * worse, into an empty feed that reads as "no notifications". The local twin
+ * enforces the same rule from `.vibeflow/agents.json` (`agents/wake.ts`).
+ *
  * Target resolution is one rule, no discovery: an explicit `target` wins;
  * otherwise the project's own auth decides — online when the project is linked
  * to a board AND a token exists, local otherwise. The board the feed is read
@@ -24,6 +36,8 @@
  */
 import { scopeHeaderFor } from "../auth/board-scope.js";
 import { resolveProjectAuth } from "../auth/project-auth.js";
+import { resolveBoardActor } from "./agent-identity.js";
+import { localNotifyRefusal } from "./agents/wake.js";
 import { fetchWithTimeout } from "../saas/request.js";
 import { getApiUrl } from "./api-url.js";
 import { readConfig } from "./config.js";
@@ -343,6 +357,36 @@ function request(
  * `notifications` array is MALFORMED, not empty: accepting it would resolve a
  * poll against a feed that was never sent, so it refuses instead.
  */
+/**
+ * What a non-2xx body said, when it said anything. The v0 error envelope is
+ * `{ error: <sentence>, code: <NAME> }`; anything else (a proxy page, an empty
+ * body, bytes that are not JSON) yields nothing and the caller falls back to
+ * naming the status.
+ */
+async function refusalBody(
+  res: Response,
+): Promise<{ code?: string; message?: string }> {
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return {};
+  }
+  if (typeof body !== "object" || body === null) return {};
+  const b = body as Record<string, unknown>;
+  const code = typeof b.code === "string" && b.code !== "" ? b.code : undefined;
+  const message =
+    typeof b.error === "string" && b.error !== ""
+      ? b.error
+      : typeof b.message === "string" && b.message !== ""
+        ? b.message
+        : undefined;
+  return {
+    ...(code !== undefined ? { code } : {}),
+    ...(message !== undefined ? { message } : {}),
+  };
+}
+
 function mapFeedBody(
   target: NotificationTarget,
   body: unknown,
@@ -393,6 +437,7 @@ async function readOnline(
   access: OnlineAccess,
   opts: FetchOptions,
 ): Promise<FetchResult | FetchRefusal> {
+  const boardActor = resolveBoardActor();
   const url = new URL(`${getApiUrl()}${NOTIFICATIONS_V0_PATH}`);
   if (opts.since !== undefined) url.searchParams.set("since", opts.since);
   if (opts.limit !== undefined) {
@@ -403,6 +448,11 @@ async function readOnline(
   const headers: Record<string, string> = {
     Authorization: `Bearer ${access.token}`,
     ...scopeHeaderFor(access.boardId),
+    // The wake gate's key. `resolveBoardActor()`, never `agentHeader()`: the
+    // board matches its ROWS by agent NAME, and `pi-<pid>` names no row — it
+    // exists to suppress a process's own echo. Absent identity ⇒ no header, so
+    // a reader that named nobody is delivered to exactly as before.
+    ...(boardActor !== undefined ? { "X-Vibeflow-Agent": boardActor } : {}),
   };
   let res: Response;
   try {
@@ -426,10 +476,29 @@ async function readOnline(
     // only a retryable status can carry a useful one. Seconds or an HTTP date;
     // anything unparseable is simply absent (the caller's backoff decides).
     const retryAfterMs = retryAfterFrom(res.headers?.get("retry-after"));
+    // The board's own words when it sent any. `409 NOTIFY_DISABLED` names the
+    // muted agent and the PATCH that ends the mute, and the follower prints this
+    // line ONCE — so for that refusal the sentence IS the diagnosis and the
+    // status is not worth a prefix. Every other refusal keeps the status first
+    // (an operator scans for it) and carries the board's sentence after it, so a
+    // named server error is not flattened away. The status still decides the
+    // retry (a 4xx is terminal: the shipped 60 s path), which is why the code is
+    // carried for the READER and never for the retry decision — except
+    // NOTIFY_DISABLED, whose code the LOCAL twin also raises and which the retry
+    // rule treats as terminal on both surfaces.
+    const said = await refusalBody(res);
+    const notifyDisabled = said.code === "NOTIFY_DISABLED";
     return {
       ok: false,
-      code: "NOTIFICATIONS_FETCH_FAILED",
-      message: `Notification feed request failed: HTTP ${res.status}`,
+      code: notifyDisabled
+        ? "NOTIFY_DISABLED"
+        : "NOTIFICATIONS_FETCH_FAILED",
+      message: notifyDisabled
+        ? (said.message ??
+          `The board refused the notification feed: HTTP ${res.status} (NOTIFY_DISABLED).`)
+        : `Notification feed request failed: HTTP ${res.status}${
+            said.message !== undefined ? ` — ${said.message}` : ""
+          }`,
       status: res.status,
       ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     };
@@ -465,6 +534,14 @@ export async function fetchNotifications(
   const access = await resolveOnlineAccess(projectDir);
   const target = opts.target ?? (access === null ? "local" : "online");
   if (target === "local") {
+    // The local twin of the wake gate: a muted board identity is refused by
+    // NAME before either local reader runs, so the follower's answer does not
+    // depend on whether a board happens to be listening on the loopback port.
+    // No status: this is a file, not an HTTP answer — the refusal's CODE is
+    // what the retry rule reads (`NOTIFY_DISABLED` is terminal: only a config
+    // change can end it, so waiting is the shipped 60 s path, never a loop).
+    const muted = localNotifyRefusal(projectDir);
+    if (muted !== null) return muted;
     if (opts.waitMs !== undefined) {
       const held = await readLocalBoard(projectDir, opts);
       // A board that answered is the only thing that can hold a request; with

@@ -10,21 +10,24 @@
  * status and no last-seen — an agent's work is its tickets and leases, read with
  * `list_tasks(assignee)`. `live` here is socket-backed liveness at read time.
  *
- * LOCAL ONLY for now, and it says so rather than pretending: the local board's
- * registry is `.vibeflow/agents.json`; a hosted board's registry is served by
- * `/api/v0/agents` and needs the online client, which is its own ticket (P2-9's
- * hosted half). An honest refusal beats an empty list that reads as "no agents".
+ * ONE READ, TWO BACKENDS (ticket emv8rdtmca6crrma8jy6v77z, plan §P2-9): the
+ * board that answers is the project's own — a hosted project reads
+ * `GET /api/v0/agents` (which already returns the rows, the computed `live` and
+ * `frontDoor`), a local project reads `.vibeflow/agents.json`. Both are
+ * `agents/roster.ts`, so this tool and `delegate_task`'s validation cannot
+ * disagree about who is on the team. An offline agent is LISTED as
+ * `live: false`: presence is computed, never stored, and never a filter —
+ * dropping it would make delegation refuse a colleague who is merely not
+ * running this second.
  */
-import { readConfig } from "../config.js";
-import { getOrchestrator, listAgents } from "../agents/registry.js";
-import { resolveFrontDoor, type AgentWithPresence } from "@vibeflow-tools/shared";
+import { resolveAgentRoster } from "../agents/roster.js";
+import type { AgentWithPresence } from "@vibeflow-tools/shared";
 import type {
   DelegateTaskInputType,
   OperationContext,
   OperationResult,
   SteerAgentInputType,
 } from "../operations.js";
-import { getStreamStore, isAgentSocketLive } from "../../server/stream-socket.js";
 import { planSteer, steerAgentCall, type SteerBoardActs } from "../agents/steer.js";
 
 export interface ListAgentsOperationResult {
@@ -33,38 +36,31 @@ export interface ListAgentsOperationResult {
   orchestrator: string | null;
   /** Who owns the header chip right now, or null (falls back to Watching). */
   frontDoor: { id?: string; name: string } | null;
-}
-
-/** Liveness at read time: a registration is not a socket (see stream-roster). */
-function liveAgentNames(): Set<string> {
-  const store = getStreamStore();
-  if (!store) return new Set();
-  return new Set(
-    store
-      .listAgents()
-      .filter((agent) => isAgentSocketLive(agent.agentId))
-      .map((agent) => agent.agent),
-  );
+  /**
+   * Which board answered — `online` for a hosted board's `/api/v0/agents`,
+   * `local` for `.vibeflow/agents.json`. Carried so a caller can tell a board
+   * roster apart from a checkout's, which matters when the two disagree.
+   */
+  source: "local" | "online";
 }
 
 export async function listAgentsOp(
   ctx: OperationContext,
   _input: Record<string, never>,
 ): Promise<OperationResult<ListAgentsOperationResult>> {
-  const rows = listAgents(ctx.projectDir);
-  const live = liveAgentNames();
-  const orchestrator = getOrchestrator(ctx.projectDir);
-  const frontDoor = resolveFrontDoor({
-    orchestrator: orchestrator ? { id: orchestrator.id, name: orchestrator.name } : null,
-    frontAgent: readConfig(ctx.projectDir).frontAgent ?? null,
-    live,
+  const roster = await resolveAgentRoster({
+    projectDir: ctx.projectDir,
+    ...(ctx.mode !== undefined ? { mode: ctx.mode } : {}),
+    ...(ctx.boardId !== undefined ? { boardId: ctx.boardId } : {}),
   });
+  if (!roster.ok) return { ok: false, error: roster.error };
   return {
     ok: true,
     data: {
-      agents: rows.map((row) => ({ ...row, live: live.has(row.name) })),
-      orchestrator: orchestrator?.name ?? null,
-      frontDoor,
+      agents: roster.roster.agents,
+      orchestrator: roster.roster.orchestrator,
+      frontDoor: roster.roster.frontDoor,
+      source: roster.roster.source,
     },
   };
 }
@@ -99,15 +95,66 @@ export async function delegateTask(
   ctx: OperationContext,
   input: DelegateTaskInputType,
 ): Promise<OperationResult<DelegateTaskOperationResult>> {
+  // VALIDATE AGAINST THE BOARD'S OWN ROSTER FIRST (ticket
+  // emv8rdtmca6crrma8jy6v77z). On a project linked to a board, the names that
+  // exist are the BOARD's — a name read from a stale local `agents.json` is a
+  // guess, and a guess is how a ticket gets assigned to nobody. This is the same
+  // `list_agents` lookup the tool answers with; a local project reads the local
+  // file through it, so both modes refuse identically, by name, before anything
+  // is written.
+  const roster = await resolveAgentRoster({
+    projectDir: ctx.projectDir,
+    ...(ctx.mode !== undefined ? { mode: ctx.mode } : {}),
+    ...(ctx.boardId !== undefined ? { boardId: ctx.boardId } : {}),
+  });
+  if (!roster.ok) {
+    // A roster that could not be read is nothing to delegate against: the
+    // refusal names the reason instead of falling back to a file that may
+    // disagree with the board.
+    return { ok: false, error: roster.error };
+  }
+  const wanted = input.agent.trim().toLowerCase();
+  const target = roster.roster.agents.find(
+    (agent) => agent.name.trim().toLowerCase() === wanted,
+  );
+  if (target === undefined) {
+    const where =
+      roster.roster.source === "online" ? "on this board" : "in this project";
+    return {
+      ok: false,
+      error: {
+        code: "AGENT_NOT_FOUND",
+        message: `No agent named "${input.agent}" ${where}.`,
+        suggestion:
+          roster.roster.source === "online"
+            ? "Call list_agents to see the board's roster (it lists offline agents too), then delegate to a name that exists — an assignment to nobody is invisible work."
+            : "Register the agent first (vibeflow agents add --name <name>), or delegate to an agent that exists — an assignment to nobody is invisible work.",
+      },
+    };
+  }
+
   // Dynamic import: the assignment module owns the task store, so this module
   // reaches storage through a named adapter rather than importing it (check 5).
   const { delegateTaskToAgent, previewDelegation } = await import("../agents/assignments.js");
+  // `target` is the roster's own name, passed as RESOLVED: the roster just
+  // answered, and a second lookup in `.vibeflow/agents.json` would be the very
+  // guess this validation replaced (a hosted board's agents are not in it).
+  const resolved = { name: target.name };
   let assigned: { taskId: string; agent: string; unchanged: boolean; briefWritten: boolean };
   try {
     assigned =
       input.dryRun === true
-        ? { ...previewDelegation(ctx.projectDir, input.taskId, input.agent), briefWritten: false }
-        : delegateTaskToAgent(ctx.projectDir, input.taskId, input.agent, input.brief);
+        ? {
+            ...previewDelegation(ctx.projectDir, input.taskId, target.name, resolved),
+            briefWritten: false,
+          }
+        : delegateTaskToAgent(
+            ctx.projectDir,
+            input.taskId,
+            target.name,
+            input.brief,
+            resolved,
+          );
   } catch (err) {
     const name = (err as Error).name;
     if (name === "AGENT_NOT_FOUND") {
