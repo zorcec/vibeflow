@@ -1,7 +1,10 @@
 /**
  * The pi extension, driven the way a PERSON drives it (child 1 of "keep going"):
  * a real board, a real `pi` process with the BUILT extension, a fake local model
- * — and a real Chromium clicking the Watching row.
+ * — and a real Chromium opening the session from the TEAM panel.
+ *
+ * (Until ticket g0m65q4f this opened from the header's Watching badge; the badge
+ * is gone and the Team panel is the roster, so the entry point moved with it.)
  *
  * WHY THIS EXISTS ON TOP OF THE TWO E2E FILES: those prove the API contract
  * (register, click through HTTP, frames, close ≠ kill). Only a browser proves
@@ -176,18 +179,20 @@ describe("pi extension in a browser: the row appears, the row streams", () => {
   });
 
   it(
-    "the Watching row lists the pi session, opens its panel, and streams into it",
+    "the Team panel lists the pi session, opens its chat, and streams into it",
     async () => {
       await page.goto(`${BASE}/kanban`, { waitUntil: "domcontentloaded" });
 
-      // The popover is the human's entry point — the badge must offer it.
-      const badge = page.getByRole("button", { name: /watching/i }).first();
-      await badge.waitFor({ state: "visible", timeout: 20_000 });
-      await badge.click();
+      // The Team panel is the human's entry point since the Watching badge was
+      // removed (ticket g0m65q4f): the header button opens the shared roster,
+      // and each row's chat button is what the badge's row used to be.
+      const team = page.getByRole("button", { name: /^Team/ }).first();
+      await team.waitFor({ state: "visible", timeout: 20_000 });
+      await team.click();
 
-      const row = page.locator('[data-testid="watching-agent"]').filter({ hasText: agentName }).first();
-      await row.waitFor({ state: "visible", timeout: 20_000 });
-      await row.click();
+      const chat = page.getByRole("button", { name: `Chat with ${agentName}` }).first();
+      await chat.waitFor({ state: "visible", timeout: 20_000 });
+      await chat.click();
 
       // The panel is an `<aside role="complementary" aria-label="Chat with …">`
       // with a stable id — not a dialog. Anchor on the id and assert the label,
