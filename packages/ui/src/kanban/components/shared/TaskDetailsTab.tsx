@@ -383,6 +383,12 @@ export function TaskDetailsTab({
               <CopyIdButton
                 taskId={task.id}
                 className="card-copy-id--detail"
+                // No .task-card ancestor here, so the shared hover reveal can
+                // never fire — without this the pill is painted (opacity 1)
+                // but inert (.kb-task-action's resting pointer-events: none),
+                // i.e. a copy button that does nothing when clicked (ticket
+                // nsnfyy24gr1jp2j26q1bffle).
+                alwaysVisible
                 style={{ opacity: 1 }}
               />
             </span>

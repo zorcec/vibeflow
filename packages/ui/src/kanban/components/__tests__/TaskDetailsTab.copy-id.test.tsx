@@ -112,6 +112,38 @@ describe("TaskDetailsTab id tile", () => {
     // values live in the geometry-contract CSS test, jsdom applies no
     // stylesheet).
     expect(btn).toHaveClass("card-copy-id--detail");
+    // Ticket nsnfyy24gr1jp2j26q1bffle: pill mode carries `.kb-task-action`,
+    // whose resting `pointer-events: none` is lifted ONLY by
+    // `.task-card:hover …` — and there is no `.task-card` above 
+    // `#dp-id`. Without the shared `--always` escape hatch the control is
+    // painted (opacity 1) but literally unclickable, which is the reported
+    // "Copy id doesn't work anymore" (Playwright proves the hit-test).
+    expect(btn).toHaveClass("kb-task-action--always");
+  });
+
+  it("reports a refused clipboard instead of claiming a copy", async () => {
+    // The real-world failure: the async clipboard is unavailable (insecure
+    // origin) and the legacy path reports refusal. The old code resolved
+    // `void` and painted the green check anyway, so the user copied nothing
+    // and was told it worked.
+    writeText.mockRejectedValue(new Error("NotAllowedError"));
+    // jsdom has no execCommand; defining it as a refusing one is the exact
+    // shape of a browser that refuses the legacy copy.
+    (document as unknown as { execCommand: () => boolean }).execCommand = () =>
+      false;
+
+    renderTab();
+    const btn = document.querySelector(
+      '#dp-id [data-role="copy-id"]',
+    ) as HTMLElement;
+    fireEvent.click(btn);
+
+    await waitFor(() =>
+      expect(btn).toHaveAttribute("data-copy-failed", "true"),
+    );
+    expect(btn).not.toHaveAttribute("data-copied");
+    expect(btn.getAttribute("aria-label")?.toLowerCase()).toContain("fail");
+    expect(btn.getAttribute("title")?.toLowerCase()).toContain("fail");
   });
 
   it("copies the task id and flips to the copied state on click", () => {

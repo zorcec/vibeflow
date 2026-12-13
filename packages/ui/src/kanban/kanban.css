@@ -430,10 +430,17 @@ body.h-screen {
    keyboard-focused, so the card face stays clean. On hover it lights up the
    same way the tree toggle chip does — a lit --t-hover pill — so it reads as
    an affordance instead of a bare glyph. */
-/* Copy-id keeps only what makes it ITSELF: the "copied" confirmation. Its box,
-   colour, reveal and focus ring come from .kb-task-action. */
+/* Copy-id keeps only what makes it ITSELF: the "copied" confirmation and —
+   ticket nsnfyy24gr1jp2j26q1bffle — the "copy FAILED" state. A refused
+   clipboard must never look like a success, so the failure keeps the copy
+   glyph but repaints it in the danger tint (the button's own name/title say
+   why). Its box, reveal and focus ring come from .kb-task-action. */
 .card-copy-id[data-copied="true"] {
  color: var(--t-chip-green-300);
+}
+.card-copy-id[data-copy-failed="true"] {
+ color: var(--t-danger);
+ background: color-mix(in srgb, var(--t-danger) 12%, transparent);
 }
 .card-copy-id:hover {
  background: var(--t-hover);

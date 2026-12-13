@@ -5,12 +5,19 @@ import { Check, Copy } from "lucide-react";
  * Copy `text` to the clipboard. navigator.clipboard needs a secure context —
  * the CLI board served over plain http on a LAN address is not one — so fall
  * back to the deprecated execCommand path, which still works everywhere.
+ *
+ * Returns whether the text actually reached the clipboard. It used to resolve
+ * `void` on every path (ticket nsnfyy24gr1jp2j26q1bffle), so a denied
+ * permission or a refused execCommand was indistinguishable from success and
+ * the caller painted the green "copied" check over an empty clipboard. Both
+ * failures are reported here — never swallowed — so the affordance can say
+ * what happened.
  */
-export async function copyTextToClipboard(text: string): Promise<void> {
+export async function copyTextToClipboard(text: string): Promise<boolean> {
         try {
                 if (navigator.clipboard?.writeText) {
                         await navigator.clipboard.writeText(text);
-                        return;
+                        return true;
                 }
         } catch {
                 /* permission denied or insecure context — fall through */
@@ -20,13 +27,23 @@ export async function copyTextToClipboard(text: string): Promise<void> {
         ta.setAttribute("readonly", "");
         ta.style.position = "fixed";
         ta.style.opacity = "0";
+        const active = document.activeElement as HTMLElement | null;
         document.body.appendChild(ta);
         ta.select();
+        let ok = false;
         try {
-                document.execCommand("copy");
+                // `execCommand` reports refusal by returning false (or by
+                // throwing in a few browsers); both mean "not copied".
+                ok = document.execCommand("copy") === true;
+        } catch {
+                ok = false;
         } finally {
                 document.body.removeChild(ta);
+                // The textarea stole focus; give it back so the keyboard user
+                // does not lose their place after a copy attempt.
+                active?.focus?.();
         }
+        return ok;
 }
 
 /**
@@ -64,6 +81,7 @@ export function CopyIdButton({
         edge,
         edgeEnd,
         revealed = false,
+        alwaysVisible = false,
         style,
 }: {
         taskId: string;
@@ -77,10 +95,19 @@ export function CopyIdButton({
         /** Edge mode only: false collapses the tab to zero width and hides it
             (the row's resting state), true restores the full-height tab. */
         revealed?: boolean;
+        /** Pill mode only: the control lives OUTSIDE a `.task-card` (detail
+            panel header), where `.task-card:hover` can never reveal it and
+            `.kb-task-action`'s resting `pointer-events: none` would leave a
+            visible-but-dead button (ticket nsnfyy24gr1jp2j26q1bffle). Adds
+            the shared `.kb-task-action--always` escape hatch — the same one
+            TaskActionButton/SendToAgentButton use — so the look stays singly
+            sourced while the control is pressable. */
+        alwaysVisible?: boolean;
         /** Extra inline style, merged last (wins over the edge defaults). */
         style?: React.CSSProperties;
 }) {
         const [copied, setCopied] = React.useState(false);
+        const [failed, setFailed] = React.useState(false);
         const [hovered, setHovered] = React.useState(false);
         const [focused, setFocused] = React.useState(false);
         const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -144,15 +171,27 @@ export function CopyIdButton({
                         className={[
                                 "card-copy-id",
                                 edge ? null : "kb-task-action",
+                                edge ? null : alwaysVisible
+                                        ? "kb-task-action--always"
+                                        : null,
                                 className ?? null,
                         ]
                                 .filter((part) => part !== null)
                                 .join(" ")}
                         data-role="copy-id"
                         data-copied={copied ? "true" : undefined}
+                        data-copy-failed={failed ? "true" : undefined}
                         draggable={false}
-                        aria-label="Copy task id"
-                        title={`Copy task id ${taskId}`}
+                        aria-label={
+                                failed
+                                        ? "Copy failed — select the id and copy it manually"
+                                        : "Copy task id"
+                        }
+                        title={
+                                failed
+                                        ? `Copy failed — could not reach the clipboard. The id is ${taskId} (select it and copy manually).`
+                                        : `Copy task id ${taskId}`
+                        }
                         type="button"
                         style={edgeStyle}
                         // Visual styling (box, lit hover background, colour) lives entirely
@@ -173,10 +212,25 @@ export function CopyIdButton({
                                 // stopPropagation keeps the parent's own onClick from
                                 // opening the detail panel on a copy click.
                                 e.stopPropagation();
-                                void copyTextToClipboard(taskId).then(() => {
-                                        setCopied(true);
+                                // Never claim a copy that did not happen: a
+                                // refused clipboard reports the failure on the
+                                // control itself (data-copy-failed + name) and
+                                // keeps the copy glyph instead of the green
+                                // check.
+                                void copyTextToClipboard(taskId).then((ok) => {
                                         if (timer.current)
                                                 clearTimeout(timer.current);
+                                        if (!ok) {
+                                                setCopied(false);
+                                                setFailed(true);
+                                                timer.current = setTimeout(
+                                                        () => setFailed(false),
+                                                        2500,
+                                                );
+                                                return;
+                                        }
+                                        setFailed(false);
+                                        setCopied(true);
                                         timer.current = setTimeout(
                                                 () => setCopied(false),
                                                 1200,
