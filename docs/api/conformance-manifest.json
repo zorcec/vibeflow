@@ -1900,7 +1900,7 @@
           "expect": {
             "status": 200,
             "shape": "agent-list",
-            "conformance": "the local registry's rows, each with a computed `live` flag"
+            "conformance": "the local registry's rows, each with a computed `live` flag, in the CONTRACT order — front door first, then name case-insensitively (`compareAgentsForList`, ADR-0008 item 6); the hosted surface answers the same order (private 09c63e6a)"
           }
         },
         {
@@ -1962,11 +1962,7 @@
           "expect": {
             "status": 422,
             "code": "AGENT_NAME_INVALID",
-            "conformance": "a name that fails validation is INVALID input, not a conflict: 422 with its own code, because nothing is taken (ticket broce76v). The hosted half still answers 422 with the old AGENT_NAME_TAKEN code — see expectCloud — until its own follow-up lands"
-          },
-          "expectCloud": {
-            "status": 422,
-            "code": "AGENT_NAME_TAKEN"
+            "conformance": "a name that fails validation is INVALID input, not a conflict: 422 with its own code, because nothing is taken (ticket broce76v) — hosted adopted the same code, so both surfaces answer AGENT_NAME_INVALID"
           }
         },
         {

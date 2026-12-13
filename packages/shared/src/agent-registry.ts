@@ -333,8 +333,9 @@ export function serializeAgentRow(row: Agent, live: boolean): AgentWithPresence 
  *
  * WHAT THIS REPLACES: local sorted by name, hosted by insertion, and neither was
  * written down — so the shared Team panel reordered when the same board was
- * opened on the other surface. The hosted half is aligned to THIS function in
- * the follow-up ticket named on broce76v.
+ * opened on the other surface. Both halves now sort through THIS function: the
+ * local board at 8a42fb6a, the hosted surface at private 09c63e6a (ticket
+ * broce76v; the parity probe reports 9 same, 0 different).
  */
 export function compareAgentsForList(
   a: Pick<Agent, "role" | "name">,
