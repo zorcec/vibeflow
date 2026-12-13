@@ -2904,7 +2904,7 @@ paths:
   "/api/v0/notifications/subscribers":
     get:
       operationId: list-subscribers
-      summary: "List subscriber rows (the board's Watching roster)"
+      summary: List subscriber rows (the streaming-agent roster)
       description: "Identical bodies across hosts; `streaming` is socket-backed on both surfaces (dtndhf173pcw5udosqcsxwse)."
       tags:
         - Tasks
@@ -2915,7 +2915,7 @@ paths:
         []
       responses:
         "200":
-          description: "List subscriber rows (the board's Watching roster) — success"
+          description: "List subscriber rows (the streaming-agent roster) — success"
           content:
             application/json:
               schema:

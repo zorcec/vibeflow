@@ -53,7 +53,9 @@ It is now READ, not just taught: `tasks --set-status review` parses the block an
 warns by name when it is absent or broken; `--require-result-block` turns that
 warning into a refusal for a harness that wants the gate. `blocked` is `null`
 when nothing blocks and a **non-empty sentence** when something does (`""` is
-refused — it says blocked and tells nobody why). `verify` is one of
+unusable — the CLI says so by name, the submit still lands, and `--aggregate`
+counts that child as having NO result block: it said blocked and told nobody
+why). `verify` is one of
 `pass` / `fail` / `cannot`, or `null` for a Research task. `tasks --aggregate
 <parent>` is what the orchestrator reads it back with.
 

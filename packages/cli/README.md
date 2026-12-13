@@ -242,8 +242,18 @@ Three rules for the JSON case, all of them the CLI's own conventions:
 | --------- | ------------- |
 | `vibeflow kanban [dir]` | Start the server and open the live Kanban board in your browser |
 | `vibeflow serve [target]` | Serve HTML files with live annotation overlay, or run API-only task server for existing apps |
+| `vibeflow demo` | Boot a populated demo board — no project, no account, no `.git` needed |
 | `vibeflow tasks` | List, filter, create, edit, and comment on tasks |
+| `vibeflow agents` | The board's agent registry (list/add/promote/remove/front/delegate) plus agent-side helpers (`run`, `chat`, `brief`, `status`) |
+| `vibeflow notifications` | The agent-facing feed of what changed (`--filter-*`, `--follow`) |
+| `vibeflow verify [args...]` | Verify a task against its baseline snapshot |
+| `vibeflow pull [dir]` | Pull the online board into the local task store (additive merge) |
 | `vibeflow mcp [--project <dir>]` | Run the MCP server over stdio (spawned by an MCP client) |
+| `vibeflow auth` | Log in, out, and check status of the online account |
+| `vibeflow setup [target]` | Install this CLI's integration for an agent (pi is ready; claude and codex are planned) |
+| `vibeflow openapi [--yaml]` | Print the bundled OpenAPI spec to stdout (no server needed) |
+| `vibeflow changelog [--all]` | Show the changelog — latest version by default |
+| `vibeflow authors` | Inspect and enrich commit-author attribution in the local task store |
 | `vibeflow telemetry` | Manage CLI usage telemetry (opt-out at any time) |
 
 ### `vibeflow kanban [dir]`
@@ -279,14 +289,18 @@ vibeflow tasks --next                             # picks highest-priority todo 
 vibeflow tasks --next --type Bug                  # next bug task only
 
 # List tasks
-vibeflow tasks                                    # tasks (default: 5 most recent)
-vibeflow tasks --limit 0                          # show all tasks (no limit)
+vibeflow tasks                                    # root tasks, newest first (default limit: 20)
+vibeflow tasks --all                              # every matching task (there is no "--limit 0")
+vibeflow tasks --children                         # include child tasks in the unfiltered listing
+vibeflow tasks --search "header overflow"         # fuzzy search, typo-tolerant, ranked by score
 vibeflow tasks --json                             # machine-readable JSON output
 
 # Filter
 vibeflow tasks --status todo                      # by status
 vibeflow tasks --type Bug                         # by type (Task, Bug, Feature, Enhancement, Research)
-vibeflow tasks --user dev@example.com             # by author email
+vibeflow tasks --user dev@example.com             # by AUTHOR — who created the ticket, not the assignee
+vibeflow tasks --assignee ana                     # by ASSIGNEE — the agent a ticket is delegated to
+vibeflow tasks --mine                             # your own tickets: --assignee $VIBEFLOW_ACTOR
 vibeflow tasks --tag frontend --tag urgent        # by tags (AND matching)
 
 # Get full details of a single task
@@ -295,6 +309,23 @@ vibeflow tasks --get <id>                         # supports partial ID prefix
 # Create a task, or a child of an existing one
 vibeflow tasks --add --title "Fix header" --description "Button overflows on mobile"
 vibeflow tasks --add --title "Adjust the tour copy" --parent <id>
+vibeflow tasks --add --title "Slice 1" --assignee ana           # delegate at creation (local board)
+
+# Decompose an epic into a shaped, OWNED child (refuses before writing anything)
+vibeflow tasks --add --decompose --parent <epic-id> --assignee ana --title "Slice 1" \
+  --description "## Outcome
+...
+## Constraints
+...
+## Acceptance
+...
+## Evidence
+..."
+# each heading on its own line; --parent + --assignee + a todo status are all required,
+# and a hosted board refuses --decompose (it cannot set an assignee at creation yet)
+
+# Read one parent's children as ONE report (status, verdict, changed[] per child)
+vibeflow tasks --aggregate <epic-id>              # --json prints the SAME object the text renders
 
 # Edit a task
 vibeflow tasks --edit <id> --set-status in-progress
@@ -310,7 +341,20 @@ vibeflow tasks --edit <id> --set-verify cannot --verify-reason "<why>"  # unveri
 vibeflow tasks --edit <id> --set-status review --set-verify pass \
   --commit-message "fix: header layout" \
   --comment "Fixed the alignment issue by adjusting flex-wrap"
+
+# Claiming: your own tickets first, then the unassigned pool. Someone else's ticket is
+# refused naming the holder (ASSIGNED_TO_OTHER) — take it on purpose:
+vibeflow tasks --next --override
 ```
+
+**The result block on review.** A report comment may carry a fenced `json` block —
+`{ "done": true, "changed": ["path/to/file.ts"], "blocked": null, "verify": "pass" }`.
+`--set-status review` parses it and **warns by name** when it is absent or unusable
+(`blocked` must be `null` or a sentence — `""` says blocked and tells nobody why).
+Add `--require-result-block` to turn that warning into a refusal in a CI/hook that submits
+agent work; a human writing a comment is never blocked by default. Research tasks are
+exempt (their `.md` report is the artifact). `vibeflow tasks --aggregate <parent>` is what
+reads the block back.
 
 **JSON output (`--json`):** one envelope, one `ok` discriminant. Success writes `{ok:true, …payload}`
 to **stdout** — `tasks` → `{ok:true, tasks:[…], hiddenChildren}`, `--get` → `{ok:true, task:{…}}`,
@@ -416,6 +460,107 @@ loudly instead of dropping them. A quarantined record is never silent
 either: `pull`, `list`, and `push` each emit one warning per run with the
 count and the first reason (on stderr and, under `--json`, in the envelope's
 `notices`) — a warning, not a failure, so the exit code stays 0.
+
+### `vibeflow agents`
+
+The board's agent registry — the rows the **Team** panel lists — plus the
+agent-side helpers. An agent is a durable board row (ADR-0008): `name` is the
+identifier chat and delegation resolve, one member owns the **front door**, and
+presence is computed at read time (never stored).
+
+**The local team is one orchestrator + one worker** (ADR-0009). A third row on a
+local board is refused with `LOCAL_TEAM_FULL`, whose message names both the cap
+and the way out — remove a row, or run a bigger team on the online board at
+`https://app.vibeflow.tools`. The cap refuses an *addition* only: a registry that
+already holds more rows keeps and lists every one of them. The hosted board has
+no cap.
+
+```bash
+vibeflow agents list                              # rows, who is live, the front door
+vibeflow agents add --name Ana                    # register a worker
+vibeflow agents add --name Boss --role orchestrator --notify on
+vibeflow agents promote Ada                       # front door (demotes the current
+                                                  # orchestrator in the same write)
+vibeflow agents delegate <task-id> --to Ana --brief "Only touch core/agents."
+vibeflow agents remove Ana                        # manual, inactive agents only
+vibeflow agents front                             # show the front door
+vibeflow agents front "Ana"                       # seed one before any agent exists
+vibeflow agents brief --set "This board is the v0 API…"   # standing instructions
+vibeflow agents status "reproduced the port bug"  # free-text, in-memory only
+```
+
+Notes that are not obvious from the flags:
+
+- `agents add --notify` follows a **by-role default** — a new worker is created
+  muted, a new orchestrator woken — and an explicit `--notify on|off` wins in
+  both directions.
+- `agents run` / `agents chat` with `--name` **register the row on attach**, so
+  you do not have to `agents add` first. An auto-created row is always a worker;
+  the front door stays a human decision (`agents promote`). See
+  [Put this terminal on the board](#put-this-terminal-on-the-board-and-forget-it).
+- `agents remove` asks the board whether the target is streaming before deleting
+  it. With **no board running** it refuses (nothing was removed) and names
+  `--force` as the deliberate override that can delete a live agent.
+- `agents delegate` writes the ticket — assignee, plus `## Brief` when `--brief`
+  is given — and never moves status: claiming is the assignee's act.
+- `agents status` publishes free-text onto the caller's own live follower row.
+  Since the header's Watching popover was removed (`g0m65q4f79wpmvoj9dbooyte`)
+  no board view renders it, so treat it as a debug aid, not a product surface.
+
+Default output on a board with no agents — the whole first-run experience:
+
+```console
+$ vibeflow agents list
+Board: local — this project is its own board
+No agents registered on this board.
+  Add one:  vibeflow agents add --name <name> [--role orchestrator]
+```
+
+And the third row on a local board:
+
+```console
+$ vibeflow agents add --name Third
+✗ This board runs a local team of one orchestrator + one worker (2 agents), and it is
+  full. Existing agents stay listed — remove one with `vibeflow agents remove <name>`
+  to make room, or run a full team on the online board at https://app.vibeflow.tools.
+```
+
+### `vibeflow notifications`
+
+The agent-facing feed of what changed on the board — `create` / `update` /
+`claim` / `comment` / `verify` events newer than a timestamp.
+
+```bash
+vibeflow notifications                            # newest 50 (--limit, max 200)
+vibeflow notifications --since <nextTs>           # at/after the previous answer's nextTs
+                                                  # (inclusive — dedupe on id)
+vibeflow notifications --json                     # one object per line under --follow
+vibeflow notifications --follow --exec ./agent    # events streamed into the command's stdin
+vibeflow notifications --local                    # read .vibeflow/notifications.jsonl directly
+vibeflow notifications --online                   # read the linked board's feed
+```
+
+**Filters** — six dimensions, all repeatable (repeats are OR within a dimension,
+and a value whose first character is `!` **excludes** instead): `--filter-taskId`,
+`--filter-type`, `--filter-actor`, `--filter-mention`, `--filter-status`,
+`--filter-taskType`.
+
+Precedence, per dimension: `--filter-*` flags > project
+`.vibeflow/notifications-filter.json` > user `~/.vibeflow/notifications-filter.json`
+> the board's setting for this agent > the shipped default. `--no-filter` (alias
+`--filter-reset`) ignores *every* layer for one run — the dimension flags above
+still apply. `vibeflow notifications filter` shows, sets and clears the follower's
+own filter without hand-editing JSON, and says where each dimension came from.
+
+```console
+$ vibeflow notifications --local --filter-type task.comment
+19:52:49  task.comment  3408d5b13b4b9544306fa07f46cf62  Implemented it, all good.
+nextTs: 2026-12-13T19:52:15.584Z
+filters: type=task.comment · 13 events in window, 3 delivered, 10 filtered
+```
+
+Every answer carries `nextTs` (pass it back as `--since`) and the `filters:` line;
+a feed that matched nothing prints `no notifications` and the same two lines.
 
 ### `vibeflow telemetry`
 
@@ -528,8 +673,33 @@ supervisor. `--quiet` prints nothing, `--json` carries the same sentence in one
 document, and `--input on` is the only way to let board members type into the
 session (the project's `stream.input` decides by default, and that default is
 off). One agent per project: a second `agents run` refuses
-`STREAM_EXTENSION_ATTACHED` naming the one already attached — `--force`
-attaches anyway, without stealing the first agent's claim.
+`STREAM_EXTENSION_ATTACHED` naming the one already attached — `--force` attaches
+anyway with a **different** `--name`, without stealing the first agent's claim;
+the same name stays refused (`AGENT_ALREADY_LIVE`), because one name is one agent.
+
+`--role orchestrator` is only used when `--name` registers a NEW row; `--board
+<id|dir>` presents on another board this project points at; `--local` /
+`--online` choose which board (the default follows the project's own link).
+
+The registration obeys the local cap: on a local board that already holds one
+orchestrator and one worker, `agents run --name <new>` refuses `LOCAL_TEAM_FULL`
+and nothing attaches.
+
+**Parallel agents need their own trees** (`--worktree`, ADR-0008 workflow §12.1
+stage 6). It prints one extra line before the state line, then attaches:
+
+```sh
+vibeflow agents run --name Ana --worktree
+# worktree: .vibeflow/worktrees/ana · branch agent/ana · created · cd .vibeflow/worktrees/ana
+# attached as Ana · local board · view-only (stream.input off) · pid 41234 · Ctrl-C to stop
+```
+
+It is idempotent — a returning agent finds its tree and its uncommitted work
+intact (`reused`) — and it refuses by name when that path belongs to ANOTHER
+agent rather than letting two agents share one tree. `--worktree-clean --name
+Ana` removes the tree and **stops there** (no attach), refusing a tree with
+uncommitted changes and naming `--force` as the deliberate override; the branch
+`agent/ana` is always left behind for review.
 
 ### Give the board a brief, so a fresh session starts useful
 
@@ -617,7 +787,7 @@ Verified against `@earendil-works/pi-coding-agent` 1.5.0.
 ## Agent hooks
 
 One hook file per TOOL (`tasks.after.mjs`, `kanban.after.mjs`,
-`create_task.before.mjs`, …) covering every CLI command and all 13 MCP
+`create_task.before.mjs`, …) covering every CLI command and all 18 MCP
 tools — see the tool key table in `docs/agent-hooks.md`. Hooks are child
 processes only — never in-process. Before-hooks gate writes (fail-closed);
 after-hooks whisper instructions into the agent prompt (fail-open) on a 2 s

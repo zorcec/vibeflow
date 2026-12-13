@@ -15,7 +15,7 @@ command (`packages/cli/src/index.ts`), and the MCP bypass arrives as
 Hosted clients are out of scope: a hook is a local child process and there
 is no channel that could run one remotely.
 
-## Tool keys (36, registry-owned)
+## Tool keys (48, registry-owned)
 
 A hook file is named after its TOOL, not an internal event (`HOOK_TOOLS` in
 `tools.ts` — the one table discovery, the invocation boundary, the contract
@@ -35,6 +35,7 @@ node with no action and `help` is commander-owned — neither is hookable.
 | `push` | cli | ✓ | ✓ | push |
 | `verify` | cli | ✓ | ✓ | verify |
 | `notifications` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `notifications.filter` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `serve` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ at listening (`{url}`) | — |
 | `kanban` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ at listening (`{url}`) | — |
 | `demo` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
@@ -51,9 +52,19 @@ node with no action and `help` is commander-owned — neither is hookable.
 | `authors` | cli | ✗ `HOOK_CONTAINER_TOOL` | ✗ `HOOK_CONTAINER_TOOL` | — |
 | `agents` | cli | ✗ `HOOK_CONTAINER_TOOL` | ✗ `HOOK_CONTAINER_TOOL` | — |
 | `agents.status` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.chat` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `agents.run` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.list` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.add` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.delegate` | cli | ✓ | ✓ | task.update |
+| `agents.promote` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.remove` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.front` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `agents.brief` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `list_boards` | mcp | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `list_agents` | mcp | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `delegate_task` | mcp | ✓ | ✓ | task.update |
+| `steer_agent` | mcp | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `create_task` | mcp | ✓ | ✓ | task.create |
 | `update_task` | mcp | ✓ | ✓ | task.update |
 | `claim_next_task` | mcp | ✓ | ✓ | task.claim |
