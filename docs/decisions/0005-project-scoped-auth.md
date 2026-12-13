@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-25
 - Governed: `packages/cli/src/auth/`
+- Reviewed: 2026-12-13 (re-read after the legacy-token notice moved from stdout to stderr, ticket utmnjlcvwsv5ofyy51s6yu5b: the notice still names the retired `~/.vibeflow/token` and nothing reads it, so resolution is unchanged — only the stream the diagnostic uses, so `--json` stdout and the MCP stdio protocol stay clean)
 - Reviewed: 2026-12-10 (a subdirectory resolves to its ENCLOSING project, ticket jnvy30lo180ttvxklp0m9vai: `resolveProjectAuth(dir)` still reads a pointer and never an ambient token, but when `dir` itself holds none it now walks up like git and adopts the nearest ancestor's pointer + credential — the scope uncle changed: the resolved `projectDir` is that ancestor, so the board-scope header and the feed's board id follow it. Explicit flags and env vars still win, and a directory with no linked ancestor still resolves local)
 - Reviewed: 2026-11-27 (re-read after the push surfaces in `auth/login.ts` began stamping `X-Vibeflow-Agent`, ticket uge57p8j — that header names the caller's agent for echo suppression and never feeds `resolveProjectAuth`, so the decision is unchanged)
 - Reviewed: 2026-11-23 (re-reviewed with the 73cb9048 fix (refusal is a property of the command) and its online-read e2e — decision unchanged)
@@ -31,4 +32,5 @@ Reversing this needs a global read plus deleting the pins below, in the same com
 - Pins: `packages/cli/tests/unit/auth/mode.test.ts`
 - Pins: `packages/cli/tests/unit/mcp/session-retarget.test.ts`
 - Pins: `packages/cli/tests/e2e/tasks-online-write-effects.test.ts`
+- Pins: `packages/cli/tests/e2e/legacy-token-stdout-purity.test.ts`
 - Pins: `scripts/check-no-credentials.mjs`

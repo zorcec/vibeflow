@@ -11,6 +11,11 @@ delegates to the existing handlers, and the `/api/docs` viewer.
   v0 operation (method, v0 path, current local handler or null, scope, plan
   §1.2 row), the deliberately-excluded local routes (each with its reason),
   and the non-API carve-outs. Edit this, then regenerate — never the outputs.
+  A row whose callers send query parameters declares them in an optional
+  **`query`** array (`name`, `description`, `schema`, plus the optional
+  OpenAPI serialization keys `required` / `style` / `explode`); the generator
+  renders them as `in: query` parameters and its lint fails if a declared
+  parameter never reaches the emitted operation.
 
 ## Generated outputs (do not hand-edit)
 

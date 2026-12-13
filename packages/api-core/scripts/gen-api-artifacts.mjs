@@ -208,6 +208,42 @@ function pathParams(v0Path) {
 }
 
 /**
+ * Query parameters DECLARED ON THE CONTRACT ROW (ticket fw842tzq8lu6b91n02090hpr).
+ *
+ * A route whose callers must send query parameters declares them on its
+ * contract row's `query` array — name, description, JSON-Schema, and the
+ * optional OpenAPI serialization keys (`style` / `explode`) — and the
+ * generator renders them into the emitted operation. Until this existed only
+ * `list-tasks` carried query params, hardcoded below, so any other route's
+ * parameters were invisible to a client generated from the spec: `/api/v0/
+ * notifications` accepted `since`/`limit`/`wait` plus the subscription
+ * dimensions while the spec declared `parameters: []`.
+ *
+ * Deliberately a renderer, not a validator: the contract is hand-authored, so
+ * a malformed entry (no name, no schema) is a generator-time failure in
+ * `lintOpenApiDocument`, where every other contract problem already surfaces.
+ */
+function contractQueryParams(op) {
+  const params = [];
+  for (const declared of op.query ?? []) {
+    const param = {
+      name: declared.name,
+      in: "query",
+      description: declared.description,
+      schema: declared.schema,
+    };
+    // Only the OpenAPI serialization keys the contract may set: an unknown key
+    // here would ship into the spec as-if reviewed, which is exactly the drift
+    // this renderer exists to prevent.
+    for (const key of ["required", "deprecated", "style", "explode", "allowEmptyValue"]) {
+      if (declared[key] !== undefined) param[key] = declared[key];
+    }
+    params.push(param);
+  }
+  return params;
+}
+
+/**
  * v0 ops that create a resource answer 201 Created (create-task,
  * create-token, create-board, add-link — the cloud answers 201 and the
  * private suites assert it). Every other op answers 200. The success key
@@ -433,7 +469,7 @@ export function buildOpenApiDocument(contract, examples = loadExamples()) {
         ? `${op.local.method} ${op.local.path}`
         : "no local HTTP handler",
       "x-plan-row": op.planRow,
-      parameters: pathParams(op.v0Path),
+      parameters: [...pathParams(op.v0Path), ...contractQueryParams(op)],
       responses: {
         [successStatusFor(op)]: {
           description: `${op.summary} — success`,
@@ -998,6 +1034,39 @@ export function lintOpenApiDocument(doc, contract, examples = loadExamples()) {
     }
   }
   for (const p of lintExampleCoverage(doc, contract, examples)) problems.push(p);
+  // Contract-declared query params must be well formed AND rendered: a
+  // declaration the emitted operation does not carry documents nothing (the
+  // exact defect ticket fw842tzq8lu6b91n02090hpr fixed), and a duplicate name
+  // would make a generated client's second copy win silently.
+  for (const op of contract.operations) {
+    if (op.query === undefined) continue;
+    if (!Array.isArray(op.query)) {
+      problems.push(`${op.id}: \`query\` must be an array of parameter declarations`);
+      continue;
+    }
+    const seen = new Set();
+    const emitted =
+      doc.paths[op.v0Path]?.[op.method.toLowerCase()]?.parameters ?? [];
+    for (const declared of op.query) {
+      const name = declared?.name;
+      if (typeof name !== "string" || name.trim() === "") {
+        problems.push(`${op.id}: query parameter without a name`);
+        continue;
+      }
+      if (seen.has(name)) {
+        problems.push(`${op.id}: duplicate query parameter \`${name}\``);
+      }
+      seen.add(name);
+      if (declared.schema === undefined || typeof declared.schema !== "object") {
+        problems.push(`${op.id}: query parameter \`${name}\` has no schema`);
+      }
+      if (!emitted.some((p) => p.in === "query" && p.name === name)) {
+        problems.push(
+          `${op.method} ${op.v0Path}: query parameter \`${name}\` declared on the contract but not rendered`,
+        );
+      }
+    }
+  }
   const successByOperationId = new Map(
     contract.operations.map((op) => [op.id, successStatusFor(op)]),
   );

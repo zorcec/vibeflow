@@ -557,7 +557,125 @@
       "scope": "tasks:read",
       "planRow": 0,
       "summary": "Read the notification feed",
-      "notes": "Feed bodies are identical local vs hosted (plan phase 3). The ERROR envelope on a bad `since` still differs per host \u2014 ticket 0045949e phase 1."
+      "notes": "Feed bodies are identical local vs hosted (plan phase 3). The ERROR envelope on a bad `since` still differs per host \u2014 ticket 0045949e phase 1.",
+      "query": [
+        {
+          "name": "since",
+          "description": "Incremental cursor: read events at or after this timestamp. Pass the previous answer's `nextTs` to continue the feed. INCLUSIVE by design (at-least-once \u2014 a boundary event may repeat, never disappear); `gap: true` in the answer means events were evicted before `since`. Omit it to read the newest events instead. Anything that is not an ISO-8601 UTC timestamp with milliseconds is 400 INVALID_SINCE.",
+          "schema": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-22T16:58:45.140Z"
+          }
+        },
+        {
+          "name": "limit",
+          "description": "Page size: how many matching events to return, NEWEST first. Absent = 50; values above 200 are clamped to 200 rather than refused (a page size is a hint, not a validation), and `truncated: true` in the answer says more matched.",
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        {
+          "name": "wait",
+          "description": "Long-poll bound in whole milliseconds (e.g. `wait=20000`): hold the request open until the log is appended to or the bound expires, so a follower is WOKEN by an event instead of re-asking. The answer always carries a `wait` object saying how it ended (`ready` / `event` / `timeout`); an expired wait is an EMPTY page with `nextTs` unchanged and `gap: false`. Digits only \u2014 anything else is 400 INVALID_WAIT.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "taskId",
+          "description": "Subscription dimension `taskId`: only events whose task is this one. Repeat the parameter to OR several ids (`?taskId=a&taskId=b`). Across dimensions every present one must match (AND). A leading `!` excludes that value (`!abc123`), a blank value imposes no constraint, and an unknown dimension is ignored rather than refused \u2014 a newer client against an older board sees more, never less.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "name": "type",
+          "description": "Subscription dimension `type`: the event type (e.g. `task.comment`, `task.status-changed`). Repeatable (OR within the dimension), `!`-prefixed values exclude, invalid values are 400 INVALID_FILTER. See `taskId` for the shared dimension rules.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "name": "status",
+          "description": "Subscription dimension `status`: the task's status vocabulary value (`backlog`, `todo`, `in-progress`, `review`, `done`, `cancelled`). Repeatable (OR within the dimension), `!`-prefixed values exclude \u2014 the shipped follower default is `!done&!cancelled`. Invalid values are 400 INVALID_FILTER. See `taskId` for the shared dimension rules.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "name": "agent",
+          "description": "Subscription dimension `agent`: the agent whose write produced the event. Repeatable (OR within the dimension), `!`-prefixed values exclude, invalid values are 400 INVALID_FILTER. See `taskId` for the shared dimension rules.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "name": "actor",
+          "description": "Subscription dimension `actor`: who the write is attributed to (the actor, not the harness). Repeatable (OR within the dimension), `!`-prefixed values exclude, invalid values are 400 INVALID_FILTER. See `taskId` for the shared dimension rules.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "name": "taskType",
+          "description": "Subscription dimension `taskType`: the task's type (resolved from this board's own task list, so it costs a task read when present). A task the board does not know resolves to no type and matches nothing \u2014 a filter that asked to narrow never widens. Repeatable (OR within the dimension), `!`-prefixed values exclude, invalid values are 400 INVALID_FILTER. See `taskId` for the shared dimension rules.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "name": "mention",
+          "description": "Subscription dimension `mention`: who the write NAMED (a `@handle` in a comment body) \u2014 what lets a watching agent ask to be told only about mentions of itself. Matching is case-insensitive and an event that names nobody never matches. Repeatable (OR within the dimension), `!`-prefixed values exclude, invalid values are 400 INVALID_FILTER. See `taskId` for the shared dimension rules.",
+          "style": "form",
+          "explode": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        }
+      ]
     },
     {
       "id": "list-subscribers",
