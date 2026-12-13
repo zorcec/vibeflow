@@ -95,3 +95,27 @@ describe("agents add — the hint is chosen by the refusal code", () => {
     expect(body.error.suggestion).toBe(PROMOTE_HINT);
   });
 });
+
+/**
+ * The SAME rule for `agents run` (ticket c7ajkzjswqkt3j0oxbc0ju6z).
+ *
+ * `core/agents/run.ts` used to build its hint from its own if/else whose DEFAULT
+ * branch was the identifiers sentence. It is now the one map, read by code — so
+ * a refusal `agents run` did not anticipate cannot come out explained as a
+ * naming conflict. This asserts through the binary because the sentence a user
+ * reads is the artifact, not the branch.
+ */
+describe("agents run — the hint comes from the same map", () => {
+  it("an unusable name explains the NAME, never the identifiers rule", async () => {
+    const { dir, home } = freshProject();
+    const res = await spawnCli(
+      ["agents", "run", "--name", "x".repeat(70)],
+      { cwd: dir, home },
+    );
+
+    expect(res.code).not.toBe(0);
+    expect(res.stderr).toContain("A name is 1–64 characters");
+    expect(res.stderr).not.toContain("Names are identifiers");
+    expect(res.stderr).not.toContain("One front door per board");
+  });
+});

@@ -44,18 +44,18 @@ import {
 import { unassignAgentTickets } from "../core/agents/assignments.js";
 import { readConfig } from "../core/config.js";
 import { apiError } from "@vibeflow-tools/api-core";
-import { getStreamStore, isAgentSocketLive } from "./stream-socket.js";
+import { inProcessLiveAgentNames } from "../core/agents/presence.js";
 
-/** Socket-backed liveness — a registration is NOT a socket (see stream-roster). */
+/**
+ * Socket-backed liveness — a registration is NOT a socket (see stream-roster).
+ *
+ * The computation lives in `core/agents/presence.ts` because this route is not
+ * its only reader: `agents remove` asks the SAME question, and its second copy
+ * was the one that could only ever answer "nobody is live" (ticket ys2l3vqv).
+ * This route runs in the board process, so the in-process answer is the answer.
+ */
 function liveAgentNames(): Set<string> {
-  const store = getStreamStore();
-  if (!store) return new Set();
-  return new Set(
-    store
-      .listAgents()
-      .filter((agent) => isAgentSocketLive(agent.agentId))
-      .map((agent) => agent.agent),
-  );
+  return inProcessLiveAgentNames() ?? new Set();
 }
 
 function refuse(

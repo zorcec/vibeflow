@@ -29,7 +29,7 @@ import {
 import { resolveProjectAuth } from "../../auth/project-auth.js";
 import { readConfig } from "../config.js";
 import { getOrchestrator, listAgents } from "./registry.js";
-import { getStreamStore, isAgentSocketLive } from "../../server/stream-socket.js";
+import { inProcessLiveAgentNames } from "./presence.js";
 
 /** What a roster read answers — the same shape on both surfaces (ADR-0008 item 6). */
 export interface AgentRoster {
@@ -54,16 +54,18 @@ export interface AgentRosterRefusal {
 
 export type AgentRosterResult = { ok: true; roster: AgentRoster } | AgentRosterRefusal;
 
-/** Liveness at read time: a registration is not a socket (see stream-roster). */
+/**
+ * Liveness at read time: a registration is not a socket (see stream-roster).
+ *
+ * The computation itself lives in `presence.ts`, because this READ path is not
+ * its only reader: `agents remove` has to ask the same question, and its private
+ * copy answered "nobody live" forever (ticket ys2l3vqv). This path degrades to
+ * an empty set when the process is not the board — a listing must still list,
+ * and an OFFLINE agent is still an agent. The destructive path does NOT get
+ * that degradation: it refuses on unknown presence.
+ */
 function liveAgentNames(): Set<string> {
-  const store = getStreamStore();
-  if (!store) return new Set();
-  return new Set(
-    store
-      .listAgents()
-      .filter((agent) => isAgentSocketLive(agent.agentId))
-      .map((agent) => agent.agent),
-  );
+  return inProcessLiveAgentNames() ?? new Set();
 }
 
 /** The local board's roster — `.vibeflow/agents.json`, exactly as `agents list` reads it. */

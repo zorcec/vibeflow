@@ -35,7 +35,8 @@ import { createServer } from "node:http";
 import { execSync } from "node:child_process";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
-import { createStreamSockets, getStreamStore, isAgentSocketLive } from "./stream-socket.js";
+import { createStreamSockets } from "./stream-socket.js";
+import { inProcessLiveAgentNames } from "../core/agents/presence.js";
 import chalk from "chalk";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { mountMcp, disposeMcp } from "../mcp/http.js";
@@ -722,11 +723,7 @@ function registerTaskApi(
     // with 409 STREAM_AGENT_OFFLINE — so a registration-based flag would keep
     // offering a click that cannot open for up to 90 s after the agent dies.
     // The hosted twin filters on the roster's `live` for the same reason.
-    const streaming = new Set(
-      (getStreamStore()?.listAgents() ?? [])
-        .filter((agent) => isAgentSocketLive(agent.agentId))
-        .map((agent) => agent.agent),
-    );
+    const streaming = inProcessLiveAgentNames() ?? new Set<string>();
     res.json({
       ...snapshot,
       subscribers: (snapshot.subscribers ?? []).map((row) => ({

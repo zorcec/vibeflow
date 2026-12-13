@@ -120,11 +120,14 @@ import {
 import { resolveBoardPointer } from "./core/agents/board-pointer.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
 import { delegateTask } from "./core/operations.js";
-import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
+import { resolveLivePresence } from "./core/agents/presence.js";
+import {
+  agentRefusalCode,
+  agentRefusalHint,
+} from "./core/agents/refusal-hint.js";
 import {
   resolveFrontDoor,
   serializeAgentRow,
-  type AgentErrorCode,
 } from "@vibeflow-tools/shared";
 import {
   resolveProjectRoot,
@@ -9212,31 +9215,11 @@ function refuseAgentUsage(
   process.exitCode = ExitCode.USAGE;
 }
 
-/**
- * The hint printed under an `agents add` refusal, chosen by the REFUSAL CODE
- * (ticket nxh5kls4v7fecaji2wehp7sm).
- *
- * A hint earns its second line by naming the way forward for THAT refusal.
- * `agents add` printed the duplicate-name hint under every refusal, so the
- * correct `ORCHESTRATOR_EXISTS` refusal ("this board already has one") was
- * followed by an explanation of identifiers — a wrong answer to a question the
- * user had not asked, in the exact seconds they are learning the model. Mapped
- * by code, and a code with no hint gets ONE line rather than someone else's.
- */
-const AGENTS_ADD_HINT: Partial<Record<AgentErrorCode, string>> = {
-  AGENT_NAME_INVALID:
-    "A name is 1–64 characters after trimming and cannot contain control characters — nothing was taken, the name itself was unusable.",
-  AGENT_NAME_TAKEN:
-    "Names are identifiers: an existing name means a different agent, not a second one.",
-  ORCHESTRATOR_EXISTS:
-    "One front door per board: `vibeflow agents promote <name>` demotes the current orchestrator and promotes its successor in the same write.",
-};
-
-/** The code a registry refusal carries, or undefined for anything else. */
-function agentRefusalCode(err: unknown): AgentErrorCode | undefined {
-  const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === "string" ? (code as AgentErrorCode) : undefined;
-}
+// The hint under an agent refusal is chosen by the refusal CODE, from the ONE
+// map both surfaces read: `core/agents/refusal-hint.ts` (tickets
+// nxh5kls4v7fecaji2wehp7sm, c7ajkzjswqkt3j0oxbc0ju6z). It used to live here as a
+// private map while `agents run` carried its own if/else — two answers to
+// "which hint", one of them defaulting to the duplicate-name sentence.
 
 agentsCommand
   .command("list")
@@ -9267,11 +9250,12 @@ agentsCommand
       }
       const projectDir = target.projectDir;
       const rows = listAgents(projectDir);
-      const live = new Set(
-        (getStreamStore()?.listAgents() ?? [])
-          .filter((agent) => isAgentSocketLive(agent.agentId))
-          .map((agent) => agent.agent),
-      );
+      // Presence is asked of whoever actually knows (ticket ys2l3vqv): the board
+      // process answers first-hand, a CLI process asks the board. This is a READ,
+      // so an unreachable board degrades to "nobody live" — the listing still
+      // lists. The destructive path (`agents remove`) refuses on unknown instead.
+      const presence = await resolveLivePresence(projectDir);
+      const live = presence.ok ? presence.live : new Set<string>();
       const orchestrator = getOrchestrator(projectDir);
       const front = resolveFrontDoor({
         orchestrator: orchestrator
@@ -9460,8 +9444,7 @@ agentsCommand
           const code = agentRefusalCode(err);
           refuseAgentUsage(
             (err as Error).message,
-            (code !== undefined ? AGENTS_ADD_HINT[code] : undefined) ??
-              "vibeflow agents add --help",
+            agentRefusalHint(code),
             opts.json,
           );
         }
@@ -9509,10 +9492,14 @@ agentsCommand
   )
   .argument("<name>", "The agent to remove (name or id)")
   .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .option(
+    "--force",
+    "Remove even though this command could not ask the board whether the agent is streaming (it can then delete a LIVE agent)",
+  )
   .action(
     toolAction(
       "agents.remove",
-      async (_handle, name: string, opts: { json?: boolean }) => {
+      async (_handle, name: string, opts: { json?: boolean; force?: boolean }) => {
         capture("command_run", { surface: "cli", command: "agents remove" });
         const projectDir = resolve(".");
         const target =
@@ -9525,12 +9512,26 @@ agentsCommand
           );
           return;
         }
-        const live = new Set(
-          (getStreamStore()?.listAgents() ?? [])
-            .filter((agent) => isAgentSocketLive(agent.agentId))
-            .map((agent) => agent.agent),
-        );
-        if (live.has(target.name)) {
+        // IS IT STREAMING? Ask whoever knows (ticket ys2l3vqv). This used to read
+        // `getStreamStore()`, which only the BOARD process ever populates — so in
+        // a CLI process the live set was always empty, the refusal below was
+        // unreachable, and a streaming agent was deleted with no word while its
+        // harness kept writing to a row that no longer existed.
+        //
+        // The rule that must survive any refactor: "I cannot tell" is NOT "not
+        // streaming". An unreachable board refuses the act and names both ways
+        // out (start the board, or --force) instead of guessing in the direction
+        // that destroys something.
+        const presence = await resolveLivePresence(projectDir);
+        if (!presence.ok && opts.force !== true) {
+          refuseAgentUsage(
+            `Refused: ${presence.message} Without that answer this command cannot tell a live agent from an idle one — and removing a live one leaves its harness streaming into a row that no longer exists. Nothing was removed.`,
+            presence.suggestion,
+            opts.json,
+          );
+          return;
+        }
+        if (presence.ok && presence.live.has(target.name)) {
           refuseAgentUsage(
             `"${target.name}" is streaming right now — stop it first, then remove it.`,
             "Stop the agent (Ctrl-C in its terminal), then remove it.",
@@ -9542,14 +9543,27 @@ agentsCommand
         removeAgent(projectDir, target.id);
         if (opts.json) {
           console.log(
-            JSON.stringify({ removed: target.name, unassigned }, null, 2),
+            JSON.stringify(
+              {
+                removed: target.name,
+                unassigned,
+                // A forced removal that could not check says so in its own
+                // output — a script must not read "removed" as "it was idle".
+                ...(presence.ok ? {} : { forcedWithoutPresence: true }),
+              },
+              null,
+              2,
+            ),
           );
         } else {
           console.log(
             `Removed ${target.name}.` +
               (unassigned > 0
                 ? ` ${unassigned} ticket${unassigned === 1 ? "" : "s"} returned to the pool.`
-                : ""),
+                : "") +
+              (presence.ok
+                ? ""
+                : " (forced — the board was not asked whether it was streaming.)"),
           );
         }
       },

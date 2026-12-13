@@ -51,6 +51,7 @@ import {
   updateAgent,
 } from "./registry.js";
 import { sessionBrief, type SessionBrief } from "./brief.js";
+import { agentRefusalHint } from "./refusal-hint.js";
 import { listTasks } from "../tasks.js";
 import { agentNameKey } from "@vibeflow-tools/shared";
 import {
@@ -253,22 +254,29 @@ export function resolveRunInputMode(input: {
   return readStreamConfig(input.stored).input;
 }
 
-/** Fall out of an `AgentRegistryError` with the code the refusal must carry. */
-function registryRefusal(err: unknown): AgentRunRefusal | null {
+/**
+ * Fall out of an `AgentRegistryError` with the code the refusal must carry.
+ *
+ * Exported so the hint map and this builder can be asserted together: the two
+ * used to be separate implementations, and a test that had to spawn a binary to
+ * compare them would not have caught the drift (ticket c7ajkzjs).
+ */
+export function registryRefusal(err: unknown): AgentRunRefusal | null {
   if (err instanceof AgentRegistryError) {
     // The CODE travels unchanged. Collapsing everything but ORCHESTRATOR_EXISTS
     // into AGENT_NAME_TAKEN made `agents run --name "   "` report a conflict
     // that did not exist — the same lie the route told (ticket broce76v).
+    //
+    // The HINT travels by code too, from the ONE map (ticket c7ajkzjs). This
+    // function used to carry its own if/else whose fallback was the
+    // duplicate-name sentence — correct only while `addAgent` was the sole
+    // caller, and it would have explained a MISSING agent as a naming conflict
+    // the first time a second path reached it.
     return {
       ok: false,
       code: err.code,
       message: err.message,
-      suggestion:
-        err.code === "ORCHESTRATOR_EXISTS"
-          ? "One front door per board: `vibeflow agents promote <name>` swaps it in one write."
-          : err.code === "AGENT_NAME_INVALID"
-            ? "Use a name of 1–64 characters after trimming, with no control characters."
-            : "Names are identifiers — an existing name is a different agent, not a second one.",
+      suggestion: agentRefusalHint(err.code),
     };
   }
   return null;
