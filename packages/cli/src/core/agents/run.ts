@@ -22,6 +22,13 @@
  *     exit" means the socket closes and the board stops listing the agent as
  *     live — never that the registry loses an agent a human created.
  *
+ * WHAT IT *DOES* NOW SAY, once, before the line: the board's brief and this
+ * agent's ticket briefs (P5-1, ./brief.ts). That is the one thing a session
+ * cannot be useful without, it is composed from the board rather than inherited
+ * from whatever the harness happened to load, and it is printed once — never
+ * written back — so resuming cannot stack copies. A board with no brief injects
+ * nothing at all.
+ *
  * THE LOCK IS THE ONE-ATTACH RULE, reused verbatim (`.vibeflow/pi-extension.lock`,
  * the file the pi extension writes). A second `agents run` in the same project
  * refuses `STREAM_EXTENSION_ATTACHED` naming the holder, `--force` is the
@@ -40,8 +47,12 @@ import {
   AgentRegistryError,
   addAgent,
   findAgentByName,
+  readBoardBrief,
   updateAgent,
 } from "./registry.js";
+import { sessionBrief, type SessionBrief } from "./brief.js";
+import { listTasks } from "../tasks.js";
+import { agentNameKey } from "@vibeflow-tools/shared";
 import {
   createStreamAdapter,
   type StreamAdapter,
@@ -88,6 +99,14 @@ export interface AgentRunStarted {
   /** The ONE line of state. Empty when `announce` is false. */
   line: string;
   /**
+   * The board's standing instructions plus this agent's ticket briefs, injected
+   * once at session start (P5-1). Present-and-empty is the honest answer when
+   * the board authored no brief — `text: ""` means NOTHING was injected and no
+   * placeholder was printed, which is a different fact from "the brief is empty"
+   * and must never be rendered as if the board had spoken.
+   */
+  brief: SessionBrief;
+  /**
    * Stop everything, idempotent: close the socket, then release the lock. Safe
    * to call twice (SIGINT followed by SIGTERM is one shutdown, not two).
    */
@@ -103,6 +122,15 @@ export interface AgentRunDeps {
   writeLock: (projectDir: string, lock: { pid: number; agent: string }) => void;
   clearLock: (projectDir: string, pid: number) => void;
   print: (line: string) => void;
+  /**
+   * The session-start brief channel, deliberately SEPARATE from `print`: the
+   * state line is pinned to exactly one line, and a brief must be able to be
+   * several without making that pin a lie. Same stream (stdout) by default —
+   * the block is context the session starts with, not a diagnostic.
+   */
+  printBrief: (text: string) => void;
+  /** Read the board's brief + this agent's tickets. Seam: tests must not need a board. */
+  readBrief: (projectDir: string, agent: string) => SessionBrief;
 }
 
 const defaultDeps: AgentRunDeps = {
@@ -111,7 +139,43 @@ const defaultDeps: AgentRunDeps = {
   writeLock: writeExtensionLock,
   clearLock: clearExtensionLock,
   print: (line) => process.stdout.write(`${line}\n`),
+  printBrief: (text) => process.stdout.write(`${text}\n`),
+  readBrief: readSessionBrief,
 };
+
+/**
+ * What this session starts with: the board's brief, plus the `## Brief` of every
+ * UNFINISHED ticket assigned to this agent (P5-1).
+ *
+ * WHOSE tickets: the ones this agent owns and has not finished — a `done`
+ * ticket's brief is history, not an instruction, and another agent's ticket is
+ * not this session's business. The cap lives in ./brief.ts.
+ *
+ * A FAILURE HERE NEVER FAILS THE ATTACH. "A missing brief must be silent and
+ * harmless" also covers an unreadable one: the attach is why the operator ran
+ * this command, and refusing to present an agent because a file has a stray
+ * comma would make the brief the most brittle thing on the board. The diagnostic
+ * goes to the log channel (stderr), never to the injected block.
+ */
+function readSessionBrief(projectDir: string, agent: string): SessionBrief {
+  let brief: ReturnType<typeof readBoardBrief> = null;
+  let tickets: Array<{ id: string; title: string; description: string }> = [];
+  try {
+    brief = readBoardBrief(projectDir);
+  } catch {
+    brief = null;
+  }
+  try {
+    const key = agentNameKey(agent);
+    tickets = listTasks(projectDir)
+      .filter((t) => typeof t.agent === "string" && agentNameKey(t.agent) === key)
+      .filter((t) => t.status !== "done")
+      .map((t) => ({ id: t.id, title: t.title, description: t.description ?? "" }));
+  } catch {
+    tickets = [];
+  }
+  return sessionBrief({ brief, tickets });
+}
 
 export interface StartAgentRunOptions {
   projectDir: string;
@@ -376,7 +440,19 @@ export async function startAgentRun(
     registered,
     role,
   });
-  if (options.announce !== false) deps.print(line);
+  // SESSION START (P5-1) — the board's standing instructions, injected ONCE.
+  // Composed from current board state and printed; never appended to a document
+  // and never written back, so a resumed session reads the same single block
+  // instead of stacking a second and third copy of it. Emitted BEFORE the state
+  // line so the line stays the last thing on the terminal (it is what the
+  // operator acts on: "Ctrl-C to stop"), and through its OWN channel so the
+  // "exactly one line" pin still means what it says.
+  const brief = deps.readBrief(options.projectDir, agent);
+  if (options.announce !== false) {
+    // Nothing to say is SILENT: no heading, no placeholder, no apology.
+    if (brief.text !== "") deps.printBrief(brief.text);
+    deps.print(line);
+  }
 
   return {
     ok: true,
@@ -387,6 +463,7 @@ export async function startAgentRun(
     input: options.input,
     target: options.target,
     line,
+    brief,
     stop,
   };
 }

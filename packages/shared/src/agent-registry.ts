@@ -466,3 +466,49 @@ export function resolveFrontDoor(
   if (!seed) return null;
   return { name: seed };
 }
+
+/**
+ * THE BOARD'S BRIEF — the standing instructions of a board (P5-1).
+ *
+ * WHAT IT IS: the authored artifact that says what this board is, who its front
+ * door is, and which conventions hold here. It is stored WITH the board's agent
+ * data (the local twin keeps it in `.vibeflow/agents.json` beside the rows) and
+ * it is INJECTED at session start, so a fresh agent is useful without a human
+ * pasting instructions into it.
+ *
+ * WHAT IT IS NOT, and this is the part that must not drift (ADR-0008 item 7):
+ * a MESSAGE. It has no recipient, no queue, no delivery and no mailbox; it is
+ * read from the board the same way a ticket is read from the board. The durable
+ * channel between agents stays the ticket — a delegation writes the ticket's
+ * `## Brief`, and this brief is the BOARD-level half of the same idea. Adding a
+ * sender/receiver here would be the message store that item 7 forbids.
+ *
+ * `text` is the authored prose as written (markdown, trimmed). `updatedAt` is
+ * what makes "the brief changed since you read it" answerable. There is no
+ * `author` field on purpose: a board's brief is the board's, and an audit trail
+ * of who edited it belongs to the store's history, not to the instruction.
+ */
+export const BOARD_BRIEF_MAX_CHARS = 20_000;
+
+export const boardBriefSchema = z.object({
+  text: z.string().min(1).max(BOARD_BRIEF_MAX_CHARS),
+  updatedAt: z.string(),
+});
+export type BoardBrief = z.infer<typeof boardBriefSchema>;
+
+/**
+ * Normalise authored brief text: trim the ends, keep everything else.
+ *
+ * NOTHING ELSE IS COLLAPSED — not blank lines, not indentation, not markdown
+ * structure — because the brief is prose a human wrote and a reflow would edit
+ * their document on the way to the store. Empty (after trimming) is `null`:
+ * there is no such thing as a blank brief, only no brief, and a caller that
+ * stored "" would make "is there a brief?" a question about whitespace.
+ */
+export function normalizeBoardBriefText(raw: string): string | null {
+  const text = raw.trim();
+  if (text === "") return null;
+  return text.length > BOARD_BRIEF_MAX_CHARS
+    ? text.slice(0, BOARD_BRIEF_MAX_CHARS)
+    : text;
+}

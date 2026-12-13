@@ -521,6 +521,41 @@ off). One agent per project: a second `agents run` refuses
 `STREAM_EXTENSION_ATTACHED` naming the one already attached — `--force`
 attaches anyway, without stealing the first agent's claim.
 
+### Give the board a brief, so a fresh session starts useful
+
+A board can carry its own standing instructions — what this board is, who the
+front door is, which conventions hold. It lives with the board's agent data
+(`.vibeflow/agents.json`), so it is authored and edited on the board, not sent
+to anyone:
+
+```sh
+vibeflow agents brief --set "This board is the v0 API. The front door is Ada.
+One route per file; the local twin must answer the same contract."
+vibeflow agents brief              # show it
+vibeflow agents brief --file notes/brief.md   # long briefs, from a file
+vibeflow agents brief --clear      # remove it — new sessions then inject nothing
+```
+
+`agents run` injects it **once, at session start**, printed before its state
+line, and it carries each agent's own ticket briefs with it — every block
+labelled with where it came from, so a confusing instruction is traceable to the
+board's brief or to one ticket's `## Brief`:
+
+```
+── vibeflow session brief · 2 sources · printed once at session start ──
+
+BOARD BRIEF · from this board's .vibeflow/agents.json
+This board is the v0 API. The front door is Ada.
+
+TICKET BRIEF kw31rp8c "Fix the resolver" · from that ticket's own ## Brief section
+Only touch core/agents.
+── end of vibeflow session brief ──
+```
+
+Nothing is written back, so resuming a session prints the same single block
+rather than stacking copies. A board with no brief injects nothing at all — no
+heading, no placeholder — and `--quiet` prints nothing as usual.
+
 ### Stream a running pi session
 
 `vibeflow agents chat` streams an agent that the CLI starts. A **pi** session can

@@ -112,6 +112,8 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "REGISTRY GOVERNANCE. Promotion moves the board's FRONT DOOR and demotes the incumbent in the same write. Who owns the front door is a board decision a human makes; a tool that lets an agent take it would make 'one orchestrator' a race rather than a rule",
     "agents front":
       "writes this project's front-door SEED into .vibeflow/config.json — a local file that only matters before the registry has an orchestrator, i.e. a provisioning step for the machine's owner, not board state an MCP client acts on",
+    "agents brief":
+      "AUTHORING, not delivery. The board brief is the standing instructions of THIS board, stored with its agent rows and read at session start (P5-1); this command edits that artifact. It is deliberately not a tool: the brief the tool surface needs is the per-ticket `## Brief` that `delegate_task` already writes, and an MCP client that could rewrite a board's standing instructions would be able to edit the instructions of every agent on it — the same reasoning that keeps `agents add`/`promote` human-only",
     "notifications filter":
       "shows/sets/clears THIS machine's follower filter files (project + user-level) so the follower narrows what it reads; it edits a local file the follower owns and writes no board state, so there is nothing for a remote MCP call to configure — a remote consumer applies its own rule to the window it reads (see `get_notifications`)",
     auth: "canonical online-auth group (login/logout/status) plus the encrypted per-task Playwright auth-state file utilities; credential management, not a task operation",
@@ -174,6 +176,18 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
     // `--json` is a RENDERING switch for a human or a shell script; the MCP
     // tool's answer is already the machine form, so there is nothing for an
     // input field to carry. Same rule the other read commands' --json follows.
+    // ── agents brief (P5-1) ───────────────────────────────────────────────
+    // The brief is an ARTIFACT of one board's local registry file, edited by a
+    // human (see the command entry above). None of its flags is board state an
+    // MCP client acts on.
+    "agents brief --set":
+      "authors the board's standing instructions in the local registry file — a provisioning act of the board's owner, not board state a remote call acts on",
+    "agents brief --file":
+      "the same authored write, read from a file instead of the command line (long markdown is awkward to quote); no MCP counterpart for the same reason",
+    "agents brief --clear":
+      "removes the board's brief so new sessions inject nothing; a removal of authored configuration, human-only like the write it undoes",
+    "agents brief --json":
+      "rendering switch only — the brief is local configuration, so there is no MCP operation for machine output to mirror",
     "agents list --json":
       "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
     // `--board` is a PROJECT POINTER, not a per-call scope (P4-2). A tool call

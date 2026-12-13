@@ -13,6 +13,15 @@
       ],
       "positionals": []
     },
+    "agents brief": {
+      "flags": [
+        "--clear",
+        "--file",
+        "--json",
+        "--set"
+      ],
+      "positionals": []
+    },
     "agents chat": {
       "flags": [
         "--force",

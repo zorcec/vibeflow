@@ -15,7 +15,10 @@ import {
   notificationFilterFromSettings,
   parseAgentNotificationFilter,
   normalizeAgentName,
+  normalizeBoardBriefText,
   resolveFrontDoor,
+  BOARD_BRIEF_MAX_CHARS,
+  boardBriefSchema,
   serializeAgentRow,
   updateAgentSchema,
 } from "../agent-registry";
@@ -277,5 +280,39 @@ describe("the board's notification filter — read, never defaulted", () => {
 
   it("`{}` is a filter that narrows nothing — distinct from null on the row", () => {
     expect(notificationFilterFromSettings({ notify: { filter: {} } })).toEqual({});
+  });
+});
+
+describe("the board brief — an artifact of the board, not a message (P5-1)", () => {
+  it("trims the ends and keeps the author's markdown exactly", () => {
+    const authored = "  What this board is.\n\n- v0 only\n- one front door\n";
+    expect(normalizeBoardBriefText(authored)).toBe(
+      "What this board is.\n\n- v0 only\n- one front door",
+    );
+    // Blank lines and indentation are the author's structure, not whitespace to
+    // tidy: a reflow would edit their document on the way to the store.
+    expect(normalizeBoardBriefText("a\n\n    indented\n")).toBe("a\n\n    indented");
+  });
+
+  it("empty is NULL — there is no blank brief, only no brief", () => {
+    expect(normalizeBoardBriefText("")).toBeNull();
+    expect(normalizeBoardBriefText(" \n\t ")).toBeNull();
+  });
+
+  it("the stored shape is text + updatedAt, and nothing else", () => {
+    expect(boardBriefSchema.parse({ text: "x", updatedAt: "2026-12-12T00:00:00.000Z" })).toEqual({
+      text: "x",
+      updatedAt: "2026-12-12T00:00:00.000Z",
+    });
+    // No recipient, no sender, no read flag: a brief with a mailbox would be the
+    // message store ADR-0008 item 7 forbids, wearing a different name.
+    expect(Object.keys(boardBriefSchema.shape).sort()).toEqual(["text", "updatedAt"]);
+    expect(boardBriefSchema.safeParse({ text: "" }).success).toBe(false);
+  });
+
+  it("an over-long brief is capped rather than refused (a limit, not a gate)", () => {
+    const long = "x".repeat(BOARD_BRIEF_MAX_CHARS + 50);
+    const normalized = normalizeBoardBriefText(long);
+    expect(normalized).toHaveLength(BOARD_BRIEF_MAX_CHARS);
   });
 });

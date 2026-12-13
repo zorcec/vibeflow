@@ -20,23 +20,81 @@
 import { findAgentByName } from "./registry.js";
 import { listTasks, updateTask } from "../tasks.js";
 
+/**
+ * The heading a delegation writes into a ticket. ONE spelling, because the
+ * reader and the writer below must agree about which section is the brief.
+ */
+export const BRIEF_HEADING = "## Brief";
+
+interface BriefSectionSpan {
+  /** Offset of the heading itself. */
+  start: number;
+  /** Offset of the first character after the heading (where the body begins). */
+  bodyStart: number;
+  /** Offset of the next top-level heading, or the end of the text. */
+  end: number;
+}
+
+/**
+ * Locate the `## Brief` section in a description.
+ *
+ * LINE-ANCHORED, and shared by the writer and the reader: a description that
+ * merely mentions `## Brief` mid-sentence is prose about the brief, not a brief
+ * — and if the two operations disagreed about that, `delegate_task` would
+ * overwrite a paragraph and the session-start injection would read one back.
+ *
+ * The section runs until the next top-level heading, so later sections a human
+ * added (Evidence, Notes) survive instead of being swallowed by a rewrite.
+ */
+function findBriefSection(text: string): BriefSectionSpan | null {
+  const lines = text.split("\n");
+  let offset = 0;
+  let headingStart = -1;
+  let headingEnd = -1;
+  for (const line of lines) {
+    if (headingStart === -1 && line.trimEnd() === BRIEF_HEADING) {
+      headingStart = offset;
+      headingEnd = offset + line.length;
+    } else if (headingStart !== -1 && /^##\s/.test(line)) {
+      // End on the NEWLINE BEFORE the next heading, so the blank line that
+      // separated the sections belongs to neither and `withBriefSection` can
+      // restore it exactly (a rewrite must not silently reflow the document).
+      return { start: headingStart, bodyStart: headingEnd, end: Math.max(0, offset - 1) };
+    }
+    offset += line.length + 1;
+  }
+  if (headingStart === -1) return null;
+  return { start: headingStart, bodyStart: headingEnd, end: text.length };
+}
+
 /** Replace the `## Brief` section in place, or append one. */
 export function withBriefSection(description: string | undefined, brief: string): string {
-  const heading = "## Brief";
   const body = (description ?? "").trimEnd();
-  const section = `${heading}\n\n${brief.trim()}`;
-  const start = body.indexOf(heading);
-  if (start === -1) return body === "" ? section : `${body}\n\n${section}`;
-  // The section runs until the next top-level heading, so later sections a human
-  // added (Evidence, Notes) survive instead of being swallowed by a rewrite.
-  const rest = body.slice(start + heading.length);
-  const next = rest.search(/\n##\s/);
-  const tail = next === -1 ? "" : rest.slice(next);
-  const head = body.slice(0, start).trimEnd();
+  const section = `${BRIEF_HEADING}\n\n${brief.trim()}`;
+  const span = findBriefSection(body);
+  if (span === null) return body === "" ? section : `${body}\n\n${section}`;
+  const tail = body.slice(span.end);
+  const head = body.slice(0, span.start).trimEnd();
   // `tail` still carries its leading newline, so adding one more restores the
   // blank line between the brief and the next section.
   const tailPart = tail === "" ? "" : `\n${tail}`;
   return `${head}${head === "" ? "" : "\n\n"}${section}${tailPart}`;
+}
+
+/**
+ * Read the `## Brief` section of a ticket back out — the INVERSE of
+ * `withBriefSection`, and the reader the session-start injection uses.
+ *
+ * `null` when the ticket has no brief section or when the section is empty: an
+ * absent brief is not instructions, and returning `""` would make a caller print
+ * a labelled block about nothing.
+ */
+export function briefSection(description: string | undefined): string | null {
+  const text = description ?? "";
+  const span = findBriefSection(text);
+  if (span === null) return null;
+  const body = text.slice(span.bodyStart, span.end).trim();
+  return body === "" ? null : body;
 }
 
 /**

@@ -52,6 +52,7 @@ node with no action and `help` is commander-owned — neither is hookable.
 | `agents` | cli | ✗ `HOOK_CONTAINER_TOOL` | ✗ `HOOK_CONTAINER_TOOL` | — |
 | `agents.status` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `agents.run` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.brief` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `list_boards` | mcp | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `create_task` | mcp | ✓ | ✓ | task.create |
 | `update_task` | mcp | ✓ | ✓ | task.update |

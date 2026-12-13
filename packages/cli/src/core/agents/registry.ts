@@ -43,18 +43,32 @@ import {
   type AgentErrorCode,
   type AgentRole,
   type AgentRow,
+  type BoardBrief,
   type CreateAgentInput,
   type UpdateAgentInput,
+  normalizeBoardBriefText,
 } from "@vibeflow-tools/shared";
 import { PROTO_DIR } from "../types.js";
 
 /** File name inside `.vibeflow/`. */
 export const AGENTS_FILENAME = "agents.json";
 
-/** The on-disk document. Versioned so a future shape can migrate rather than guess. */
+/**
+ * The on-disk document. Versioned so a future shape can migrate rather than
+ * guess.
+ *
+ * `brief` is the BOARD-level brief (P5-1): the standing, authored instructions
+ * of this board, stored beside the rows because both are "what this board is
+ * configured to be", and both belong to the same file a human can read. It is
+ * per BOARD, not per agent — an agent's own instructions are its ticket's
+ * `## Brief` section, and the two are labelled separately wherever they are
+ * shown so a worker can tell which is which. Absent is the normal state: a
+ * board that never authored one has no `brief` key at all.
+ */
 export interface AgentRegistryDocument {
   version: 1;
   agents: AgentRow[];
+  brief?: BoardBrief;
 }
 
 export const EMPTY_REGISTRY: AgentRegistryDocument = { version: 1, agents: [] };
@@ -94,7 +108,24 @@ export function readRegistry(projectDir: string): AgentRegistryDocument {
   if (!doc || typeof doc !== "object" || !Array.isArray(doc.agents)) {
     throw new Error(`${path} has no "agents" array — refusing to overwrite it.`);
   }
-  return { version: 1, agents: doc.agents as AgentRow[] };
+  // The brief ROUND-TRIPS through every row write (see the spread at each
+  // `writeRegistry` call). A value that CLAIMS to be the brief but is not an
+  // object is refused here rather than dropped: dropping it would let the next
+  // write replace somebody's authored text with nothing, silently.
+  const briefValue = (doc as { brief?: unknown }).brief;
+  if (
+    briefValue !== undefined &&
+    (typeof briefValue !== "object" || briefValue === null || Array.isArray(briefValue))
+  ) {
+    throw new Error(
+      `${path} has a "brief" that is not an object — refusing to treat it as instructions.`,
+    );
+  }
+  return {
+    version: 1,
+    agents: doc.agents as AgentRow[],
+    ...(briefValue === undefined ? {} : { brief: briefValue as BoardBrief }),
+  };
 }
 
 function writeRegistry(projectDir: string, doc: AgentRegistryDocument): void {
@@ -202,7 +233,9 @@ export function addAgent(projectDir: string, input: AddAgentOptions): AgentRow {
     createdAt: at,
     updatedAt: at,
   };
-  writeRegistry(projectDir, { version: 1, agents: [...doc.agents, row] });
+  // SPREAD the document, never rebuild it: a rebuilt `{version, agents}` is how
+  // a board-level field (the brief) silently disappears on the next row write.
+  writeRegistry(projectDir, { ...doc, agents: [...doc.agents, row] });
   return row;
 }
 
@@ -247,7 +280,7 @@ export function updateAgent(
   next.updatedAt = (patch.now?.() ?? new Date()).toISOString();
 
   const agents = doc.agents.map((a) => (a.id === id ? next : a));
-  writeRegistry(projectDir, { version: 1, agents });
+  writeRegistry(projectDir, { ...doc, agents });
   return next;
 }
 
@@ -271,7 +304,7 @@ export function promoteAgent(projectDir: string, id: string, now = new Date()): 
     if (a.role === "orchestrator") return { ...a, role: "worker" as AgentRole, updatedAt: at };
     return a;
   });
-  writeRegistry(projectDir, { version: 1, agents });
+  writeRegistry(projectDir, { ...doc, agents });
   const promoted = agents.find((a) => a.id === id);
   if (!promoted) {
     throw new AgentRegistryError("AGENT_NOT_FOUND", `Agent ${id} disappeared during the swap.`);
@@ -303,10 +336,107 @@ export function removeAgent(projectDir: string, idOrName: string): AgentRow {
     );
   }
   writeRegistry(projectDir, {
-    version: 1,
+    ...doc,
     agents: doc.agents.filter((a) => a.id !== target.id),
   });
   return target;
+}
+
+// ── The board brief (P5-1) ────────────────────────────────────────────────
+/**
+ * Read this board's brief, or `null` when it has none.
+ *
+ * THREE DISTINCT STATES, and the difference is the whole point:
+ *  - **absent** (`no agents.json`, no `brief` key, empty text) ⇒ `null`. A
+ *    missing brief is NORMAL, not an error and not a placeholder: a board that
+ *    never authored one injects nothing.
+ *  - **present** ⇒ the stored `{ text, updatedAt }`.
+ *  - **unreadable** (corrupt JSON, wrong shape) ⇒ THROW. The same rule the rows
+ *    follow: a reader that cannot tell "no brief" from "I could not read the
+ *    file" will happily let the next write replace it, and that deletes what a
+ *    human authored. Callers that must not fail (a session start) catch it and
+ *    inject nothing — see `sessionBrief` in ./brief.ts.
+ */
+export function readBoardBrief(projectDir: string): BoardBrief | null {
+  const stored = readRegistry(projectDir).brief;
+  if (stored === undefined || stored === null) return null;
+  if (typeof stored !== "object" || Array.isArray(stored)) {
+    throw new Error(
+      `${agentsPath(projectDir)} has a "brief" that is not an object — refusing to treat it as instructions.`,
+    );
+  }
+  if (typeof stored.text !== "string") {
+    throw new Error(
+      `${agentsPath(projectDir)} has a "brief" with no text — refusing to treat it as instructions.`,
+    );
+  }
+  const text = normalizeBoardBriefText(stored.text);
+  if (text === null) return null;
+  return {
+    text,
+    updatedAt: typeof stored.updatedAt === "string" ? stored.updatedAt : "",
+  };
+}
+
+/** A refused brief write, carrying a name a caller can act on. */
+export class BoardBriefError extends Error {
+  readonly code: "BRIEF_EMPTY" | "BRIEF_UNREADABLE";
+  constructor(code: BoardBriefError["code"], message: string) {
+    super(message);
+    this.name = "BoardBriefError";
+    this.code = code;
+  }
+}
+
+/**
+ * Set (or replace) the board's brief, IN PLACE.
+ *
+ * One write, one author: the brief is a document, so setting it must not append
+ * a second copy — the idempotency that matters for a session-start injection
+ * starts here, not at the printer (ticket P5-1: "a resumed session must not
+ * stack three copies"). An empty brief is refused rather than stored as `""`:
+ * clearing is its own act (`clearBoardBrief`), and a stored blank would make
+ * "is there a brief?" a question about whitespace.
+ */
+export function setBoardBrief(
+  projectDir: string,
+  text: string,
+  now: () => Date = () => new Date(),
+): BoardBrief {
+  const normalized = normalizeBoardBriefText(text);
+  if (normalized === null) {
+    throw new BoardBriefError(
+      "BRIEF_EMPTY",
+      "A brief needs some text — pass the instructions to store, or use --clear to remove one.",
+    );
+  }
+  let doc: AgentRegistryDocument;
+  try {
+    doc = readRegistry(projectDir);
+  } catch (err) {
+    throw new BoardBriefError("BRIEF_UNREADABLE", (err as Error).message);
+  }
+  const brief: BoardBrief = {
+    text: normalized,
+    updatedAt: now().toISOString(),
+  };
+  writeRegistry(projectDir, { ...doc, brief });
+  return brief;
+}
+
+/**
+ * Remove the board's brief. Returns whether there was one.
+ *
+ * NO FILE IS CREATED to record an absence: clearing a brief on a board that has
+ * none is a no-op that answers `false`, so `--clear` on a fresh checkout leaves
+ * the project exactly as it found it (not even an empty `agents.json`).
+ */
+export function clearBoardBrief(projectDir: string): boolean {
+  const doc = readRegistry(projectDir);
+  if (doc.brief === undefined) return false;
+  const { brief: _removed, ...rest } = doc;
+  writeRegistry(projectDir, rest);
+  return true;
 }
 
 /** The codes this module can raise — re-exported so callers need one import. */

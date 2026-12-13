@@ -6,6 +6,7 @@
 - Reviewed: 2026-12-13 (item 6 now covers the WIRE, not just the shape: the row's field SET and ORDER are enumerated once (`AGENT_WIRE_FIELDS`, answered by one `serializeAgentRow` for list/create/patch), the status for every refusal code is decided once (`AGENT_ERROR_STATUS`, so an unusable name is `422 AGENT_NAME_INVALID` and 409 is left to real collisions), and the row ORDER is stated (`compareAgentsForList`: front door first, then name case-insensitively) — a parity probe had found five differences, all on the local side; item 6, decision unchanged, ticket broce76v)
 - Reviewed: 2026-12-13 (the row's `settings.notify.filter` is now ON THE WIRE as `notificationFilter`, derived on both surfaces from the same shared reader and `null` when the row stores none — a follower's precedence cannot tell "the board said nothing" from "the board said the default" if a default is substituted here; item 6, decision unchanged, ticket o9mauj2m0wi5u9q2ib6uicgn)
 - Reviewed: 2026-12-13 (create-time defaults are part of the contract: `notify` now defaults BY ROLE in the SHARED module, `defaultNotifyForRole` — a worker is created muted, the orchestrator woken — because the local writer applied a flat `true` while the hosted route defaulted by role, so one act produced two rows on two surfaces; item 6, decision unchanged, ticket d4ma9souslh44k6c7dy6wqh8)
+- Reviewed: 2026-12-13 (the registry document now ALSO carries the board's BRIEF — the standing instructions, authored on the board and injected once at session start (P5-1). Item 7 is unchanged and now says so explicitly: a brief is an ARTIFACT that is read, not a message that is sent, so it adds no recipient, no queue and no delivery. Every registry writer now SPREADS the document instead of rebuilding `{version, agents}`, because a rebuilt document silently deleted the authored brief; item 6, decision unchanged, ticket kw31rp8c2qnxxbutwon0ls6i)
 - Reviewed: 2026-12-12
 - Decided by: owner (epic a7omn95kthrhx8nm3ef4s1hv)
 
@@ -76,6 +77,13 @@ record a human reads. So the model is inverted instead.
    non-live worker degrades to assigning or editing the ticket; it never queues
    a message. A blocked worker sets the ticket `blocked` with its question as the
    reason and releases the lease.
+   The BOARD's own standing instructions are an ARTIFACT of the board, not a
+   message on this channel: they are stored beside the rows (the local twin keeps
+   them in `.vibeflow/agents.json`), authored and edited on the board, and
+   injected ONCE at session start by whoever attaches — labelled with its source,
+   so an instruction is traceable to the board's brief or to one ticket's
+   `## Brief`. Nothing is written back when they are read, which is what keeps a
+   resumed session from stacking copies.
 8. **Removal is manual and only for inactive agents.** A streaming agent is
    stopped first; its tickets unassign back to the pool. Removing the
    orchestrator is ALLOWED — the board simply has no front door afterwards and

@@ -104,7 +104,11 @@ import {
   getOrchestrator,
   listAgents,
   promoteAgent,
+  readBoardBrief,
   removeAgent,
+  setBoardBrief,
+  clearBoardBrief,
+  BoardBriefError,
 } from "./core/agents/registry.js";
 import { unassignAgentTickets } from "./core/agents/assignments.js";
 import {
@@ -9619,6 +9623,128 @@ agentsCommand
           console.log(`Front-door seed set to ${config.frontAgent}.`);
           console.log(
             "  The seed is a bootstrap: once this board has an orchestrator row, that row wins.",
+          );
+        }
+      },
+    ),
+  );
+
+agentsCommand
+  .command("brief")
+  .description(
+    "Show, set or clear this board's BRIEF — the standing instructions injected once at session start (an authored artifact on the board, never a message)",
+  )
+  .option("--set <text>", "Store these instructions as the board's brief")
+  .option(
+    "--file <path>",
+    "Read the brief from a markdown or text file instead of inline --set",
+  )
+  .option("--clear", "Remove the board's brief — a new session then starts with nothing injected")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.brief",
+      async (
+        _handle,
+        opts: { set?: string; file?: string; clear?: boolean; json?: boolean },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents brief" });
+        const projectDir = resolve(".");
+        // One act per invocation: setting and clearing in the same call is an
+        // ambiguity, not a convenience — the user cannot mean both.
+        const modes = [
+          opts.set !== undefined ? "--set" : null,
+          opts.file !== undefined ? "--file" : null,
+          opts.clear === true ? "--clear" : null,
+        ].filter((m): m is string => m !== null);
+        if (modes.length > 1) {
+          refuseAgentUsage(
+            `Pass one of --set, --file or --clear, not ${modes.join(" + ")}.`,
+            "vibeflow agents brief --set \"<instructions>\"",
+            opts.json,
+          );
+          return;
+        }
+        /** A refused write: loud, coded, and in the surface the caller asked for. */
+        const refuse = (code: string, message: string, suggestion: string): void => {
+          outputEnvelope({ ok: false, code, message, suggestion, json: opts.json });
+          process.exitCode = ExitCode.GENERAL;
+        };
+        try {
+          if (opts.clear === true) {
+            const cleared = clearBoardBrief(projectDir);
+            if (opts.json) {
+              console.log(JSON.stringify({ brief: null, cleared }, null, 2));
+            } else {
+              console.log(
+                cleared
+                  ? "Cleared the board's brief — new sessions start with nothing injected."
+                  : "This board has no brief to clear.",
+              );
+            }
+            return;
+          }
+          if (opts.set !== undefined || opts.file !== undefined) {
+            let text = opts.set ?? "";
+            if (opts.file !== undefined) {
+              try {
+                text = readFileSync(opts.file, "utf8");
+              } catch (err) {
+                refuse(
+                  "E_USAGE",
+                  `Could not read ${opts.file}: ${(err as Error).message}`,
+                  "Pass the instructions inline with --set, or a file this project can read.",
+                );
+                return;
+              }
+            }
+            const brief = setBoardBrief(projectDir, text);
+            if (opts.json) {
+              console.log(JSON.stringify({ brief }, null, 2));
+              return;
+            }
+            console.log(
+              `Board brief set (${brief.text.length} chars, ${brief.text.split("\n").length} lines).`,
+            );
+            // The hint states the ONE fact a user must know: an agent only sees
+            // it when it STARTS, because the brief is read, not sent.
+            console.log(
+              "  Injected once at session start: `vibeflow agents run --name <name>` prints it before the state line.",
+            );
+            return;
+          }
+          // No flag: SHOW. A board with no brief says so plainly — this is a
+          // human asking, not a session start, so an answer is required here.
+          const brief = readBoardBrief(projectDir);
+          if (opts.json) {
+            console.log(JSON.stringify({ brief }, null, 2));
+            return;
+          }
+          if (brief === null) {
+            console.log("No board brief on this board — new sessions inject nothing.");
+            console.log(
+              "  Author one:  vibeflow agents brief --set \"<what this board is, who the front door is, the conventions>\"",
+            );
+            return;
+          }
+          console.log(
+            `Board brief (updated ${brief.updatedAt || "unknown"}, ${brief.text.split("\n").length} lines):`,
+          );
+          console.log("");
+          console.log(brief.text);
+        } catch (err) {
+          if (err instanceof BoardBriefError && err.code === "BRIEF_EMPTY") {
+            refuseAgentUsage(
+              err.message,
+              "vibeflow agents brief --clear   (or --set with the instructions to store)",
+              opts.json,
+            );
+            return;
+          }
+          refuse(
+            "AGENT_REGISTRY_UNREADABLE",
+            err instanceof Error ? err.message : String(err),
+            "Fix or remove the file — the registry is never silently replaced, because that would delete agents a human created.",
           );
         }
       },

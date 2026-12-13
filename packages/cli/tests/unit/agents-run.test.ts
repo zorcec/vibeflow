@@ -28,7 +28,13 @@ import {
   resolveRunInputMode,
   startAgentRun,
 } from "../../src/core/agents/run.js";
-import { listAgents } from "../../src/core/agents/registry.js";
+import {
+  listAgents,
+  setBoardBrief,
+  clearBoardBrief,
+  addAgent,
+} from "../../src/core/agents/registry.js";
+import { createTask, updateTask } from "../../src/core/tasks.js";
 import {
   extensionLockPath,
   readExtensionLock,
@@ -40,6 +46,8 @@ import type {
 
 let projectDir: string;
 let printed: string[];
+/** The session-start brief channel (P5-1) — separate from the one state line. */
+let briefs: string[];
 let adapters: StreamAdapterOptions[];
 let stopped: number;
 
@@ -62,6 +70,7 @@ function deps(fail = false) {
   return {
     createAdapter: (options: StreamAdapterOptions) => fakeAdapter(options, fail),
     print: (line: string) => printed.push(line),
+    printBrief: (text: string) => briefs.push(text),
   };
 }
 
@@ -85,6 +94,7 @@ async function run(
 beforeEach(() => {
   projectDir = mkdtempSync(join(tmpdir(), "agents-run-"));
   printed = [];
+  briefs = [];
   adapters = [];
   stopped = 0;
 });
@@ -394,6 +404,145 @@ describe("agents run — the harness version lands ON THE ROW (P4-3)", () => {
     expect(listAgents(projectDir)[0]?.harnessVersion).toBeNull();
     // The row is still complete and usable: an unknown version does not break it.
     expect(listAgents(projectDir)[0]?.name).toBe("Ada");
+    result.stop();
+  });
+});
+
+describe("agents run — the session-start brief (P5-1)", () => {
+  it("injects the board's brief EXACTLY ONCE, before the one line", async () => {
+    setBoardBrief(projectDir, "This board is for the v0 API. The front door is Ada.");
+    const result = await run({ name: "Ada" });
+    if (!result.ok) throw new Error("expected a started run");
+
+    // ONE block, not one per source and not one per line.
+    expect(briefs).toHaveLength(1);
+    expect(briefs[0]).toContain("BOARD BRIEF · from this board's .vibeflow/agents.json");
+    expect(briefs[0]).toContain("The front door is Ada.");
+    expect(briefs[0]).toContain("printed once at session start");
+    // The state line is still exactly ONE line, and still the last thing printed.
+    expect(printed).toHaveLength(1);
+    expect(result.brief.blocks).toHaveLength(1);
+    result.stop();
+  });
+
+  it("a resume/restart reads the SAME single block — nothing accumulates", async () => {
+    setBoardBrief(projectDir, "Standing conventions.");
+    const first = await run({ name: "Ada" });
+    if (!first.ok) throw new Error("expected a started run");
+    first.stop();
+
+    const second = await run({ name: "Ada" });
+    if (!second.ok) throw new Error("expected a started run");
+    second.stop();
+    const third = await run({ name: "Ada" });
+    if (!third.ok) throw new Error("expected a started run");
+    third.stop();
+
+    // Three sessions, three blocks: one per session start. The brief is
+    // COMPOSED from the board and never written back, so there is nowhere for a
+    // second copy to accumulate.
+    expect(briefs).toHaveLength(3);
+    expect(briefs[0]).toBe(briefs[1]);
+    expect(briefs[1]).toBe(briefs[2]);
+    expect(briefs[0]!.match(/BOARD BRIEF/g)).toHaveLength(1);
+    // And the board file still holds one copy of the text, not three.
+    const stored = require("node:fs").readFileSync(
+      join(projectDir, ".vibeflow", "agents.json"),
+      "utf8",
+    ) as string;
+    expect(stored.match(/Standing conventions\./g)).toHaveLength(1);
+  });
+
+  it("no brief → NOTHING injected: no block, no placeholder, no refusal", async () => {
+    const result = await run({ name: "Ada" });
+    if (!result.ok) throw new Error("expected a started run");
+    expect(briefs).toEqual([]);
+    expect(result.brief.text).toBe("");
+    expect(result.brief.blocks).toEqual([]);
+    // The attach is unaffected: the state line is still there.
+    expect(printed).toHaveLength(1);
+    result.stop();
+  });
+
+  it("a CLEARED brief stops being injected (and clearing does not error)", async () => {
+    setBoardBrief(projectDir, "Temporary instructions.");
+    const mentioned = await run({ name: "Ada" });
+    if (!mentioned.ok) throw new Error("expected a started run");
+    mentioned.stop();
+    expect(briefs).toHaveLength(1);
+
+    expect(clearBoardBrief(projectDir)).toBe(true);
+    const after = await run({ name: "Ada" });
+    if (!after.ok) throw new Error("expected a started run");
+    after.stop();
+    // Still exactly one: the session after the clear injected nothing.
+    expect(briefs).toHaveLength(1);
+    expect(after.brief.text).toBe("");
+  });
+
+  it("a ticket's ## Brief rides along, labelled with ITS source", async () => {
+    setBoardBrief(projectDir, "Board-wide conventions.");
+    addAgent(projectDir, { name: "Ada" });
+    const assigned = createTask(projectDir, { title: "Fix the resolver" });
+    updateTask(projectDir, assigned.id, {
+      agent: "Ada",
+      description: "Context paragraph.\n\n## Brief\n\nOnly touch core/agents.",
+    });
+    // Somebody else's ticket, and a finished one: neither is this session's brief.
+    const foreign = createTask(projectDir, { title: "Not Ada's" });
+    updateTask(projectDir, foreign.id, {
+      agent: "Bo",
+      description: "## Brief\n\nSomeone else's scope.",
+    });
+    const done = createTask(projectDir, { title: "Already finished" });
+    updateTask(projectDir, done.id, {
+      agent: "Ada",
+      status: "done",
+      statusChangedAt: new Date().toISOString(),
+      description: "## Brief\n\nHistorical scope.",
+    });
+
+    const result = await run({ name: "Ada" });
+    if (!result.ok) throw new Error("expected a started run");
+    result.stop();
+
+    expect(briefs).toHaveLength(1);
+    const block = briefs[0]!;
+    // BOTH sources, each labelled with where it came from...
+    expect(block).toContain("BOARD BRIEF · from this board's .vibeflow/agents.json");
+    expect(block).toContain("Board-wide conventions.");
+    expect(block).toContain(`TICKET BRIEF ${assigned.id} "Fix the resolver"`);
+    expect(block).toContain("from that ticket's own ## Brief section");
+    expect(block).toContain("Only touch core/agents.");
+    // ...and NOTHING unattributable: no foreign brief, no finished ticket's.
+    expect(block).not.toContain("Someone else's scope.");
+    expect(block).not.toContain("Historical scope.");
+    expect(result.brief.blocks.map((b) => b.source)).toEqual(["board", "ticket"]);
+  });
+
+  it("--quiet suppresses the brief too (nothing on stdout means nothing)", async () => {
+    setBoardBrief(projectDir, "Instructions nobody asked to see quietly.");
+    const result = await run({ name: "Ada", announce: false });
+    if (!result.ok) throw new Error("expected a started run");
+    expect(briefs).toEqual([]);
+    expect(printed).toEqual([]);
+    // The block is still COMPOSED, so `--json` can carry it.
+    expect(result.brief.text).toContain("Instructions nobody asked");
+    result.stop();
+  });
+
+  it("an unreadable brief never blocks the attach — it injects nothing", async () => {
+    mkdirSync(join(projectDir, ".vibeflow"), { recursive: true });
+    writeFileSync(
+      join(projectDir, ".vibeflow", "agents.json"),
+      JSON.stringify({ version: 1, agents: [], brief: { text: 42 } }),
+      "utf8",
+    );
+    const result = await run({ name: "Ada" });
+    // The attach is why the operator ran this command; a bad brief is not it.
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(briefs).toEqual([]);
     result.stop();
   });
 });

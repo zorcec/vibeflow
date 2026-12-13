@@ -81,6 +81,9 @@ export {
   parseAgentNotificationFilter,
   notificationFilterFromSettings,
   resolveFrontDoor,
+  boardBriefSchema,
+  normalizeBoardBriefText,
+  BOARD_BRIEF_MAX_CHARS,
 } from "./agent-registry";
 export type {
   Agent,
@@ -95,6 +98,7 @@ export type {
   UpdateAgentInput,
   AgentErrorCode,
   FrontDoorCandidates,
+  BoardBrief,
 } from "./agent-registry";
 
 // Utils

@@ -152,6 +152,11 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   { tool: "agents.promote", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.remove", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.front", surface: "cli", before: notGateable, after: readAfter() },
+  // The board BRIEF (P5-1): authored instructions stored beside the board's
+  // agent rows. Reading or writing that file is board configuration, not a task
+  // activity — nothing to gate, and `.after` narrates it like every other
+  // config command.
+  { tool: "agents.brief", surface: "cli", before: notGateable, after: readAfter() },
   // ── MCP (16) ──────────────────────────────────────────────────────
   // Board discovery (ticket hftrzxnp930w4be2m9wkwspc): a read of the
   // account-scoped board listing — `.before` refused like every read,
