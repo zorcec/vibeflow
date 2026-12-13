@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_ERROR_CODES,
+  AGENT_ERROR_STATUS,
   AGENT_HARNESSES,
   AGENT_NAME_MAX,
   AGENT_ROLES,
+  AGENT_WIRE_FIELDS,
+  agentErrorStatus,
   agentNameError,
   agentNameKey,
   agentWithPresenceSchema,
+  compareAgentsForList,
   createAgentSchema,
   notificationFilterFromSettings,
   parseAgentNotificationFilter,
   normalizeAgentName,
   resolveFrontDoor,
+  serializeAgentRow,
   updateAgentSchema,
 } from "../agent-registry";
 
@@ -62,6 +67,113 @@ describe("the stored row has no presence", () => {
     expect(AGENT_HARNESSES).toEqual(["pi", "hosted", "custom"]);
     expect(AGENT_ERROR_CODES).toContain("ORCHESTRATOR_EXISTS");
     expect(AGENT_ERROR_CODES).toContain("ASSIGNED_TO_OTHER");
+    expect(AGENT_ERROR_CODES).toContain("AGENT_NAME_INVALID");
+  });
+
+  it("decides ONE status per refusal code (item 6)", () => {
+    // 409 means "something exists that you collided with"; invalid input is 422
+    // and a missing row is 404. A code with no status here is a code two
+    // surfaces can answer differently — the bug this map removes.
+    expect(AGENT_ERROR_STATUS).toEqual({
+      AGENT_NAME_INVALID: 422,
+      AGENT_NAME_TAKEN: 409,
+      ORCHESTRATOR_EXISTS: 409,
+      AGENT_NOT_FOUND: 404,
+      AGENT_STREAMING: 409,
+      ASSIGNED_TO_OTHER: 409,
+    });
+    for (const code of AGENT_ERROR_CODES) {
+      expect(agentErrorStatus(code), `${code} must have a status`).toBe(
+        AGENT_ERROR_STATUS[code],
+      );
+    }
+  });
+});
+
+describe("the wire shape is enumerated ONCE (item 6)", () => {
+  it("pins AGENT_WIRE_FIELDS against the schema, in BOTH directions", () => {
+    // A new schema field that is not listed fails here; a listed field that has
+    // no schema entry fails here. That is what stops the next field from landing
+    // on one surface only (ticket broce76v).
+    expect([...AGENT_WIRE_FIELDS].sort()).toEqual(
+      Object.keys(agentWithPresenceSchema.shape).sort(),
+    );
+    // The create body may only name fields the wire actually carries — a field
+    // the schema accepts but the row never answers is the other half of drift.
+    expect([...AGENT_WIRE_FIELDS]).toEqual(
+      expect.arrayContaining(Object.keys(createAgentSchema.shape)),
+    );
+  });
+
+  it("serializes a row into exactly that set, in that order", () => {
+    const wire = serializeAgentRow(
+      {
+        id: "ag_1",
+        name: "Ada",
+        role: "orchestrator",
+        harness: "pi",
+        harnessVersion: null,
+        notify: true,
+        settings: { notify: { filter: { status: "in-progress" } } },
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      true,
+    );
+    expect(Object.keys(wire)).toEqual([...AGENT_WIRE_FIELDS]);
+    // Derived, not stored: the board's filter rides along as a VALUE.
+    expect(wire.notificationFilter).toEqual({ status: "in-progress" });
+    expect(wire.live).toBe(true);
+  });
+
+  it("answers `notificationFilter: null` for a row that stores none — never absent", () => {
+    const wire = serializeAgentRow(
+      {
+        id: "ag_2",
+        name: "Bo",
+        role: "worker",
+        harness: "pi",
+        harnessVersion: null,
+        notify: false,
+        settings: {},
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      false,
+    );
+    // "The board said nothing" is a VALUE, so a follower can tell it from a
+    // surface that predates filters (a missing key is neither).
+    expect("notificationFilter" in wire).toBe(true);
+    expect(wire.notificationFilter).toBeNull();
+  });
+});
+
+describe("row order — front door first, then name (item 6)", () => {
+  const row = (name: string, role: "orchestrator" | "worker" = "worker") => ({
+    name,
+    role,
+  });
+
+  it("puts the orchestrator first, whatever its name", () => {
+    const rows = [row("Ada"), row("zoe"), row("bo", "orchestrator")];
+    expect(rows.sort(compareAgentsForList).map((r) => r.name)).toEqual([
+      "bo",
+      "Ada",
+      "zoe",
+    ]);
+  });
+
+  it("sorts by name case-insensitively and deterministically", () => {
+    const rows = [row("zoe"), row("Bo"), row("ada")];
+    expect(rows.sort(compareAgentsForList).map((r) => r.name)).toEqual([
+      "ada",
+      "Bo",
+      "zoe",
+    ]);
+    // A total order: the comparator never returns 0 for two different spellings,
+    // so two hosts cannot shuffle equal keys differently.
+    expect(compareAgentsForList(row("Ada"), row("ada"))).not.toBe(0);
+    expect(compareAgentsForList(row("Ada"), row("Ada"))).toBe(0);
   });
 });
 

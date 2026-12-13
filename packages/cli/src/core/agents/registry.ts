@@ -11,6 +11,10 @@
  *  1. **A name is an identifier.** `(board, lower(name))` is unique; two rows
  *     called "Ana" make chat and `delegate_task` ambiguous, so the write is
  *     refused with `AGENT_NAME_TAKEN`.
+ *     A name that is not USABLE at all (empty after normalisation, over-long,
+ *     control characters) is a different fact and carries a different code:
+ *     `AGENT_NAME_INVALID`, refused 422 by the shared status map, because
+ *     nothing is taken (ticket broce76v).
  *  2. **One orchestrator.** Creating a second is refused with
  *     `ORCHESTRATOR_EXISTS`; the way to change the front door is PROMOTE, which
  *     demotes the previous orchestrator in the SAME write (a swap, never a gap
@@ -33,6 +37,7 @@ import {
   AGENT_ERROR_CODES,
   agentNameError,
   agentNameKey,
+  compareAgentsForList,
   defaultNotifyForRole,
   normalizeAgentName,
   type AgentErrorCode,
@@ -101,13 +106,16 @@ function writeRegistry(projectDir: string, doc: AgentRegistryDocument): void {
   renameSync(tmp, target);
 }
 
-/** Newest row first is also the order a human expects: last added, top. */
-function byName(a: AgentRow, b: AgentRow): number {
-  return a.name.localeCompare(b.name);
-}
-
+/**
+ * Rows in the contract's order: FRONT DOOR FIRST, then name (case-insensitive),
+ * decided once in `compareAgentsForList` (ADR-0008 item 6) — never here. The
+ * old local sort was alphabetical with a comment claiming "newest first", and
+ * the hosted surface ordered by insertion: three answers to one question, so the
+ * shared Team panel reordered when the same board was opened on the other
+ * surface (ticket broce76v).
+ */
 export function listAgents(projectDir: string): AgentRow[] {
-  return [...readRegistry(projectDir).agents].sort(byName);
+  return [...readRegistry(projectDir).agents].sort(compareAgentsForList);
 }
 
 /** The single orchestrator, or null. Never inferred from presence. */
@@ -161,8 +169,12 @@ export interface AddAgentOptions extends CreateAgentInput {
  */
 export function addAgent(projectDir: string, input: AddAgentOptions): AgentRow {
   const name = normalizeAgentName(input.name);
+  // An UNUSABLE name is a validation refusal, not a conflict: nothing is taken,
+  // so it must not answer AGENT_NAME_TAKEN (which means "pick another name")
+  // and must not answer 409 (ticket broce76v). The status comes from the shared
+  // map, so every surface answers the same code the same way.
   const nameProblem = agentNameError(name);
-  if (nameProblem) throw new AgentRegistryError("AGENT_NAME_TAKEN", nameProblem);
+  if (nameProblem) throw new AgentRegistryError("AGENT_NAME_INVALID", nameProblem);
 
   const doc = readRegistry(projectDir);
   assertNameFree(doc.agents, name);
@@ -223,7 +235,7 @@ export function updateAgent(
   if (patch.name !== undefined) {
     const name = normalizeAgentName(patch.name);
     const problem = agentNameError(name);
-    if (problem) throw new AgentRegistryError("AGENT_NAME_TAKEN", problem);
+    if (problem) throw new AgentRegistryError("AGENT_NAME_INVALID", problem);
     assertNameFree(doc.agents, name, id);
     next.name = name;
   }

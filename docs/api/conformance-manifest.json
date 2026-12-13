@@ -1947,7 +1947,26 @@
           "expect": {
             "status": 201,
             "shape": "agent",
-            "conformance": "role defaults to worker; notify defaults to true"
+            "conformance": "role defaults to worker; notify defaults BY ROLE, so a created worker is muted (both surfaces; ticket d4ma9souslh44k6c7dy6wqh8)"
+          }
+        },
+        {
+          "name": "blank-name",
+          "request": {
+            "method": "POST",
+            "path": "/api/v0/agents",
+            "body": {
+              "name": "   "
+            }
+          },
+          "expect": {
+            "status": 422,
+            "code": "AGENT_NAME_INVALID",
+            "conformance": "a name that fails validation is INVALID input, not a conflict: 422 with its own code, because nothing is taken (ticket broce76v). The hosted half still answers 422 with the old AGENT_NAME_TAKEN code — see expectCloud — until its own follow-up lands"
+          },
+          "expectCloud": {
+            "status": 422,
+            "code": "AGENT_NAME_TAKEN"
           }
         },
         {

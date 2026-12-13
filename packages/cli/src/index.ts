@@ -117,7 +117,11 @@ import { resolveBoardPointer } from "./core/agents/board-pointer.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
 import { delegateTask } from "./core/operations.js";
 import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
-import { resolveFrontDoor, type AgentErrorCode } from "@vibeflow-tools/shared";
+import {
+  resolveFrontDoor,
+  serializeAgentRow,
+  type AgentErrorCode,
+} from "@vibeflow-tools/shared";
 import {
   resolveProjectRoot,
   formatProjectRootAnnouncement,
@@ -9216,6 +9220,8 @@ function refuseAgentUsage(
  * by code, and a code with no hint gets ONE line rather than someone else's.
  */
 const AGENTS_ADD_HINT: Partial<Record<AgentErrorCode, string>> = {
+  AGENT_NAME_INVALID:
+    "A name is 1–64 characters after trimming and cannot contain control characters — nothing was taken, the name itself was unusable.",
   AGENT_NAME_TAKEN:
     "Names are identifiers: an existing name means a different agent, not a second one.",
   ORCHESTRATOR_EXISTS:
@@ -9274,7 +9280,11 @@ agentsCommand
         console.log(
           JSON.stringify(
             {
-              agents: rows.map((r) => ({ ...r, live: live.has(r.name) })),
+              // Shape, order and `notificationFilter` from the ONE shared
+              // builder — the same rows the local v0 route answers, so a script
+              // reading `agents list --json` and one reading the route cannot
+              // see different fields (ticket broce76v).
+              agents: rows.map((r) => serializeAgentRow(r, live.has(r.name))),
               orchestrator: orchestrator?.name ?? null,
               frontDoor: front,
               // WHICH board this listing came from, and why — the answer a
@@ -9427,7 +9437,11 @@ agentsCommand
             ...(notify === undefined ? {} : { notify }),
           });
           if (opts.json) {
-            console.log(JSON.stringify({ ...row, live: false }, null, 2));
+            // The wire shape, not the stored row: `agents add --json` and
+            // `POST /api/v0/agents` must not disagree about which fields exist
+            // (ticket broce76v — the route was the one that drifted, and a
+            // third spread here would let it come back).
+            console.log(JSON.stringify(serializeAgentRow(row, false), null, 2));
           } else {
             console.log(
               `Registered ${row.name} as ${row.role}.\n` +

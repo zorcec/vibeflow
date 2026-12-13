@@ -908,13 +908,13 @@
               "harnessVersion": "1.4.0",
               "notify": true,
               "settings": {},
-              "createdAt": "2026-12-12T09:00:00.000Z",
-              "updatedAt": "2026-12-12T09:00:00.000Z",
-              "live": true,
               "notificationFilter": {
                 "type": ["task.comment"],
                 "status": "in-progress"
-              }
+              },
+              "createdAt": "2026-12-12T09:00:00.000Z",
+              "updatedAt": "2026-12-12T09:00:00.000Z",
+              "live": true
             }
           ],
           "orchestrator": "Ada",
@@ -941,8 +941,9 @@
           "role": "worker",
           "harness": "pi",
           "harnessVersion": null,
-          "notify": true,
+          "notify": false,
           "settings": {},
+          "notificationFilter": null,
           "createdAt": "2026-12-12T09:05:00.000Z",
           "updatedAt": "2026-12-12T09:05:00.000Z",
           "live": false
@@ -967,6 +968,7 @@
           "harnessVersion": null,
           "notify": true,
           "settings": {},
+          "notificationFilter": null,
           "createdAt": "2026-12-12T09:05:00.000Z",
           "updatedAt": "2026-12-12T09:10:00.000Z",
           "live": false

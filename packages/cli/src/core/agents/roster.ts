@@ -22,8 +22,8 @@
  * make `delegate_task` refuse a colleague who simply is not running right now.
  */
 import {
-  notificationFilterFromSettings,
   resolveFrontDoor,
+  serializeAgentRow,
   type AgentWithPresence,
 } from "@vibeflow-tools/shared";
 import { resolveProjectAuth } from "../../auth/project-auth.js";
@@ -79,12 +79,11 @@ export function localAgentRoster(projectDir: string): AgentRoster {
     live,
   });
   return {
-    agents: rows.map((row) => ({
-      ...row,
-      live: live.has(row.name),
-      // Same field, same rule as the local v0 route — one twin, one answer.
-      notificationFilter: notificationFilterFromSettings(row.settings),
-    })),
+    // The SAME builder the local v0 route uses — one twin, one answer, and the
+    // field set cannot diverge when a third surface reads the local board
+    // (ticket broce76v: the route and the roster each spread the row and each
+    // omitted the same field, which is how the drift survived).
+    agents: rows.map((row) => serializeAgentRow(row, live.has(row.name))),
     orchestrator: orchestrator?.name ?? null,
     frontDoor,
     source: "local",

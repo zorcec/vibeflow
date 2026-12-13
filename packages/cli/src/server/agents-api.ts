@@ -23,9 +23,10 @@
  */
 import type express from "express";
 import {
+  agentErrorStatus,
   createAgentSchema,
-  notificationFilterFromSettings,
   resolveFrontDoor,
+  serializeAgentRow,
   updateAgentSchema,
   type ListAgentsResponse,
 } from "@vibeflow-tools/shared";
@@ -67,6 +68,18 @@ function refuse(
   res.status(refusal.status).json(refusal.body);
 }
 
+/**
+ * A registry refusal, translated by the SHARED status map (ADR-0008 item 6).
+ *
+ * This route used to decide for itself — every non-404 registry error became
+ * 409 — so a blank name answered `409 AGENT_NAME_TAKEN` here while the hosted
+ * route answered 422 for the same impossible request. The map is imported, not
+ * re-derived, so the next code cannot pick a status per surface either.
+ */
+function refuseRegistryError(res: express.Response, err: AgentRegistryError): void {
+  refuse(res, agentErrorStatus(err.code), err.code, err.message);
+}
+
 const params = (req: express.Request): string =>
   String((req.params as Record<string, unknown>).agentId ?? "");
 
@@ -93,15 +106,16 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
     const body: ListAgentsResponse & {
       frontDoor: { id?: string; name: string } | null;
     } = {
-      // `notificationFilter` is the LOCAL twin of the hosted field (plan §P3-2):
-      // derived from `settings.notify.filter` on every read, never cached, and
-      // `null` when the row stores none — the follower's precedence needs
-      // "the board said nothing" as a distinct answer from "the default".
-      agents: rows.map((row) => ({
-        ...row,
-        live: live.has(row.name),
-        notificationFilter: notificationFilterFromSettings(row.settings),
-      })),
+      // ONE BUILDER, both surfaces (`serializeAgentRow`): the field SET and its
+      // order are fixed in shared, `notificationFilter` is derived from
+      // `settings.notify.filter` on every read (P3-2 — `null`, never absent,
+      // when the row stores none) and `live` is passed IN. Spreading the stored
+      // row here is what made this surface answer a different field set from
+      // hosted (probe 1/2/7, ticket broce76v).
+      //
+      // ORDER comes from `listAgents` — front door first, then name — the one
+      // contract stated in `compareAgentsForList`.
+      agents: rows.map((row) => serializeAgentRow(row, live.has(row.name))),
       orchestrator: orchestrator?.name ?? null,
       // The front door travels with the list so no surface re-derives it: one
       // function decides, everybody reads (ADR-0008 item 5).
@@ -117,11 +131,10 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
       return;
     }
     try {
-      res.status(201).json({ ...addAgent(projectDir, parsed.data), live: false });
+      res.status(201).json(serializeAgentRow(addAgent(projectDir, parsed.data), false));
     } catch (err) {
       if (err instanceof AgentRegistryError) {
-        const status = err.code === "AGENT_NOT_FOUND" ? 404 : 409;
-        refuse(res, status, err.code, err.message);
+        refuseRegistryError(res, err);
         return;
       }
       throw err;
@@ -141,11 +154,10 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
         parsed.data.role === "orchestrator"
           ? promoteAgent(projectDir, params(req))
           : updateAgent(projectDir, params(req), parsed.data);
-      res.json({ ...row, live: false });
+      res.json(serializeAgentRow(row, false));
     } catch (err) {
       if (err instanceof AgentRegistryError) {
-        const status = err.code === "AGENT_NOT_FOUND" ? 404 : 409;
-        refuse(res, status, err.code, err.message);
+        refuseRegistryError(res, err);
         return;
       }
       throw err;

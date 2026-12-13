@@ -3216,7 +3216,7 @@ paths:
     get:
       operationId: list-agents
       summary: "List the board's registered agents with live presence and the front door"
-      description: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default."
+      description: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default. ROW ORDER is part of the contract (ADR-0008 item 6, ticket broce76v): the FRONT DOOR (the board's orchestrator) comes FIRST — it is a routing decision, not a row like the others — then every other agent by name CASE-INSENSITIVELY, compared by UTF-16 code unit so two hosts with different ICU data cannot page the same board differently. The shared comparator is `compareAgentsForList`. The row's field set and order are `AGENT_WIRE_FIELDS`, answered by list, get, create and patch alike."
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:read"
@@ -3243,13 +3243,13 @@ paths:
                         notify: true
                         settings:
                           {}
-                        createdAt: "2026-12-12T09:00:00.000Z"
-                        updatedAt: "2026-12-12T09:00:00.000Z"
-                        live: true
                         notificationFilter:
                           type:
                             - task.comment
                           status: in-progress
+                        createdAt: "2026-12-12T09:00:00.000Z"
+                        updatedAt: "2026-12-12T09:00:00.000Z"
+                        live: true
                     orchestrator: Ada
                     frontDoor:
                       id: ag_8f2k
@@ -3281,7 +3281,7 @@ paths:
     post:
       operationId: create-agent
       summary: Register an agent on the board
-      description: Defaults to worker; a duplicate name is 409 AGENT_NAME_TAKEN and a second orchestrator is 409 ORCHESTRATOR_EXISTS, never a 500 from the unique index.
+      description: "Defaults to worker. The created row answers the SAME field set as a listed one (`AGENT_WIRE_FIELDS`, `notificationFilter` included — `null` when the row stores none), so the shape cannot depend on which verb produced it (ADR-0008 item 6). Refusals: 422 AGENT_NAME_INVALID for a name that fails validation (empty after normalisation, over 64 characters, control characters) — a validation refusal, because nothing is taken; 409 AGENT_NAME_TAKEN for a real duplicate; 409 ORCHESTRATOR_EXISTS for a second orchestrator. Never a 500 from the unique index."
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:write"
@@ -3304,9 +3304,10 @@ paths:
                     role: worker
                     harness: pi
                     harnessVersion: null
-                    notify: true
+                    notify: false
                     settings:
                       {}
+                    notificationFilter: null
                     createdAt: "2026-12-12T09:05:00.000Z"
                     updatedAt: "2026-12-12T09:05:00.000Z"
                     live: false
@@ -3334,6 +3335,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Error"
+        "422":
+          description: "Unprocessable request: invalid INPUT (422 AGENT_NAME_INVALID — a name that fails validation, so nothing was taken) or an ambiguous scope (SCOPE_REQUIRED)"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
         "429":
           description: "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After."
           content:
@@ -3350,7 +3357,7 @@ paths:
     patch:
       operationId: update-agent
       summary: Update an agent; role orchestrator is a promotion (swap in one write)
-      description: Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none.
+      description: "Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none. Answers the same field set as list/create (`AGENT_WIRE_FIELDS`, `notificationFilter` included) so the field's presence cannot depend on which verb produced the row; an unusable rename is 422 AGENT_NAME_INVALID and a duplicate is 409 AGENT_NAME_TAKEN, exactly as on create."
       tags:
         - Tasks
       x-vibeflow-scope: "tasks:write"
@@ -3380,6 +3387,7 @@ paths:
                     notify: true
                     settings:
                       {}
+                    notificationFilter: null
                     createdAt: "2026-12-12T09:05:00.000Z"
                     updatedAt: "2026-12-12T09:10:00.000Z"
                     live: false

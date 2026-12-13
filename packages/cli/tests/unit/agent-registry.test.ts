@@ -91,10 +91,33 @@ describe("adding an agent", () => {
     expect(listAgents(dir)).toHaveLength(1);
   });
 
-  it("refuses an empty or invisible name", () => {
+  it("refuses an empty or invisible name as INVALID — never as a conflict", () => {
     const dir = project();
-    expect(code(() => addAgent(dir, { name: "   " }))).toBe("AGENT_NAME_TAKEN");
-    expect(code(() => addAgent(dir, { name: `a${"\u0000"}b` }))).toBe("AGENT_NAME_TAKEN");
+    // `AGENT_NAME_INVALID` says what is wrong (the name ITSELF); the old answer
+    // was `AGENT_NAME_TAKEN`, which tells a caller to pick another name when the
+    // real problem is that it sent none — and the route turned that into a 409
+    // (ticket broce76v).
+    expect(code(() => addAgent(dir, { name: "   " }))).toBe("AGENT_NAME_INVALID");
+    expect(code(() => addAgent(dir, { name: `a${"\u0000"}b` }))).toBe(
+      "AGENT_NAME_INVALID",
+    );
+    expect(listAgents(dir)).toHaveLength(0);
+  });
+
+  it("orders the list front door first, then by name (case-insensitively)", () => {
+    const dir = project();
+    // Insertion order deliberately disagrees with the answer, so this cannot
+    // pass by accident on write order.
+    addAgent(dir, { name: "zoe" });
+    addAgent(dir, { name: "Ada" });
+    addAgent(dir, { name: "front" });
+    promoteAgent(dir, findAgentByName(dir, "front")!.id);
+    expect(listAgents(dir).map((a) => a.name)).toEqual(["front", "Ada", "zoe"]);
+    // Recasing must not move a row: the comparison is on the lowercased form.
+    const dir2 = project();
+    addAgent(dir2, { name: "bo" });
+    addAgent(dir2, { name: "Ada" });
+    expect(listAgents(dir2).map((a) => a.name)).toEqual(["Ada", "bo"]);
   });
 
   it("gives the two roles the two answers the hosted route gives", () => {
@@ -126,6 +149,10 @@ describe("updating an agent", () => {
     addAgent(dir, { name: "Bo" });
     expect(updateAgent(dir, ana.id, { name: "Ana L" }).name).toBe("Ana L");
     expect(code(() => updateAgent(dir, ana.id, { name: "bo" }))).toBe("AGENT_NAME_TAKEN");
+    // A rename to an UNUSABLE name is a validation refusal, not a conflict.
+    expect(code(() => updateAgent(dir, ana.id, { name: "  " }))).toBe(
+      "AGENT_NAME_INVALID",
+    );
   });
 
   it("refuses to become orchestrator through a plain update (that is a promotion)", () => {

@@ -495,7 +495,7 @@ export const V0_OPERATIONS: V0Operation[] = [
     scope: "tasks:read",
     planRow: 0,
     summary: "List the board's registered agents with live presence and the front door",
-    notes: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default.",
+    notes: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default. ROW ORDER is part of the contract (ADR-0008 item 6, ticket broce76v): the FRONT DOOR (the board's orchestrator) comes FIRST — it is a routing decision, not a row like the others — then every other agent by name CASE-INSENSITIVELY, compared by UTF-16 code unit so two hosts with different ICU data cannot page the same board differently. The shared comparator is `compareAgentsForList`. The row's field set and order are `AGENT_WIRE_FIELDS`, answered by list, get, create and patch alike.",
   },
   {
     id: "create-agent",
@@ -505,7 +505,7 @@ export const V0_OPERATIONS: V0Operation[] = [
     scope: "tasks:write",
     planRow: 0,
     summary: "Register an agent on the board",
-    notes: "Defaults to worker; a duplicate name is 409 AGENT_NAME_TAKEN and a second orchestrator is 409 ORCHESTRATOR_EXISTS, never a 500 from the unique index.",
+    notes: "Defaults to worker. The created row answers the SAME field set as a listed one (`AGENT_WIRE_FIELDS`, `notificationFilter` included — `null` when the row stores none), so the shape cannot depend on which verb produced it (ADR-0008 item 6). Refusals: 422 AGENT_NAME_INVALID for a name that fails validation (empty after normalisation, over 64 characters, control characters) — a validation refusal, because nothing is taken; 409 AGENT_NAME_TAKEN for a real duplicate; 409 ORCHESTRATOR_EXISTS for a second orchestrator. Never a 500 from the unique index.",
   },
   {
     id: "update-agent",
@@ -515,7 +515,7 @@ export const V0_OPERATIONS: V0Operation[] = [
     scope: "tasks:write",
     planRow: 0,
     summary: "Update an agent; role orchestrator is a promotion (swap in one write)",
-    notes: "Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none.",
+    notes: "Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none. Answers the same field set as list/create (`AGENT_WIRE_FIELDS`, `notificationFilter` included) so the field's presence cannot depend on which verb produced the row; an unusable rename is 422 AGENT_NAME_INVALID and a duplicate is 409 AGENT_NAME_TAKEN, exactly as on create.",
   },
   {
     id: "delete-agent",

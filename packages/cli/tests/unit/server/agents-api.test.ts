@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Request, Response } from "express";
 import { describe, expect, it } from "vitest";
-import { listAgentsResponseSchema } from "@vibeflow-tools/shared";
+import { AGENT_WIRE_FIELDS, agentErrorStatus, listAgentsResponseSchema } from "@vibeflow-tools/shared";
 import { createAgentRoutes } from "../../../src/server/agents-api";
 import { addAgent, listAgents } from "../../../src/core/agents/registry";
 import { createTask, listTasks, updateTask } from "../../../src/core/tasks";
@@ -55,6 +55,32 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
       "frontDoor",
       "orchestrator",
     ]);
+  });
+
+  it("answers ONE field set per row — the shared AGENT_WIRE_FIELDS, in order", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada", role: "orchestrator" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), res);
+    const rows = (out.body as { agents: Record<string, unknown>[] }).agents;
+    // The SET and the ORDER, from the single enumeration in shared. A field that
+    // lands on one surface only (the hosted route had `notificationFilter` while
+    // this one spread the raw row and dropped it) fails HERE (ticket broce76v).
+    expect(Object.keys(rows[0] ?? {})).toEqual([...AGENT_WIRE_FIELDS]);
+    expect(AGENT_WIRE_FIELDS).toContain("notificationFilter");
+  });
+
+  it("orders rows FRONT DOOR FIRST, then by name — the contract, not an accident", () => {
+    const dir = project();
+    addAgent(dir, { name: "zoe" });
+    addAgent(dir, { name: "Ada" });
+    addAgent(dir, { name: "front", role: "orchestrator" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), res);
+    const names = (out.body as { agents: { name: string }[] }).agents.map((a) => a.name);
+    expect(names).toEqual(["front", "Ada", "zoe"]);
+    // The first row IS the front door — the reason the order exists at all.
+    expect((out.body as { orchestrator: string }).orchestrator).toBe(names[0]);
   });
 
   it("carries the front door, falling back to the config seed", async () => {
@@ -118,6 +144,34 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
 });
 
 describe("POST — a duplicate or a second orchestrator is a named refusal", () => {
+  it("refuses a BLANK name 422 AGENT_NAME_INVALID — invalid input, not a conflict", () => {
+    const dir = project();
+    addAgent(dir, { name: "Ada" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "   " }), res);
+    // 409 claimed "something already exists" about a request that collided with
+    // nothing, and `AGENT_NAME_TAKEN` told the caller to pick another name when
+    // the real problem was that it sent none (ticket broce76v).
+    expect(out.status).toBe(422);
+    expect((out.body as { code: string }).code).toBe("AGENT_NAME_INVALID");
+    // The status comes from the shared map, so it cannot drift from hosted again.
+    expect(agentErrorStatus("AGENT_NAME_INVALID")).toBe(422);
+    expect(agentErrorStatus("AGENT_NAME_TAKEN")).toBe(409);
+    expect(listAgents(dir)).toHaveLength(1);
+  });
+
+  it("answers the full wire field set on CREATE, not the stored row", () => {
+    const dir = project();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "Ana" }), res);
+    expect(out.status).toBe(201);
+    // Same set and same order as the list answer and the hosted row: the create
+    // answer used to be the raw row plus `live`, so `notificationFilter` was
+    // present on GET and absent on POST for the same agent (probe 1/2).
+    expect(Object.keys(out.body as object)).toEqual([...AGENT_WIRE_FIELDS]);
+    expect((out.body as { notificationFilter: unknown }).notificationFilter).toBeNull();
+  });
+
   it("creates a worker MUTED — the same default the hosted route gives", () => {
     const dir = project();
     const { res, out } = fakeRes();
@@ -193,6 +247,15 @@ describe("PATCH — promotion is a swap, and a rename re-checks identity", () =>
     createAgentRoutes(dir).patchAgent(req({ name: "bo" }, ada.id), res);
     expect(out.status).toBe(409);
     expect((out.body as { code: string }).code).toBe("AGENT_NAME_TAKEN");
+  });
+
+  it("answers the same field set on PATCH, so the field cannot depend on the verb", () => {
+    const dir = project();
+    const ada = addAgent(dir, { name: "Ada" });
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ notify: true }, ada.id), res);
+    expect(out.status).toBe(200);
+    expect(Object.keys(out.body as object)).toEqual([...AGENT_WIRE_FIELDS]);
   });
 
   it("404s an unknown agent rather than inventing one", () => {

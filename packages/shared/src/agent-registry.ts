@@ -90,6 +90,16 @@ export function agentNameError(raw: string): string | null {
  * caller can act on, instead of a 500 that says "unique violation".
  */
 export const AGENT_ERROR_CODES = [
+  /**
+   * The NAME ITSELF is unusable (empty after normalisation, too long, control
+   * characters) — `agentNameError` said so before any row was compared.
+   *
+   * NOT a conflict, and not `AGENT_NAME_TAKEN`: nothing is taken, the input is
+   * invalid. Both used to be one code on the local surface, which answered a
+   * blank name `409 AGENT_NAME_TAKEN` — a status that means "someone else has
+   * it" and therefore a message that names the wrong fix (ticket broce76v).
+   */
+  "AGENT_NAME_INVALID",
   /** A row with that name (case-insensitively) already exists on this board. */
   "AGENT_NAME_TAKEN",
   /** A board has exactly one orchestrator; promote replaces, POST refuses. */
@@ -102,6 +112,30 @@ export const AGENT_ERROR_CODES = [
   "ASSIGNED_TO_OTHER",
 ] as const;
 export type AgentErrorCode = (typeof AGENT_ERROR_CODES)[number];
+
+/**
+ * THE STATUS FOR EACH REFUSAL, decided once (ADR-0008 item 6).
+ *
+ * A code without ONE status is a code the surfaces answer differently — which
+ * is what happened: the local route mapped every non-404 registry error to 409,
+ * so a blank name read `409 AGENT_NAME_TAKEN` locally and `422` on the hosted
+ * route for the same impossible request. 409 means "something exists that you
+ * collided with"; invalid input is 422 and a missing row is 404. A route
+ * translates a code through THIS map instead of choosing for itself.
+ */
+export const AGENT_ERROR_STATUS: Readonly<Record<AgentErrorCode, number>> = {
+  AGENT_NAME_INVALID: 422,
+  AGENT_NAME_TAKEN: 409,
+  ORCHESTRATOR_EXISTS: 409,
+  AGENT_NOT_FOUND: 404,
+  AGENT_STREAMING: 409,
+  ASSIGNED_TO_OTHER: 409,
+};
+
+/** The HTTP status for a registry refusal. Never a surface's own choice. */
+export function agentErrorStatus(code: AgentErrorCode): number {
+  return AGENT_ERROR_STATUS[code];
+}
 
 export const agentSettingsSchema = z.record(z.string(), z.unknown());
 export type AgentSettings = z.infer<typeof agentSettingsSchema>;
@@ -212,6 +246,109 @@ export const agentWithPresenceSchema = agentSchema.extend({
   notificationFilter: agentNotificationFilterSchema.nullable(),
 });
 export type AgentWithPresence = z.infer<typeof agentWithPresenceSchema>;
+
+/**
+ * THE ROW'S FIELD SET AND ORDER — the whole wire shape, enumerated ONCE.
+ *
+ * Every surface answers these keys, in this order: create, list, get and patch.
+ * It exists because "the same shape" was an assumption until a probe compared
+ * `Object.keys`: the local create answer was missing `notificationFilter` while
+ * the hosted one carried it, and nothing failed — the shared Team panel simply
+ * rendered one board with a field the other never sent (ticket broce76v). A
+ * field set that only one surface enumerates is a field set that drifts.
+ *
+ * `AGENT_WIRE_FIELDS` is pinned against `agentWithPresenceSchema.shape` by a
+ * test in BOTH directions, so a new schema field cannot land unlisted and a
+ * listed field cannot exist without a schema entry. A route that spreads a
+ * stored row instead of calling `serializeAgentRow` is caught by the same pin.
+ *
+ * WHAT IS *NOT* HERE, ON PURPOSE:
+ *  - `id` is the SAME field with a SURFACE-LOCAL shape: the hosted row's cuid
+ *    and the local `ag_…` id are both opaque strings and neither is portable to
+ *    the other board. Opaque, never parsed — so no adapter, no field.
+ *  - `frontDoor` is on the LIST ENVELOPE, not on a row (ADR-0008 item 5): it is
+ *    a routing decision about the board, so it is answered once per response by
+ *    `resolveFrontDoor` and never repeated per agent.
+ *  - `live` is on the wire and never in the stored row — presence is computed.
+ */
+export const AGENT_WIRE_FIELDS = [
+  "id",
+  "name",
+  "role",
+  "harness",
+  "harnessVersion",
+  "notify",
+  "settings",
+  "notificationFilter",
+  "createdAt",
+  "updatedAt",
+  "live",
+] as const satisfies readonly (keyof AgentWithPresence)[];
+
+/**
+ * One stored row as the WIRE answers it — the only builder (ADR-0008 item 6).
+ *
+ * Three things are decided here rather than in a route, because each of them
+ * drifted when it was a route's business:
+ *  - **the key SET and ORDER** (`AGENT_WIRE_FIELDS` above): spreading a row
+ *    leaks the stored shape and silently omits whatever the wire adds;
+ *  - **`notificationFilter`**, derived from `settings.notify.filter` on every
+ *    read and `null` when the row stores none — never absent, never a
+ *    substituted default (P3-2);
+ *  - **`live`**, passed IN. Presence is observed, never stored, and a builder
+ *    that defaulted it to `false` would let a caller claim the board checked.
+ */
+export function serializeAgentRow(row: Agent, live: boolean): AgentWithPresence {
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    harness: row.harness,
+    harnessVersion: row.harnessVersion ?? null,
+    notify: row.notify,
+    settings: row.settings ?? {},
+    notificationFilter: notificationFilterFromSettings(row.settings),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    live,
+  };
+}
+
+/**
+ * ROW ORDER — the contract both surfaces render (ADR-0008 item 6, item 5).
+ *
+ * FRONT DOOR FIRST: the orchestrator leads the list, because it is not a row
+ * like the others — it is the board's front door, the single agent the header
+ * chip and the orchestrator routing resolve. Burying it in the middle of an
+ * alphabetical list makes the one decision the board made invisible. Every
+ * other row follows by NAME, CASE-INSENSITIVELY, so `ada` and `Bo` sort as a
+ * human reads them and the order does not change when a name is recased.
+ *
+ * DETERMINISTIC, NOT LOCALE-DEPENDENT: comparison is on lowercased strings by
+ * UTF-16 code unit (`<`), never `localeCompare`, so two hosts with different ICU
+ * data cannot page the same board differently; a residual case-only difference
+ * is tie-broken by the exact spelling so the order is TOTAL (never a shuffle for
+ * equal keys — the local board can only hold one row per lowercased name, but a
+ * comparator must not rely on that).
+ *
+ * WHAT THIS REPLACES: local sorted by name, hosted by insertion, and neither was
+ * written down — so the shared Team panel reordered when the same board was
+ * opened on the other surface. The hosted half is aligned to THIS function in
+ * the follow-up ticket named on broce76v.
+ */
+export function compareAgentsForList(
+  a: Pick<Agent, "role" | "name">,
+  b: Pick<Agent, "role" | "name">,
+): number {
+  const frontDoorA = a.role === "orchestrator" ? 0 : 1;
+  const frontDoorB = b.role === "orchestrator" ? 0 : 1;
+  if (frontDoorA !== frontDoorB) return frontDoorA - frontDoorB;
+  const nameA = a.name.toLowerCase();
+  const nameB = b.name.toLowerCase();
+  if (nameA !== nameB) return nameA < nameB ? -1 : 1;
+  if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+  return 0;
+}
 
 export const listAgentsResponseSchema = z.object({
   agents: z.array(agentWithPresenceSchema),

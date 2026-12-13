@@ -184,7 +184,7 @@ function errorResponses(codes) {
                   : code === 413
                     ? "Payload too large"
                     : code === 422
-                      ? "Ambiguous scope (SCOPE_REQUIRED)"
+                      ? "Unprocessable request: invalid INPUT (422 AGENT_NAME_INVALID — a name that fails validation, so nothing was taken) or an ambiguous scope (SCOPE_REQUIRED)"
                       : code === 429
                         ? "Rate limited — cloud per-token quota exceeded (reads 300/min, writes 60/min, token creation 10/hour); counters are per-replica, so the effective limit is the configured value × replicas. The response carries Retry-After."
                         : "Local-only operation on the cloud surface",
@@ -417,6 +417,12 @@ export function buildOpenApiDocument(contract, examples = loadExamples()) {
         : op.id === "put-auth-state"
           ? [400, 404, 501]
           : [400, 404];
+    // Per-operation extra error statuses, declared in the contract (source of
+    // truth) rather than hand-added to the emitted document: an operation that
+    // can answer a status a caller must handle documents it HERE, so a
+    // regenerate cannot silently drop it. Deduped so a declared code that the
+    // method default already covers does not appear twice.
+    const declaredCodes = [...codes, ...(op.extraResponses ?? [])];
     const operation = {
       operationId: op.id,
       summary: op.summary,
@@ -433,7 +439,7 @@ export function buildOpenApiDocument(contract, examples = loadExamples()) {
           description: `${op.summary} — success`,
           content: { "application/json": { schema: responseFor(op) } },
         },
-        ...errorResponses([...codes, 401, 403, 429]),
+        ...errorResponses([...declaredCodes, 401, 403, 429]),
       },
     };
     if (op.id === "list-tasks") {

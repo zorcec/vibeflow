@@ -28,7 +28,7 @@
  * deliberate override, and a dead holder's file is removed on read — a ghost can
  * never block a real attach.
  */
-import type { AgentRole } from "@vibeflow-tools/shared";
+import type { AgentErrorCode, AgentRole } from "@vibeflow-tools/shared";
 import {
   clearExtensionLock,
   readExtensionLock,
@@ -48,13 +48,19 @@ import {
   type StreamAdapterOptions,
 } from "./stream-adapter.js";
 
-/** The refusal codes this command can produce, all named for the fix. */
+/**
+ * The refusal codes this command can produce, all named for the fix.
+ *
+ * The registry's own codes ride through UNCHANGED (`AgentErrorCode`): a code
+ * this command invents for a registry refusal is a code that can disagree with
+ * the same refusal on the route, which is how `AGENT_NAME_INVALID` used to
+ * arrive as `AGENT_NAME_TAKEN` here (ticket broce76v).
+ */
 export type AgentRunRefusalCode =
   | "STREAM_EXTENSION_ATTACHED"
   | "STREAM_ATTACH_FAILED"
-  | "AGENT_NAME_TAKEN"
-  | "ORCHESTRATOR_EXISTS"
-  | "AGENT_REGISTRY_UNREADABLE";
+  | "AGENT_REGISTRY_UNREADABLE"
+  | AgentErrorCode;
 
 export interface AgentRunRefusal {
   ok: false;
@@ -186,14 +192,19 @@ export function resolveRunInputMode(input: {
 /** Fall out of an `AgentRegistryError` with the code the refusal must carry. */
 function registryRefusal(err: unknown): AgentRunRefusal | null {
   if (err instanceof AgentRegistryError) {
+    // The CODE travels unchanged. Collapsing everything but ORCHESTRATOR_EXISTS
+    // into AGENT_NAME_TAKEN made `agents run --name "   "` report a conflict
+    // that did not exist — the same lie the route told (ticket broce76v).
     return {
       ok: false,
-      code: err.code === "ORCHESTRATOR_EXISTS" ? "ORCHESTRATOR_EXISTS" : "AGENT_NAME_TAKEN",
+      code: err.code,
       message: err.message,
       suggestion:
         err.code === "ORCHESTRATOR_EXISTS"
           ? "One front door per board: `vibeflow agents promote <name>` swaps it in one write."
-          : "Names are identifiers — an existing name is a different agent, not a second one.",
+          : err.code === "AGENT_NAME_INVALID"
+            ? "Use a name of 1–64 characters after trimming, with no control characters."
+            : "Names are identifiers — an existing name is a different agent, not a second one.",
     };
   }
   return null;
