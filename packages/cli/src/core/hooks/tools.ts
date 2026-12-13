@@ -128,6 +128,11 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
   // `.before` is refused; `.after` narrates the attach. Container-free: the
   // command runs until Ctrl-C, which is the invocation the hooks see.
   { tool: "agents.chat", surface: "cli", before: notGateable, after: readAfter() },
+  // The start-and-forget attach (P4-1): the SAME long-lived socket as
+  // `agents chat`, plus this project's own lock file. No task-store state, so
+  // `.before` is refused and `.after` narrates the attach — the row it may
+  // write is local registry (board configuration), never a ticket.
+  { tool: "agents.run", surface: "cli", before: notGateable, after: readAfter() },
   // The registry acts (ADR-0008). Each is a local-file write of board
   // configuration — no task-store activity, so `.before` is refused and `.after`
   // narrates it like every other read/config command.

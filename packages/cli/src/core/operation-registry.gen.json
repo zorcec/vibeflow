@@ -65,6 +65,19 @@
         "<name>"
       ]
     },
+    "agents run": {
+      "flags": [
+        "--force",
+        "--input",
+        "--json",
+        "--local",
+        "--name",
+        "--online",
+        "--quiet",
+        "--role"
+      ],
+      "positionals": []
+    },
     "agents status": {
       "flags": [
         "--clear",

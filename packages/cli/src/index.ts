@@ -102,6 +102,7 @@ import {
   removeAgent,
 } from "./core/agents/registry.js";
 import { unassignAgentTickets } from "./core/agents/assignments.js";
+import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
 import { delegateTask } from "./core/operations.js";
 import { getStreamStore, isAgentSocketLive } from "./server/stream-socket.js";
 import { resolveFrontDoor, type AgentErrorCode } from "@vibeflow-tools/shared";
@@ -9696,6 +9697,199 @@ agentsCommand
         }
         const shutdown = () => {
           adapter.stop();
+          process.exit(0);
+        };
+        process.once("SIGINT", shutdown);
+        process.once("SIGTERM", shutdown);
+      },
+    ),
+  );
+
+agentsCommand
+  .command("run")
+  .description(
+    "Start this terminal as a board agent and forget it: present the agent, hold the chat attach, print ONE line, and exit cleanly on Ctrl-C or SIGTERM",
+  )
+  .option(
+    "--name <name>",
+    "The agent to present — registers the row on this board when the name is new",
+  )
+  .option(
+    "--role <role>",
+    "orchestrator | worker — used only when --name registers a NEW row (default worker)",
+  )
+  .option(
+    "--input <mode>",
+    "on|off — typed input from the board into this session (default: this project's stream.input, which is off)",
+  )
+  .option("--force", "Attach even when this project is already attached")
+  .option("--local", "Talk to the local board (default when the project is local)")
+  .option("--online", "Talk to the linked online board")
+  .option("--quiet", "Print nothing on stdout — the attach still happens")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.run",
+      async (
+        _handle,
+        opts: {
+          name?: string;
+          role?: string;
+          input?: string;
+          force?: boolean;
+          local?: boolean;
+          online?: boolean;
+          quiet?: boolean;
+          json?: boolean;
+        },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents run" });
+        // Same root resolution every other board-talking command uses; a
+        // refusal here is the project-root refusal, verbatim.
+        const root = resolveProjectRoot(undefined, { mode: "http" });
+        if (!root.ok) {
+          outputEnvelope({
+            ok: false,
+            code: root.code,
+            message: root.message,
+            suggestion: root.suggestion,
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.USAGE;
+          return;
+        }
+        const projectDir = root.projectDir;
+        if (opts.local === true && opts.online === true) {
+          refuseAgentUsage(
+            "Pass either --local or --online, not both.",
+            "vibeflow agents run --name Ana",
+            opts.json,
+          );
+          return;
+        }
+        const role = opts.role?.trim();
+        if (role !== undefined && role !== "worker" && role !== "orchestrator") {
+          refuseAgentUsage(
+            `--role must be orchestrator or worker, not "${role}".`,
+            "vibeflow agents run --name Ana --role orchestrator",
+            opts.json,
+          );
+          return;
+        }
+        const inputFlag = opts.input?.trim();
+        if (inputFlag !== undefined && inputFlag !== "on" && inputFlag !== "off") {
+          refuseAgentUsage(
+            "--input takes 'on' or 'off'.",
+            "vibeflow agents run --name Ana --input off",
+            opts.json,
+          );
+          return;
+        }
+        const config = readConfig(projectDir);
+        // The project's opt-out is the SAME switch `agents chat` obeys — one
+        // setting, one meaning. `run` has no --no-stream of its own: opting out
+        // is a project decision, not a per-invocation accident.
+        if (!resolveStreamEnabled({ stored: config.stream, flag: undefined })) {
+          outputEnvelope({
+            ok: false,
+            code: "STREAM_OPTED_OUT",
+            message: "Agent chat streaming is opted out for this project.",
+            suggestion:
+              "Run `vibeflow agents chat --stream` once to attach again, then `vibeflow agents run`.",
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.GENERAL;
+          return;
+        }
+        // BOTH BACKENDS share one contract; only the URL and the credential
+        // differ (v0):
+        //   local  ws://localhost:<port>/api/stream/agent        (localhost rule)
+        //   hosted wss://<api>/api/v0/stream/agent               (PAT in hello)
+        let url: string;
+        let token: string;
+        if (opts.online === true) {
+          const access = await resolveOnlineAccess(projectDir);
+          if (access === null) {
+            outputEnvelope({
+              ok: false,
+              code: "STREAM_ONLINE_NOT_LINKED",
+              message: "This project is not linked to an online board.",
+              suggestion: "Run `vibeflow login` in this project, or use --local.",
+              json: opts.json,
+            });
+            process.exitCode = ExitCode.GENERAL;
+            return;
+          }
+          url = `${getApiUrl().replace(/^http/, "ws")}/api/v0/stream/agent`;
+          token = access.token;
+        } else {
+          url = `ws://localhost:${config.port}/api/stream/agent`;
+          token = randomUUID();
+        }
+        // The name to present: `--name` registers/presents a registry row; with
+        // no name, the machine's own identity (never an invented stable alias).
+        let identityName = `cli-${String(process.pid)}`;
+        try {
+          const identity = resolveAgentIdentity();
+          if (typeof identity.id === "string" && identity.id !== "") {
+            identityName = identity.id;
+          }
+        } catch {
+          /* keep the pid-derived name */
+        }
+        const started = await startAgentRun({
+          projectDir,
+          ...(opts.name !== undefined ? { name: opts.name } : {}),
+          ...(role !== undefined ? { role: role as "worker" | "orchestrator" } : {}),
+          url,
+          token,
+          target: opts.online === true ? "online" : "local",
+          input: resolveRunInputMode({
+            ...(inputFlag !== undefined ? { flag: inputFlag as "on" | "off" } : {}),
+            stored: config.stream,
+          }),
+          ...(opts.force === true ? { force: true } : {}),
+          // `--json` carries the line in the payload instead of printing it, so
+          // stdout stays ONE document; `--quiet` prints nothing at all.
+          announce: opts.quiet !== true && opts.json !== true,
+          identityName,
+          log: (line) => process.stderr.write(`  ${line}\n`),
+          onFinished: (reason) => {
+            process.stderr.write(`  stream closed (${reason})\n`);
+            process.exit(0);
+          },
+        });
+        if (!started.ok) {
+          outputEnvelope({
+            ok: false,
+            code: started.code,
+            message: started.message,
+            suggestion: started.suggestion,
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.GENERAL;
+          return;
+        }
+        if (opts.json === true) {
+          outputEnvelope({
+            ok: true,
+            json: true,
+            payload: {
+              agent: started.agent,
+              registered: started.registered,
+              role: started.role,
+              input: started.input,
+              target: started.target,
+              line: started.line,
+            },
+          });
+        }
+        // CLEAN EXIT — the whole point of the command. Both signals run ONE
+        // idempotent teardown (socket closed, our lock released) and exit 0, so
+        // a forgotten agent never leaves an orphaned socket or a stale lock for
+        // the next start to refuse.
+        const shutdown = (): void => {
+          started.stop();
           process.exit(0);
         };
         process.once("SIGINT", shutdown);

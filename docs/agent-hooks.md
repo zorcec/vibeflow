@@ -15,7 +15,7 @@ command (`packages/cli/src/index.ts`), and the MCP bypass arrives as
 Hosted clients are out of scope: a hook is a local child process and there
 is no channel that could run one remotely.
 
-## Tool keys (35, registry-owned)
+## Tool keys (36, registry-owned)
 
 A hook file is named after its TOOL, not an internal event (`HOOK_TOOLS` in
 `tools.ts` — the one table discovery, the invocation boundary, the contract
@@ -51,6 +51,7 @@ node with no action and `help` is commander-owned — neither is hookable.
 | `authors` | cli | ✗ `HOOK_CONTAINER_TOOL` | ✗ `HOOK_CONTAINER_TOOL` | — |
 | `agents` | cli | ✗ `HOOK_CONTAINER_TOOL` | ✗ `HOOK_CONTAINER_TOOL` | — |
 | `agents.status` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
+| `agents.run` | cli | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `list_boards` | mcp | ✗ `HOOK_NOT_GATEABLE` | ✓ | — |
 | `create_task` | mcp | ✓ | ✓ | task.create |
 | `update_task` | mcp | ✓ | ✓ | task.update |

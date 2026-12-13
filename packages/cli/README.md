@@ -499,6 +499,28 @@ Vibeflow tasks are formatted for AI agents with full context:
 
 Agents can also run directly from the Kanban board via `POST /api/agent/run`, which spawns [opencode](https://github.com/opencode-ai/opencode) with full task context.
 
+### Put this terminal on the board, and forget it
+
+```sh
+vibeflow agents run --name Ana
+# Ana · local board · view-only (stream.input off) · pid 41233 · registered (worker) · Ctrl-C to stop
+```
+
+`agents run` is the attach you start once and stop thinking about: it presents
+`Ana` on the board (registering the row the first time), holds the same agent
+socket `agents chat` opens, prints **one** line of state, and exits **0** on
+Ctrl-C or `SIGTERM` with nothing left behind — the socket closes, the board
+lists the agent as offline, and the project's attach lock is released, so the
+next start is accepted immediately.
+
+It is not a daemon and it does not spawn a harness: your shell already is the
+supervisor. `--quiet` prints nothing, `--json` carries the same sentence in one
+document, and `--input on` is the only way to let board members type into the
+session (the project's `stream.input` decides by default, and that default is
+off). One agent per project: a second `agents run` refuses
+`STREAM_EXTENSION_ATTACHED` naming the one already attached — `--force`
+attaches anyway, without stealing the first agent's claim.
+
 ### Stream a running pi session
 
 `vibeflow agents chat` streams an agent that the CLI starts. A **pi** session can

@@ -102,6 +102,8 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "sets or --clears the status the Watching badge renders for THIS agent's live follower: it refuses E_USAGE unless the caller's own follower is registered, never refreshes the row's liveness clock, and dies with the row at the heartbeat TTL — so the writer must be the agent's own CLI session, never a remote MCP call speaking for another agent's follower",
     "agents chat":
       "attaches THIS machine's terminal to the board as a streaming agent and starts a fresh pi session per chat; a remote MCP caller has no session to stream and no terminal to keep alive, so the socket must be owned by the agent's own CLI process",
+    "agents run":
+      "the start-and-forget ATTACH for one machine: it presents a registry name, holds the SAME chat/stream socket `agents chat` opens, and owns this project's one-attach lock and its own signal handling. An MCP caller has no terminal to attach and no process to keep alive, so the socket and the lock must belong to the agent's own CLI session — and it writes no task state",
     "agents add":
       "REGISTRY GOVERNANCE. Adding an agent decides who may work on this board — owner rule (P0-4): a human adds agents, an agent does not add agents. Exposing it would let any MCP client mint a peer that claims tickets, which is the one capability that must never be delegable",
     "agents remove":
