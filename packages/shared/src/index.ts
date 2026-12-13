@@ -72,6 +72,9 @@ export {
   createAgentSchema,
   updateAgentSchema,
   agentSettingsSchema,
+  agentNotificationFilterSchema,
+  parseAgentNotificationFilter,
+  notificationFilterFromSettings,
   resolveFrontDoor,
 } from "./agent-registry";
 export type {
@@ -80,6 +83,7 @@ export type {
   AgentRole,
   AgentHarness,
   AgentSettings,
+  AgentNotificationFilter,
   AgentWithPresence,
   ListAgentsResponse,
   CreateAgentInput,

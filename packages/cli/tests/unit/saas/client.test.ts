@@ -12,6 +12,7 @@ const PROJ = "/test-project";
 import {
   toCliStatus,
   toSaasStatus,
+  fetchSaasAgents,
   fetchSaasTasks,
   fetchSaasTaskDetail,
   SAAS_HYDRATE_CONCURRENCY,
@@ -2119,5 +2120,66 @@ describe("downloadSaasFile — if get_task lists it, get_file fetches it (lkdbw6
       fileIdFromV0FileUrl(`https://app.vibeflow.tools/api/v0/tasks/${TASK_ID}/files/${FILE_ID}`),
     ).toBe(FILE_ID);
     expect(fileIdFromV0FileUrl("/api/v0/tasks/x/files")).toBeNull();
+  });
+});
+
+/**
+ * The board's roster carries the notification filter (plan §P3-2, ticket
+ * o9mauj2m0wi5u9q2ib6uicgn). The follower reads THIS field to fill the board
+ * rung of its precedence, so the client must never invent one: absent, `null`
+ * and garbage all map to `null` ("the board said nothing"), and a value it does
+ * not fully understand is refused whole rather than half-applied.
+ */
+describe("fetchSaasAgents — the board's notification filter", () => {
+  const ROW = {
+    id: "ag_1",
+    name: "Ada",
+    role: "worker",
+    harness: "pi",
+    harnessVersion: "1.2.3",
+    notify: false,
+    settings: {},
+    createdAt: "2026-12-13T00:00:00Z",
+    updatedAt: "2026-12-13T00:00:00Z",
+    live: false,
+  };
+
+  it("passes the board's value through verbatim", async () => {
+    mockFetch({
+      agents: [
+        {
+          ...ROW,
+          notificationFilter: { type: ["task.comment"], status: "in-progress" },
+        },
+      ],
+      orchestrator: null,
+      frontDoor: null,
+    });
+    const result = await fetchSaasAgents(PROJ);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.agents[0]?.notificationFilter).toEqual({
+      type: ["task.comment"],
+      status: "in-progress",
+    });
+  });
+
+  it("answers null for a board that said NOTHING — never a substituted default", async () => {
+    mockFetch({
+      agents: [
+        ROW,
+        { ...ROW, id: "ag_2", name: "Bo", notificationFilter: null },
+        { ...ROW, id: "ag_3", name: "Cy", notificationFilter: { type: 42 } },
+      ],
+      orchestrator: null,
+      frontDoor: null,
+    });
+    const result = await fetchSaasAgents(PROJ);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // absent / null / garbage → the same answer, and NOT `!done`.
+    for (const agent of result.data.agents) {
+      expect(agent.notificationFilter).toBeNull();
+    }
   });
 });

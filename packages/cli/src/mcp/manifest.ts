@@ -322,9 +322,9 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
     "notifications --filter-taskType":
       "follower-side subscription dimension (the task's type, repeats OR) resolved from the project's own task store; the MCP feed stays unfiltered — same reason as --filter-taskId",
     "notifications --no-filter":
-      "bypasses BOTH filter files (project .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one) for one local CLI run — workflow configuration of the agent's own session, nothing for a remote MCP call to bypass",
+      "bypasses EVERY filter layer for one local CLI run — both files (project .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one) AND the board's own setting for this agent (agents.settings.notify.filter, read at the same identity the feed read sends) — workflow configuration of the agent's own session, nothing for a remote MCP call to bypass",
     "notifications --filter-reset":
-      "alias of --no-filter: bypasses the local filter config file for one run — the same session-local workflow switch, same reason",
+      "alias of --no-filter: bypasses every filter layer (both files and the board's setting for this agent) for one run — the same session-local workflow switch, same reason",
   },
 };
 

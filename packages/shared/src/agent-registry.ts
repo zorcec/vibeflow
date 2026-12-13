@@ -107,6 +107,76 @@ export const agentSettingsSchema = z.record(z.string(), z.unknown());
 export type AgentSettings = z.infer<typeof agentSettingsSchema>;
 
 /**
+ * THE BOARD'S NOTIFICATION FILTER for one agent (plan §P3-2, ticket
+ * o9mauj2m0wi5u9q2ib6uicgn).
+ *
+ * Stored at `settings.notify.filter`; carried on the one shape both surfaces
+ * agree on, so the local board (`.vibeflow/agents.json`) and the hosted row
+ * cannot answer differently (item 6). Dimensions are the wire names of the
+ * feed's query parameters (`taskId`/`type`/`status`/`actor`/`taskType`/
+ * `agent`), each an OR-list of values.
+ *
+ * THE ONE RULE THAT MATTERS HERE: absent is `null`, never a substituted
+ * default. "The board said nothing" and "the board said `!done`" are different
+ * facts, and only a follower that can tell them apart can apply its own
+ * precedence (`flag > machine file > user file > board > shipped default`)
+ * without erasing the override. Nothing in this module fills a default in.
+ */
+export const agentNotificationFilterSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.array(z.string())]),
+);
+export type AgentNotificationFilter = z.infer<typeof agentNotificationFilterSchema>;
+
+/**
+ * Validate a value that CLAIMS to be a board filter (a stored `settings` blob
+ * or a wire field).
+ *
+ * Absent, `null`, a non-object, or ANY value that is not a string / a list of
+ * strings ⇒ `null` ("the board said nothing"). A partially-understood filter
+ * is refused AS A WHOLE rather than half-applied: keeping the readable
+ * dimensions would WIDEN the feed the board asked to narrow, and the caller has
+ * a warning for the null case either way.
+ */
+export function parseAgentNotificationFilter(
+  raw: unknown,
+): AgentNotificationFilter | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const out: AgentNotificationFilter = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "string") {
+      out[key] = value;
+      continue;
+    }
+    if (
+      Array.isArray(value) &&
+      value.every((element) => typeof element === "string")
+    ) {
+      out[key] = value as string[];
+      continue;
+    }
+    return null;
+  }
+  return out;
+}
+
+/**
+ * Read the stored filter out of an agent's `settings` (`settings.notify.filter`).
+ * The local twin of the hosted route's `notificationFilter` field — one reader,
+ * so the two surfaces cannot disagree about what the row says.
+ */
+export function notificationFilterFromSettings(
+  settings: AgentSettings | null | undefined,
+): AgentNotificationFilter | null {
+  if (typeof settings !== "object" || settings === null) return null;
+  const notify = (settings as Record<string, unknown>).notify;
+  if (typeof notify !== "object" || notify === null || Array.isArray(notify)) {
+    return null;
+  }
+  return parseAgentNotificationFilter((notify as Record<string, unknown>).filter);
+}
+
+/**
  * An agent as every surface exposes it.
  *
  * `live` is PRESENT, not STORED: it is filled from the socket registry at read
@@ -131,9 +201,15 @@ export type Agent = z.infer<typeof agentSchema>;
 export const agentRowSchema = agentSchema;
 export type AgentRow = z.infer<typeof agentRowSchema>;
 
-/** What a list endpoint answers. `live` is computed, never persisted. */
+/**
+ * What a list endpoint answers. `live` is computed, never persisted; the board's
+ * notification filter rides along so a follower reads it from the SAME response
+ * it already makes (never a second lookup, never a stored copy). Nullable AND
+ * explicit: `null` is the board saying nothing.
+ */
 export const agentWithPresenceSchema = agentSchema.extend({
   live: z.boolean(),
+  notificationFilter: agentNotificationFilterSchema.nullable(),
 });
 export type AgentWithPresence = z.infer<typeof agentWithPresenceSchema>;
 

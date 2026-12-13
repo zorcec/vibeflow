@@ -495,7 +495,7 @@ export const V0_OPERATIONS: V0Operation[] = [
     scope: "tasks:read",
     planRow: 0,
     summary: "List the board's registered agents with live presence and the front door",
-    notes: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`.",
+    notes: "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default.",
   },
   {
     id: "create-agent",

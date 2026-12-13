@@ -910,7 +910,11 @@
               "settings": {},
               "createdAt": "2026-12-12T09:00:00.000Z",
               "updatedAt": "2026-12-12T09:00:00.000Z",
-              "live": true
+              "live": true,
+              "notificationFilter": {
+                "type": ["task.comment"],
+                "status": "in-progress"
+              }
             }
           ],
           "orchestrator": "Ada",

@@ -41,6 +41,7 @@ import {
   type NotificationTarget,
 } from "./core/notifications-fetch.js";
 import {
+  describeNotificationFilter,
   loadNotificationsFilter,
   type LoadedNotificationsFilter,
   renderNotificationsFilterPreview,
@@ -48,6 +49,10 @@ import {
   type NotificationFilterConfigDimension,
   type NotificationsFilterMap,
 } from "./core/notifications-filter-config.js";
+import {
+  resolveBoardNotificationFilter,
+  type BoardNotificationFilterAnswer,
+} from "./core/notifications-filter-board.js";
 import {
   applyFilterWrites,
   formatFilterShow,
@@ -8701,11 +8706,11 @@ const notificationsCommand = program
   )
   .option(
     "--no-filter",
-    "Ignore BOTH filter files for this run (the project's .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one); the repeatable filter dimension flags still apply",
+    "Ignore EVERY filter layer for this run — both files (the project's .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one) AND the board's own setting for this agent; the repeatable filter dimension flags still apply",
   )
   .option(
     "--filter-reset",
-    "Same as --no-filter: bypass the config file for this run",
+    "Same as --no-filter: bypass the filter files AND the board's setting for this run",
   )
   .action(
     toolAction(
@@ -8781,9 +8786,27 @@ const notificationsCommand = program
         if (opts.filterMention !== undefined) flagsFilter.mention = opts.filterMention;
         if (opts.filterStatus !== undefined) flagsFilter.status = opts.filterStatus;
         if (opts.filterTaskType !== undefined) flagsFilter.taskType = opts.filterTaskType;
+        const bypassFilter =
+          opts.filter === false || opts.filterReset === true;
+        // THE BOARD RUNG (plan §P3-2, ticket o9mauj2m0wi5u9q2ib6uicgn): what the
+        // board says for THIS agent, read at the same identity the feed read
+        // sends as `X-Vibeflow-Agent`. Skipped when the run bypasses every layer
+        // (`--no-filter`), because then no rung below the flags is consulted.
+        // ONE read per run, not per poll: a follower's subscription is what it
+        // started with, and a changed board value takes effect on the next run.
+        const boardFilter: BoardNotificationFilterAnswer = bypassFilter
+          ? { filter: null, source: "none", agent: null, warnings: [] }
+          : await resolveBoardNotificationFilter({
+              projectDir,
+              ...(target !== undefined ? { target } : {}),
+            });
+        for (const warning of boardFilter.warnings) {
+          console.error(chalk.yellow(`! filter: ${warning}`));
+        }
         const loadedFilter = loadNotificationsFilter(projectDir, {
-          bypassFile: opts.filter === false || opts.filterReset === true,
+          bypassFile: bypassFilter,
           flags: flagsFilter,
+          board: boardFilter.filter,
         });
         for (const warning of loadedFilter.warnings) {
           console.error(chalk.yellow(`! filter: ${warning}`));
@@ -8924,7 +8947,7 @@ const notificationsCommand = program
 notificationsCommand
   .command("filter")
   .description(
-    "Show, set or clear this follower's filter — the same precedence the follower runs: flags > project file > user file",
+    "Show, set or clear this follower's filter — the same precedence the follower runs: --filter-* flags > project file (the machine override) > user file > the board's setting for this agent > shipped default",
   )
   .option("--show", "Print the effective filter and where each dimension came from (the default)")
   .option(
@@ -9021,10 +9044,19 @@ notificationsCommand
           Object.keys(writes.add).length > 0 ||
           writes.unset.length > 0;
 
+        // `--show` ALSO reads the rung that is not a file: what the board says
+        // for this agent (plan §P3-2). Without it the command claims to print
+        // "the same precedence the follower runs" while hiding a layer that can
+        // win. `--check` stays file-only (it validates the FILES), and `--global`
+        // acts on the user file alone, so neither asks the board.
+        const boardAnswer: BoardNotificationFilterAnswer =
+          !mutating && opts.check !== true && target.scope === "project"
+            ? await resolveBoardNotificationFilter({ projectDir })
+            : { filter: null, source: "none", agent: null, warnings: [] };
         // `--check` (and the default `--show`) read the files through the SAME
         // loader the follower uses, so the report can never disagree with it.
         const loaded = loadNotificationsFilter(projectDir, {
-          bypassFile: opts.check === true && target.scope === "project" ? false : false,
+          board: boardAnswer.filter,
         });
         if (opts.check === true) {
           const doc = readFilterFileDocument(target.path, target.label);
@@ -9072,12 +9104,36 @@ notificationsCommand
             outputEnvelope({
               ok: true,
               json: true,
-              payload: { path: target.path, filter: loaded.filter, sources: loaded.sources },
+              payload: {
+                path: target.path,
+                filter: loaded.filter,
+                sources: loaded.sources,
+                board: {
+                  agent: boardAnswer.agent,
+                  source: boardAnswer.source,
+                  filter: boardAnswer.filter,
+                },
+              },
             });
           } else {
+            // The layer that is NOT a file, printed even when it LOSES: a
+            // precedence claim is only checkable when the losing value is on
+            // screen beside the winner's source.
+            if (boardAnswer.agent !== null) {
+              console.log(
+                chalk.dim(
+                  `board (${boardAnswer.source}) for "${boardAnswer.agent}": ${
+                    boardAnswer.filter === null
+                      ? "no filter — the board said nothing"
+                      : describeNotificationFilter(boardAnswer.filter)
+                  }`,
+                ),
+              );
+            }
             console.log(formatFilterShow(loaded.filter, loaded.sources));
           }
           for (const warning of loaded.warnings) console.error(chalk.yellow(`! filter: ${warning}`));
+          for (const warning of boardAnswer.warnings) console.error(chalk.yellow(`! filter: ${warning}`));
           return { projectDir, mode: "local", json: opts.json };
         }
 

@@ -67,6 +67,36 @@ describe("GET /api/v0/agents — the shape both surfaces share", () => {
     expect((out.body as { orchestrator: unknown }).orchestrator).toBeNull();
   });
 
+  it("carries the board's NOTIFICATION FILTER, derived from settings.notify.filter (P3-2)", () => {
+    const dir = project();
+    const ada = addAgent(dir, { name: "Ada" });
+    addAgent(dir, { name: "Bo" });
+    createAgentRoutes(dir).patchAgent(
+      req({ settings: { notify: { filter: { type: ["task.comment"], status: "in-progress" } } } }, ada.id),
+      fakeRes().res,
+    );
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), res);
+    const parsed = listAgentsResponseSchema.parse(out.body);
+    const rows = parsed.agents as Array<{
+      name: string;
+      notificationFilter: unknown;
+    }>;
+    expect(rows.find((r) => r.name === "Ada")?.notificationFilter).toEqual({
+      type: ["task.comment"],
+      status: "in-progress",
+    });
+    // The local twin of the hosted field: a row that stores none answers NULL —
+    // never the shipped default, because the follower's precedence has to be
+    // able to tell "the board said nothing" from "the board said the default".
+    expect(rows.find((r) => r.name === "Bo")?.notificationFilter).toBeNull();
+    expect(Object.keys(out.body as object).sort()).toEqual([
+      "agents",
+      "frontDoor",
+      "orchestrator",
+    ]);
+  });
+
   it("carries the harness VERSION on the wire — a row fact, not presence (P4-3)", () => {
     const dir = project();
     addAgent(dir, { name: "Ada", harnessVersion: "1.5.0" });

@@ -21,7 +21,11 @@
  * omitted and not hidden. An OFFLINE AGENT IS STILL AN AGENT: dropping it would
  * make `delegate_task` refuse a colleague who simply is not running right now.
  */
-import { resolveFrontDoor, type AgentWithPresence } from "@vibeflow-tools/shared";
+import {
+  notificationFilterFromSettings,
+  resolveFrontDoor,
+  type AgentWithPresence,
+} from "@vibeflow-tools/shared";
 import { resolveProjectAuth } from "../../auth/project-auth.js";
 import { readConfig } from "../config.js";
 import { getOrchestrator, listAgents } from "./registry.js";
@@ -75,7 +79,12 @@ export function localAgentRoster(projectDir: string): AgentRoster {
     live,
   });
   return {
-    agents: rows.map((row) => ({ ...row, live: live.has(row.name) })),
+    agents: rows.map((row) => ({
+      ...row,
+      live: live.has(row.name),
+      // Same field, same rule as the local v0 route — one twin, one answer.
+      notificationFilter: notificationFilterFromSettings(row.settings),
+    })),
     orchestrator: orchestrator?.name ?? null,
     frontDoor,
     source: "local",

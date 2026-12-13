@@ -24,6 +24,7 @@
 import type express from "express";
 import {
   createAgentSchema,
+  notificationFilterFromSettings,
   resolveFrontDoor,
   updateAgentSchema,
   type ListAgentsResponse,
@@ -92,7 +93,15 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
     const body: ListAgentsResponse & {
       frontDoor: { id?: string; name: string } | null;
     } = {
-      agents: rows.map((row) => ({ ...row, live: live.has(row.name) })),
+      // `notificationFilter` is the LOCAL twin of the hosted field (plan §P3-2):
+      // derived from `settings.notify.filter` on every read, never cached, and
+      // `null` when the row stores none — the follower's precedence needs
+      // "the board said nothing" as a distinct answer from "the default".
+      agents: rows.map((row) => ({
+        ...row,
+        live: live.has(row.name),
+        notificationFilter: notificationFilterFromSettings(row.settings),
+      })),
       orchestrator: orchestrator?.name ?? null,
       // The front door travels with the list so no surface re-derives it: one
       // function decides, everybody reads (ADR-0008 item 5).

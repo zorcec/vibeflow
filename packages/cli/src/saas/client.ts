@@ -18,7 +18,9 @@ import type { AgentClaimRequestType } from "@vibeflow-tools/api-core";
 import {
   AGENT_HARNESSES,
   AGENT_ROLES,
+  parseAgentNotificationFilter,
   type AgentHarness,
+  type AgentNotificationFilter,
   type AgentRole,
 } from "@vibeflow-tools/shared";
 import { agentHeader } from "../core/agent-identity.js";
@@ -1005,6 +1007,13 @@ export interface SaasAgentRow {
   updatedAt: string;
   /** Computed at read time — a socket is open this second. Never stored. */
   live: boolean;
+  /**
+   * The board's notification filter for this agent (plan §P3-2), derived by the
+   * board from `settings.notify.filter`. `null` = the board said nothing — it is
+   * NEVER replaced by the shipped default here, because the follower's
+   * precedence has to be able to tell "silent" from "says the default".
+   */
+  notificationFilter: AgentNotificationFilter | null;
 }
 
 /**
@@ -1109,6 +1118,10 @@ export async function fetchSaasAgents(
         createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
         updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : "",
         live: r.live === true,
+        // Absent, null and garbage all read `null` — never a substituted
+        // default (see the field's doc). A board that predates the field simply
+        // contributes no rung to the follower's precedence.
+        notificationFilter: parseAgentNotificationFilter(r.notificationFilter),
       });
     }
     const orchestrator =

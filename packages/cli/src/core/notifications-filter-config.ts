@@ -108,7 +108,19 @@ export type NotificationsFilterMap = Partial<
   Record<NotificationFilterConfigDimension, string[]>
 >;
 
-export type NotificationFilterSource = "flag" | "project" | "user" | "shipped";
+/**
+ * Where a dimension's constraint came from, highest layer first. `board` is the
+ * board's own value (`agents.settings.notify.filter`, read at the same hello the
+ * feed read makes) — ABOVE the shipped default and BELOW every file, because a
+ * linked project must still be able to say locally what this machine accepts
+ * (plan §P3-2, ticket o9mauj2m0wi5u9q2ib6uicgn).
+ */
+export type NotificationFilterSource =
+  | "flag"
+  | "project"
+  | "user"
+  | "board"
+  | "shipped";
 
 export interface LoadedNotificationsFilter {
   /** Ready to serialise; empty object = follow unfiltered. */
@@ -237,98 +249,216 @@ function readConfigFile(path: string, label: string): {
 }
 
 /**
- * Resolve the filter this follower runs with: file (unless bypassed) merged
- * with flags, flags winning per dimension. Values are re-validated here even
- * when they came from flags — an invalid flag value warns and drops THAT
- * dimension rather than being sent to the board for a 400.
+ * THE PRECEDENCE, as data (plan §P3-2, ticket o9mauj2m0wi5u9q2ib6uicgn).
+ *
+ * One layer per rung, highest first. `machineFile` is the project's
+ * `.vibeflow/notifications-filter.json` — the file the ticket calls the
+ * OVERRIDE, and it deliberately beats the board: a checkout that was linked to
+ * a board can still be told locally what this machine will accept, which is the
+ * entire reason the file exists ("no account, no server"). A board value that
+ * beat it would make the file advisory and break the offline story.
+ *
+ * `board` is `null` (or absent) when the board said NOTHING — an anonymous
+ * read, a project with no board, a row that stores no filter. That is not "no
+ * filter": it falls through to the shipped default like any silent rung, and it
+ * never overrides a file because it is not a statement at all.
+ *
+ * Pure on purpose: no I/O, no environment, no warnings — the ladder is the one
+ * thing a table-driven test can pin rung by rung, and every caller that CAN
+ * fail (a broken file, an unreadable board) does so before it gets here.
+ */
+export interface NotificationFilterLayers {
+  /** `--filter-<dimension>` flags for this run. */
+  flag?: NotificationsFilterMap;
+  /** `<project>/.vibeflow/notifications-filter.json` — the machine override. */
+  machineFile?: NotificationsFilterMap;
+  /** `~/.vibeflow/notifications-filter.json`. */
+  userFile?: NotificationsFilterMap;
+  /** The board's value for this agent; `null`/absent = the board said nothing. */
+  board?: NotificationsFilterMap | null;
+  /**
+   * `--no-filter` / `--filter-reset`: honour no FILE, no BOARD and no SHIPPED
+   * DEFAULT for this run — "follow every event", except for dimensions the
+   * operator named with a flag (an explicit value still means something).
+   */
+  bypass?: boolean;
+}
+
+export interface ResolvedNotificationsFilter {
+  /** Ready to serialise; empty object = follow unfiltered. */
+  filter: NotificationsFilterMap;
+  /** Which rung each emitted dimension came from. */
+  sources: Partial<Record<NotificationFilterConfigDimension, NotificationFilterSource>>;
+}
+
+export function resolveNotificationFilter(
+  layers: NotificationFilterLayers,
+): ResolvedNotificationsFilter {
+  const filter: NotificationsFilterMap = {};
+  const sources: ResolvedNotificationsFilter["sources"] = {};
+  for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
+    const rungs: Array<[NotificationFilterSource, string[] | undefined]> =
+      layers.bypass === true
+        ? // A bypass leaves exactly one rung: what the operator typed.
+          [["flag", layers.flag?.[dimension]]]
+        : [
+            ["flag", layers.flag?.[dimension]],
+            ["project", layers.machineFile?.[dimension]],
+            ["user", layers.userFile?.[dimension]],
+            ["board", layers.board?.[dimension]],
+            ["shipped", SHIPPED_DEFAULT_FILTER[dimension]],
+          ];
+    const won = rungs.find(
+      (rung): rung is [NotificationFilterSource, string[]] =>
+        rung[1] !== undefined,
+    );
+    if (won === undefined) continue;
+    const [source, values] = won;
+    // An explicit `[]` WINS its rung — that is how a higher layer CLEARS a
+    // lower one — but it imposes nothing, so it is never emitted on the wire.
+    if (values.length === 0) continue;
+    filter[dimension] = values;
+    sources[dimension] = source;
+  }
+  return { filter, sources };
+}
+
+/**
+ * Project a filter that came from OUTSIDE the config schema (the board's
+ * `agents.settings.notify.filter`) onto the dimensions this follower applies.
+ *
+ * Two deliberate refusals, both warned rather than silent: an unknown key is
+ * IGNORED (the board validates its own writes, so this is a hand-edited file or
+ * a newer board — either way the follower will not send a param it does not
+ * understand), and an invalid value drops THAT dimension. Dropping widens the
+ * read, so it is warned once, never hidden.
+ *
+ * `agent` is the live case: the board's validation accepts it, while the
+ * follower's schema deliberately does not (its self-suppression already keys on
+ * `agent`). The warning names it so nobody wonders why their board filter is
+ * silent about one dimension.
+ */
+export function projectBoardNotificationFilter(
+  raw: Record<string, string | string[]> | null | undefined,
+  label = "the board's filter",
+): { dims: NotificationsFilterMap; warnings: string[] } {
+  const dims: NotificationsFilterMap = {};
+  const warnings: string[] = [];
+  if (raw === null || raw === undefined) return { dims, warnings };
+  for (const [key, value] of Object.entries(raw)) {
+    if (!isConfigDimension(key)) {
+      warnings.push(
+        `${label} names \`${key}\`, which this follower does not apply (known: ${NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.join(", ")}) — the rest still applies.`,
+      );
+      continue;
+    }
+    const list = typeof value === "string" ? [value] : value;
+    const values: string[] = [];
+    let bad: string | null = null;
+    for (const element of list) {
+      if (typeof element !== "string" || !isValidFilterElement(element)) {
+        bad = invalidReason(element);
+        break;
+      }
+      values.push(element);
+    }
+    if (bad !== null) {
+      warnings.push(
+        `${label}: \`${key}\` has an invalid value (${bad}) — dropping that dimension (the rest still applies).`,
+      );
+      continue;
+    }
+    dims[key] = values;
+  }
+  return { dims, warnings };
+}
+
+/**
+ * Resolve the filter this follower runs with: the full ladder
+ * (`flag > machine file > user file > board > shipped default`), reading and
+ * validating the two files and re-validating the flags. Ordering itself lives
+ * in {@link resolveNotificationFilter}, so the command that REPORTS the filter
+ * and the follower that SENDS it cannot disagree.
  */
 export function loadNotificationsFilter(
   projectDir: string,
-  opts: { bypassFile?: boolean; flags?: NotificationsFilterMap } = {},
+  opts: {
+    /**
+     * `--no-filter` / `--filter-reset`. HISTORICAL NAME: it bypasses the two
+     * FILES, the board rung and the shipped default — every layer except a
+     * flag the operator typed (see {@link NotificationFilterLayers.bypass}).
+     */
+    bypassFile?: boolean;
+    flags?: NotificationsFilterMap;
+    /**
+     * The board's value for the calling agent, already projected onto this
+     * schema ({@link projectBoardNotificationFilter}). `null`/absent = the board
+     * said nothing (anonymous read, project with no board, row storing none).
+     */
+    board?: NotificationsFilterMap | null;
+  } = {},
 ): LoadedNotificationsFilter {
   const warnings: string[] = [];
-  const fileDims: { dims: NotificationsFilterMap; warnings: string[] } = {
-    dims: {},
-    warnings,
-  };
-  /** Dimensions the PROJECT file supplied (for `--show`'s source column). */
-  const projectSupplied = new Set<NotificationFilterConfigDimension>();
+  let userDims: NotificationsFilterMap = {};
+  let machineDims: NotificationsFilterMap = {};
   if (opts.bypassFile !== true) {
-    // USER FILE first, PROJECT FILE over it (ticket yaznp0z2g1d74t3dwtxdygdv):
-    // a dimension present in the project file wins — including an explicit `[]`,
-    // which CLEARS the user's constraint for this project (that is the point of
-    // the layer). A broken user file warns once and is ignored; the project
-    // file still applies.
+    // USER FILE and MACHINE FILE are read as separate LAYERS (ticket
+    // yaznp0z2g1d74t3dwtxdygdv): a dimension present in the machine file wins —
+    // including an explicit `[]`, which CLEARS the user's constraint for this
+    // project (that is the point of the layer). A broken user file warns once
+    // and is ignored; the machine file still applies.
     const userRead = readConfigFile(
       userNotificationsFilterPath(),
       NOTIFICATIONS_USER_FILTER_LABEL,
     );
     warnings.push(...userRead.warnings);
-    const projectRead = readConfigFile(
+    userDims = userRead.dims;
+    const machineRead = readConfigFile(
       join(projectDir, PROTO_DIR, NOTIFICATIONS_FILTER_FILENAME),
       NOTIFICATIONS_FILTER_FILENAME,
     );
-    warnings.push(...projectRead.warnings);
-    for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
-      const fromProject = projectRead.dims[dimension];
-      const fromUser = userRead.dims[dimension];
-      if (fromProject !== undefined) {
-        fileDims.dims[dimension] = fromProject;
-        projectSupplied.add(dimension);
-      }
-      else if (fromUser !== undefined) fileDims.dims[dimension] = fromUser;
-    }
+    warnings.push(...machineRead.warnings);
+    machineDims = machineRead.dims;
   }
-  const filter: NotificationsFilterMap = {};
-  const sources: LoadedNotificationsFilter["sources"] = {};
+  // Flags bypass the file's validation path, so validate them here with the
+  // SAME rule — one bad flag value drops that dimension, with a warning that
+  // names the flag, not the file. An invalid flag does NOT fall through to a
+  // lower rung: the operator asked for something specifically, and silently
+  // substituting the file would answer a question they did not ask.
+  const flags: NotificationsFilterMap = {};
   for (const dimension of NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS) {
     const flagValues = opts.flags?.[dimension];
-    const fromFile = fileDims.dims[dimension];
-    const chosen =
-      flagValues === undefined
-        ? (fromFile ?? (opts.bypassFile === true ? undefined : SHIPPED_DEFAULT_FILTER[dimension]))
-        : flagValues;
-    if (chosen === undefined) continue;
-    if (flagValues !== undefined) {
-      // Flags bypass the file's validation path, so validate them here with
-      // the SAME rule — one bad flag value drops that dimension, with a
-      // warning that names the flag, not the file.
-      const values: string[] = [];
-      let bad: string | null = null;
-      for (const element of flagValues) {
-        if (typeof element !== "string" || !isValidFilterElement(element)) {
-          bad = invalidReason(element);
-          break;
-        }
-        values.push(element);
+    if (flagValues === undefined) continue;
+    const values: string[] = [];
+    let bad: string | null = null;
+    for (const element of flagValues) {
+      if (typeof element !== "string" || !isValidFilterElement(element)) {
+        bad = invalidReason(element);
+        break;
       }
-      if (bad !== null) {
-        warnings.push(
-          `--filter-${dimension} has an invalid value (${bad}) — dropping that dimension.`,
-        );
-        continue;
-      }
-      if (values.length > 0) {
-        filter[dimension] = values;
-        sources[dimension] = "flag";
-      }
+      values.push(element);
+    }
+    if (bad !== null) {
+      warnings.push(
+        `--filter-${dimension} has an invalid value (${bad}) — dropping that dimension.`,
+      );
+      // Kept as PRESENT-BUT-EMPTY so the rung is consumed: a refused flag drops
+      // its dimension, it does not fall through to the file underneath (the
+      // operator asked for something specific, and answering with the stale file
+      // would answer a different question).
+      flags[dimension] = [];
       continue;
     }
-    // An all-empty list imposes nothing; it only decided PRESENCE during the
-    // merge (a project `[]` clears the user layer). Never emit it.
-    if (chosen.length > 0) {
-      filter[dimension] = chosen;
-      sources[dimension] =
-        fromFile === undefined
-          ? "shipped"
-          : opts.flags?.[dimension] !== undefined
-          ? "flag"
-          : projectSupplied.has(dimension)
-            ? "project"
-            : "user";
-    }
+    flags[dimension] = values;
   }
-  return { filter, sources, warnings };
+  const resolved = resolveNotificationFilter({
+    flag: flags,
+    machineFile: machineDims,
+    userFile: userDims,
+    board: opts.board ?? null,
+    bypass: opts.bypassFile === true,
+  });
+  return { filter: resolved.filter, sources: resolved.sources, warnings };
 }
 
 /**
@@ -352,6 +482,22 @@ export function appendNotificationsFilterParams(
       url.searchParams.append(dimension, value);
     }
   }
+}
+
+/**
+ * One-line description of a filter map — the shape `--show` prints, and the
+ * line that makes a LOSING layer visible ("the board says X" beside the file
+ * that beat it). Order follows the schema so two runs compare by eye.
+ */
+export function describeNotificationFilter(
+  filter: NotificationsFilterMap | null | undefined,
+): string {
+  if (filter === null || filter === undefined) return "nothing";
+  const parts = NOTIFICATIONS_FILTER_CONFIG_DIMENSIONS.filter((dimension) => {
+    const values = filter[dimension];
+    return values !== undefined && values.length > 0;
+  }).map((dimension) => `${dimension}=${(filter[dimension] as string[]).join("|")}`);
+  return parts.length === 0 ? "nothing" : parts.join(", ");
 }
 
 /**

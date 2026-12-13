@@ -8,6 +8,8 @@ import {
   agentNameKey,
   agentWithPresenceSchema,
   createAgentSchema,
+  notificationFilterFromSettings,
+  parseAgentNotificationFilter,
   normalizeAgentName,
   resolveFrontDoor,
   updateAgentSchema,
@@ -43,7 +45,13 @@ describe("the stored row has no presence", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     };
-    expect(agentWithPresenceSchema.parse({ ...base, live: false }).live).toBe(false);
+    expect(
+      agentWithPresenceSchema.parse({
+        ...base,
+        live: false,
+        notificationFilter: null,
+      }).live,
+    ).toBe(false);
     // A stored `live` would be the last-seen bug again: the wire schema accepts
     // it, the row schema has no such field at all.
     expect(Object.keys(createAgentSchema.shape)).not.toContain("live");
@@ -105,5 +113,57 @@ describe("front door — the registry wins, the seed only bootstraps", () => {
   it("never guesses from presence, and answers null when there is no decision", () => {
     expect(resolveFrontDoor({ live: ["SomeWorker"] })).toBeNull();
     expect(resolveFrontDoor({ frontAgent: "   ", live: ["X"] })).toBeNull();
+  });
+});
+
+/**
+ * The board's notification filter (plan §P3-2, ticket o9mauj2m0wi5u9q2ib6uicgn).
+ *
+ * The rule this module owns is small and absolute: WHAT THE ROW STORES OR
+ * NOTHING. No default is filled in, and a shape that is only half understood is
+ * refused whole — a half-applied filter would WIDEN the feed the board asked to
+ * narrow, while `null` merely falls back to the follower's own precedence.
+ */
+describe("the board's notification filter — read, never defaulted", () => {
+  it("reads settings.notify.filter as stored", () => {
+    expect(
+      notificationFilterFromSettings({
+        notify: { filter: { type: ["task.comment"], status: "in-progress" } },
+      }),
+    ).toEqual({ type: ["task.comment"], status: "in-progress" });
+  });
+
+  it("answers null for every kind of silence — absent settings, absent notify, absent filter", () => {
+    expect(notificationFilterFromSettings(undefined)).toBeNull();
+    expect(notificationFilterFromSettings(null)).toBeNull();
+    expect(notificationFilterFromSettings({})).toBeNull();
+    expect(notificationFilterFromSettings({ notify: true })).toBeNull();
+    expect(notificationFilterFromSettings({ notify: { filter: null } })).toBeNull();
+    // Deliberately NOT the shipped default (`!done`): "the board said nothing"
+    // and "the board said the default" must stay different answers, or the
+    // follower's precedence cannot tell when its own file is the override.
+    expect(notificationFilterFromSettings({})).not.toEqual({ status: ["!done"] });
+  });
+
+  it("refuses a half-understood filter WHOLE rather than half-applying it", () => {
+    expect(
+      notificationFilterFromSettings({ notify: { filter: { type: 42 } } }),
+    ).toBeNull();
+    expect(
+      notificationFilterFromSettings({
+        notify: { filter: { type: ["task.comment", null] } },
+      }),
+    ).toBeNull();
+    expect(parseAgentNotificationFilter(["type"])).toBeNull();
+    expect(parseAgentNotificationFilter("type=task.comment")).toBeNull();
+    // Keeping the readable dimension and dropping the broken one would widen
+    // the read; nothing is kept.
+    expect(
+      parseAgentNotificationFilter({ type: ["verify"], status: {} }),
+    ).toBeNull();
+  });
+
+  it("`{}` is a filter that narrows nothing — distinct from null on the row", () => {
+    expect(notificationFilterFromSettings({ notify: { filter: {} } })).toEqual({});
   });
 });

@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-12
 - Governed: `packages/shared/src/agent-registry.ts`, `packages/cli/src/core/agents/registry.ts`
+- Reviewed: 2026-12-13 (the row's `settings.notify.filter` is now ON THE WIRE as `notificationFilter`, derived on both surfaces from the same shared reader and `null` when the row stores none — a follower's precedence cannot tell "the board said nothing" from "the board said the default" if a default is substituted here; item 6, decision unchanged, ticket o9mauj2m0wi5u9q2ib6uicgn)
 - Reviewed: 2026-12-13 (create-time defaults are part of the contract: `notify` now defaults BY ROLE in the SHARED module, `defaultNotifyForRole` — a worker is created muted, the orchestrator woken — because the local writer applied a flat `true` while the hosted route defaulted by role, so one act produced two rows on two surfaces; item 6, decision unchanged, ticket d4ma9souslh44k6c7dy6wqh8)
 - Reviewed: 2026-12-12
 - Decided by: owner (epic a7omn95kthrhx8nm3ef4s1hv)
