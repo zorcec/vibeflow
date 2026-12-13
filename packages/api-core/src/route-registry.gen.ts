@@ -444,7 +444,7 @@ export const V0_OPERATIONS: V0Operation[] = [
     local: { method: "GET", path: "/api/notifications/subscribers" },
     scope: "tasks:read",
     planRow: 0,
-    summary: "List Watching-badge subscriber rows",
+    summary: "List subscriber rows (the board's Watching roster)",
     notes: "Identical bodies across hosts; `streaming` is socket-backed on both surfaces (dtndhf173pcw5udosqcsxwse).",
   },
   {

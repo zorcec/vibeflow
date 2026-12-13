@@ -725,7 +725,8 @@ export interface FrontDoorCandidates {
  *
  * Returns `null` when the board has no front door (no orchestrator, no seed, or
  * a seed that names nobody). A null front door is a legitimate state: the header
- * falls back to today's Watching list.
+ * shows no agent chip at all — the roster is the Team panel (the header's
+ * Watching badge was deleted, ticket g0m65q4f79wpmvoj9dbooyte).
  */
 export function resolveFrontDoor(
   candidates: FrontDoorCandidates,

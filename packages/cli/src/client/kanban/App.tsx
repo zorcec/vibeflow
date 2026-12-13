@@ -406,8 +406,9 @@ function BoardApp() {
     url: "",
   });
   const [panelWidth, setPanelWidth] = React.useState(420);
-  // Agent streaming chat (child 5): board-scoped, opened by clicking an agent in
-  // the Watching popover — never from a task panel. `null` = closed.
+  // Agent streaming chat (child 5): board-scoped, opened by clicking an agent —
+  // the Team panel's chat button or the header's front-door chip — never from a
+  // task panel. `null` = closed.
   const [streamChat, setStreamChat] = React.useState<{
     agent: string;
     chatId: string;
@@ -1867,8 +1868,8 @@ function BoardApp() {
    * second session. A refusal (the agent is not streaming, the board is busy)
    * is surfaced next to the board — never as an empty panel.
    */
-  /** Open the 1-1 chat for a NAMED agent — the one entry point both the
-   *  Watching row and the front-door chip use, so the two cannot diverge. */
+  /** Open the 1-1 chat for a NAMED agent — the one entry point the Team panel's
+   *  chat button and the front-door chip share, so the two cannot diverge. */
   const openAgentChatFor = React.useCallback(
     async (agentName: string) => {
       setChatRefusal(null);
@@ -1900,7 +1901,9 @@ function BoardApp() {
     [streamChat],
   );
   // The board's front door (ADR-0008 item 5) — one shared hook, no polling, and
-  // null whenever the board has not chosen one (the Watching badge then applies).
+  // null whenever the board has not chosen one. A board with no front door
+  // renders no header chip at all: the roster is the Team panel's job (ticket
+  // g0m65q4f79wpmvoj9dbooyte deleted the Watching badge that used to stand in).
   const frontDoor = useFrontDoorAgent({ endpoint: "/api/v0/agents" });
   // The panel's data: the SAME endpoint the front-door chip reads, with no
   // headers (the local server has no auth) — so the header's count, the chip
@@ -1950,14 +1953,13 @@ function BoardApp() {
         taskSummary={taskSummary}
         onSearchChange={setSearchInput}
         onSettings={() => setSettingsOpen(true)}
-        // Watching badge (ticket cgor65lmpv31cib1ef9zce5m): the local board's
-        // same-origin registry. No headers — the local server has no auth.
+        // The front-door chip (ticket cgor65lmpv31cib1ef9zce5m): the local
+        // board's same-origin registry. No headers — the local server has no
+        // auth. No front door ⇒ no chip: the Watching badge that filled that
+        // gap is gone (ticket g0m65q4f79wpmvoj9dbooyte), and the roster lives in
+        // the Team panel beside it.
         {...(frontDoor ? { frontDoor } : {})}
         onOpenFrontDoor={(agent) => void openAgentChatFor(agent.name)}
-        watching={{
-          endpoint: "/api/notifications/subscribers",
-          onOpenChat: (subscriber) => void openAgentChatFor(subscriber.agent),
-        }}
         extraActions={
           <>
             <HeaderActionButton

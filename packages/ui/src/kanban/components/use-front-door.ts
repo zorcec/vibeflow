@@ -9,8 +9,11 @@
  *    timer would poll every open tab for something that almost never changes, and
  *    "zero polling while closed" is a property the board already had.
  * 2. **Never throw and never retry.** A board with no registry endpoint (older
- *    server, offline) resolves to `null`, which the header renders as today's
- *    Watching badge. A failed read must not become an error state on the header.
+ *    server, offline) resolves to `null`, and the header then renders NO agent
+ *    chip: the roster is the Team panel, and the header never invents an agent
+ *    to fill the gap (the Watching badge that used to stand there was deleted,
+ *    ticket g0m65q4f79wpmvoj9dbooyte). A failed read must not become an error
+ *    state on the header.
  * 3. **Report only what the board said.** No derivation from presence: if the
  *    response has no `frontDoor`, there is no front door.
  */
@@ -49,7 +52,7 @@ export function useFrontDoorAgent({
         const body = (await res.json()) as { frontDoor?: FrontDoorAgent | null };
         if (!cancelled) setFrontDoor(body.frontDoor ?? null);
       } catch {
-        /* no registry on this board — the Watching badge is the fallback */
+        /* no registry on this board — the header renders no chip, by design */
       }
     };
     void load();

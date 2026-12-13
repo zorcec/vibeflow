@@ -62,7 +62,9 @@ record a human reads. So the model is inverted instead.
 5. **The front door is a decision, not an inference.** Resolution order lives in
    one function (`resolveFrontDoor`): the registry's orchestrator wins,
    `frontAgent` is only a bootstrap seed, and no decision is `null` — which
-   renders today's Watching list. Presence is never a tiebreak.
+   renders NO header chip at all: the roster is the Team panel (the header's
+   Watching badge was deleted, ticket g0m65q4f79wpmvoj9dbooyte, because it was a
+   second, thinner view of the same agents). Presence is never a tiebreak.
 6. **One contract, both surfaces.** The local board (`.vibeflow/agents.json`)
    and the hosted v0 API expose the same shape from the same module, so the
    shared Team panel and chip cannot drift between them. The local store
@@ -95,8 +97,8 @@ record a human reads. So the model is inverted instead.
 8. **Removal is manual and only for inactive agents.** A streaming agent is
    stopped first; its tickets unassign back to the pool. Removing the
    orchestrator is ALLOWED — the board simply has no front door afterwards and
-   falls back to the Watching list; refusing it would trap a board with an
-   unwanted orchestrator.
+   the header shows no chip (the roster stays in the Team panel, so nothing is
+   lost); refusing it would trap a board with an unwanted orchestrator.
 
 ## What follows from it
 

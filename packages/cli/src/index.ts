@@ -9678,7 +9678,7 @@ agentsCommand
       console.log(
         front
           ? `\nFront door: ${front.name}`
-          : "\nFront door: none — the header shows the Watching list until one is chosen.",
+          : "\nFront door: none — the header shows no agent chip until one is chosen (the roster is the board's Team panel).",
       );
     }),
   );
@@ -9933,7 +9933,7 @@ agentsCommand
     "[name]",
     "Agent name to set as the front door; omit to show the current one",
   )
-  .option("--clear", "Forget the seed — the header falls back to the Watching list")
+  .option("--clear", "Forget the seed — the header shows no agent chip (the roster is the Team panel)")
   .option("--json", "Emit machine-readable JSON instead of the human summary")
   .action(
     toolAction(
@@ -9972,7 +9972,9 @@ agentsCommand
                 (orchestrator ? " (from the registry)" : " (from config.json)"),
             );
           } else {
-            console.log("Front door: none — the header shows the Watching list.");
+            console.log(
+              "Front door: none — the header shows no agent chip (the roster is the Team panel).",
+            );
           }
           return;
         }
@@ -10197,8 +10199,8 @@ agentsCommand
             code: "STREAM_EXTENSION_ATTACHED",
             message:
               `A pi session in this project is already streaming as ${extensionLock.agent || `pid ${extensionLock.pid}`}. ` +
-              "Open its row in the board's Watching popover instead of attaching a second agent.",
-            suggestion: "Use the Watching row, or pass --force to attach anyway.",
+              "Open its chat from the board's Team panel instead of attaching a second agent.",
+            suggestion: "Use the Team panel's chat row, or pass --force to attach anyway.",
             json: opts.json,
           });
           process.exitCode = ExitCode.GENERAL;
@@ -10307,7 +10309,7 @@ agentsCommand
           pid: process.pid,
           ...(inputMode === "off" ? { input: "off" as const } : {}),
           cwd: projectDir,
-          // One command: attaching also holds the Watching row, so a clickable
+          // One command: attaching also holds the roster row, so a clickable
           // agent exists without a second `notifications --follow` process.
           follower: {
             projectDir,
@@ -10708,7 +10710,7 @@ agentsCommand
 agentsCommand
   .command("status")
   .description(
-    "Set (or --clear) the free-text status the Watching badge shows for this agent — in-memory only, never persisted, dies with the follower's heartbeat TTL",
+    "Set (or --clear) the free-text status published for this agent's live follower on the subscribers roster — in-memory only, never persisted, dies with the follower's heartbeat TTL. No board view renders it since the header's Watching popover was removed (ticket g0m65q4f79wpmvoj9dbooyte)",
   )
   .argument("[text]", "the status text (trimmed; truncated to 140 chars)")
   .option("--clear", "Remove the status this agent set earlier")

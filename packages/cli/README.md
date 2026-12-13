@@ -578,15 +578,19 @@ vibeflow setup pi        # --force refreshes an older install
 That writes both halves of the integration into pi's auto-discovery
 directory (`~/.pi/agent/extensions/`, or `.pi/extensions/` with `--project`):
 the notifications follower **and** the streaming session file
-(`vibeflow-pi.js`). The follower alone only produces a Watching row with
+(`vibeflow-pi.js`). The follower alone only produces a roster row with
 nothing behind it — a row the board correctly refuses to click.
 
 Alternatively, register just the streaming file by hand in
 `~/.pi/agent/settings.json`:
 
 When pi starts inside a directory with a `.vibeflow/`, the session registers on
-the board's **Watching** list, and clicking it opens a chat bound to that
-session — input goes into the session you already have, not into a new one.
+the board's roster as a live agent, and its chat (opened from the board's
+**Team** panel — the header shows one chip only for a chosen front door) is
+bound to that session: input goes into the session you already have, not into a
+new one. Register the session's name first (`vibeflow agents add --name <name>`,
+or start it with `VIBEFLOW_ACTOR=<name>`), because the panel lists board agents,
+not raw feed followers.
 
 Defaults, all opt-*out*:
 

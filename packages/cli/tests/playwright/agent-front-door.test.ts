@@ -12,8 +12,12 @@
  *   1. an ORCHESTRATOR row (+ a live socket) → one chip, the chat opens on that
  *      agent, exactly one `POST …/chats` naming it, and NO picker in the path;
  *   2. only the `frontAgent` SEED (an empty registry) → the same, on the seed;
- *   3. NEITHER → no chip at all, today's Watching list, and NO chat request:
- *      the board never opens a chat by itself and never guesses a target.
+ *   3. NEITHER → no chip at all, NO chat request: the board never opens a chat by
+ *      itself and never guesses a target. The roster is one click away in the
+ *      TEAM panel — that is the entry point now, and it is the one board 3
+ *      asserts on (the header's Watching badge it used to open was deleted,
+ *      ticket g0m65q4f79wpmvoj9dbooyte), so "nobody was invented" and "no chat
+ *      opened" are observed against the surface that replaced it.
  *
  * ADR-0008 item 5 — "the front door is a decision, not an inference" — is the
  * rule under test. The forbidden implementation is "first live agent wins":
@@ -39,8 +43,14 @@ const PORT_NONE = 4163;
 
 /** The chip the header renders for a decided front door. */
 const CHIP = "[data-front-door]";
-/** Today's answer when the board has not decided. */
+/**
+ * The badge the header used to render when the board had not decided. It is
+ * DELETED (ticket g0m65q4f79wpmvoj9dbooyte) — kept as a selector so these cases
+ * keep failing if a second roster ever creeps back into the header.
+ */
 const WATCHING = "#watching-badge";
+/** The header button that opens the roster now (the Team panel). */
+const TEAM = "#btn-team-panel";
 /** The 1-1 chat panel the click opens. */
 const PANEL = "#agent-stream-panel";
 
@@ -201,14 +211,30 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     }
   }, 60_000);
 
-  it("a board that decided NOTHING keeps the Watching list and invents no agent", async () => {
+  it("a board that decided NOTHING keeps no header agent, opens no chat, and invents no agent", async () => {
     const { page, posts } = await open(undecided);
     try {
-      await page.locator(WATCHING).waitFor({ timeout: 10_000 });
+      // The board READ its registry (open() waits for that response), so "no
+      // chip" is an observation about the board, not about a slow paint.
       expect(await page.locator(CHIP).count()).toBe(0);
+      expect(await page.locator(WATCHING).count()).toBe(0);
+
+      // The roster is still one click away — the TEAM button, which exists on
+      // every board and cannot be mistaken for "the agent that owns this board".
+      const team = page.locator(TEAM);
+      await team.waitFor({ timeout: 10_000 });
+      expect((await team.innerText()).trim()).toBe("Team 0");
+      await team.click();
+      const panel = page.locator("#team-panel");
+      await panel.waitFor({ timeout: 10_000 });
+      // An EMPTY roster, named as empty — not a placeholder agent.
+      expect(await panel.innerText()).toContain("No agents yet");
+      expect(await page.locator("[aria-label^=\"Chat with \"]").count()).toBe(0);
+
       // The chat is opened by an explicit human click, never by the board
       // deciding for itself; with no decision there is nothing to open.
       expect(posts).toEqual([]);
+      expect(await page.locator(PANEL).count()).toBe(0);
       guard.assertNoErrors();
     } finally {
       await page.close();

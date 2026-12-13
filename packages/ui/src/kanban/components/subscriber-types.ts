@@ -3,13 +3,13 @@
  * g0m65q4f79wpmvoj9dbooyte).
  *
  * WHY A SEPARATE FILE: these describe the `GET …/notifications/subscribers`
- * answer, not any one component. They used to be declared inside
- * `WatchingBadge.tsx`, which made the board's shared roster type depend on a
- * single view — `chat-client.ts` (the strict parse), `watchers-store.ts` and the
- * Header all imported a TYPE from a badge they do not render. Declaring them
- * beside the parse keeps the dependency truthful: the badge is one consumer, and
- * removing a view can no longer orphan the vocabulary the chat and the store
- * still need.
+ * answer, not any one component. They used to be declared inside the header's
+ * Watching badge, which made the board's shared roster type depend on a single
+ * view — `chat-client.ts` (the strict parse), `watchers-store.ts` and the
+ * Header all imported a TYPE from a badge they did not render. Declaring them
+ * beside the parse keeps the dependency truthful, and it is why deleting that
+ * badge (ticket g0m65q4f79wpmvoj9dbooyte) orphaned no vocabulary: the chat and
+ * the store still need these rows.
  *
  * Pure types — no React, no fetch, no runtime export.
  */

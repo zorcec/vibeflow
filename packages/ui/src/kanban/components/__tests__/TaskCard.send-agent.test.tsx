@@ -34,6 +34,7 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { TaskCard } from "../TaskCard";
 import { SEND_TO_AGENT_DISABLED_TIP, SendToAgentButton } from "../SendToAgentButton";
+import { resetWatchers } from "../watchers-store";
 import type { Task, Column, TaskStatus } from "../../types";
 
 const FEED = "/api/notifications";
@@ -116,6 +117,11 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  // The button is the roster store's writer now that the header's Watching
+  // badge is deleted (ticket g0m65q4f79wpmvoj9dbooyte): its own on-open read
+  // publishes, so one case's roster would otherwise mount in the NEXT case's
+  // button — including the empty one, which disables the trigger.
+  resetWatchers();
 });
 
 describe("TaskCard send-to-agent button", () => {

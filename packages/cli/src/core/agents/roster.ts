@@ -36,7 +36,7 @@ export interface AgentRoster {
   agents: AgentWithPresence[];
   /** Name of the single orchestrator, or null when the board has none. */
   orchestrator: string | null;
-  /** Who owns the header chip right now, or null (falls back to Watching). */
+  /** Who owns the header chip right now, or null (the header then shows no chip). */
   frontDoor: { id?: string; name: string } | null;
   /**
    * Which board answered. Carried so a caller can say "the BOARD's roster" when

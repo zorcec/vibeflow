@@ -9,7 +9,7 @@ import {
   refusalLine,
 } from "./chat-client";
 import { feedGet, useHeadersRef } from "../feed-request";
-import { getWatchers, subscribeWatchers } from "./watchers-store";
+import { getWatchers, publishWatchers, subscribeWatchers } from "./watchers-store";
 
 /**
  * Send → agent affordance (mock #5b, ticket vk4k14rtd255cb3t4l5nixp7): a
@@ -128,8 +128,10 @@ export function SendToAgentButton({
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const popoverRef = React.useRef<HTMLDivElement>(null);
   const [headersRef, headersKey] = useHeadersRef(headers);
-  // The Watching badge already read this roster once; subscribing to it means
-  // the action knows whether to exist without a single extra request.
+  // The board's roster store: whoever read it last (this popover, on another
+  // card) already published it, so this action knows whether to exist without a
+  // second request — and this component is now the store's only WRITER, since
+  // the header's Watching badge was deleted (ticket g0m65q4f79wpmvoj9dbooyte).
   React.useEffect(() => {
     const published = getWatchers();
     if (published !== null) setRoster(published as unknown as SendToAgentSubscriber[]);
@@ -153,7 +155,13 @@ export function SendToAgentButton({
         if (cancelled || !res.ok) return;
         const body = (await res.json()) as { subscribers?: unknown };
         if (cancelled || !Array.isArray(body.subscribers)) return;
-        setRoster(parseSubscriberRows(body.subscribers));
+        const rows = parseSubscriberRows(body.subscribers);
+        setRoster(rows);
+        // Publish what this read learned: every other send→agent button on the
+        // board (one per card, plus the detail panel's) is correct on its next
+        // paint without asking the board again. The roster is only read ON OPEN,
+        // so this is the store's one writer — see watchers-store.ts.
+        publishWatchers(rows);
       } catch {
         // A failed read keeps whatever roster is known — never empties it.
       }

@@ -360,16 +360,6 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     ],
   },
   {
-    component: "WatchingBadge",
-    storyFile: "stories/kanban/watching-badge.stories.tsx",
-    title: "Design System/Kanban/WatchingBadge",
-    stories: [
-      { name: "TwoAgents", covers: "renders the live count from the roster route; structural axe clean" },
-      { name: "NoneYet", covers: "renders nothing (or 0) before the first successful read — never a wrong count" },
-      { name: "WithActivity", covers: "popover lists each follower's last event + short task id, and derives 'idle, watching' from a stale delivery" },
-    ],
-  },
-    {
     component: "TeamPanel",
     storyFile: "stories/kanban/team-panel.stories.tsx",
     title: "Design System/Kanban/TeamPanel",

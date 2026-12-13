@@ -109,13 +109,12 @@ export type {
 export { KanbanBoard, COLUMNS, doneHiddenCount } from "./components/KanbanBoard";
 export { KanbanListView } from "./components/KanbanListView";
 export { Header as KanbanHeader } from "./components/Header";
-export {
-  WatchingBadge,
-  WATCHING_POLL_INTERVAL_MS,
-} from "./components/WatchingBadge";
 // The roster's wire types have their own module (ticket
 // g0m65q4f79wpmvoj9dbooyte): the chat and the store need them without needing
-// a view, so they are exported from where the parser lives.
+// a view, so they are exported from where the parser lives. The view they used
+// to sit beside — the header's Watching badge — is DELETED (ticket
+// g0m65q4f79wpmvoj9dbooyte): the Team panel is the roster now, and a board with
+// no front door simply has no header chip rather than a second, thinner list.
 export type {
   WatchingActivity,
   WatchingSnapshot,

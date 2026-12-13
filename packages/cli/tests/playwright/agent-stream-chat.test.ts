@@ -6,8 +6,16 @@
  * real board, a fresh session starts, the agent's output appears as it happens,
  * typing reaches that session, and closing the panel ends it.
  *
- * Hermetic: scratch project, its own port, a real follower row seeded through
- * the local API, and a real agent socket registered over `ws` — no model, no
+ * THE ENTRY POINT IS THE TEAM PANEL now. These cases used to drive the deleted
+ * Watching badge's popover (ticket g0m65q4f79wpmvoj9dbooyte); the roster is the
+ * Team panel, so a chat target is what the panel lists: an AGENT ROW on the
+ * board (`/api/v0/agents`) with a live socket behind it — exactly the state
+ * `vibeflow agents chat` produces. A feed follower with no registry row is no
+ * longer a chat target anywhere in the UI, which is the one behaviour that went
+ * with the badge.
+ *
+ * Hermetic: scratch project, its own port, a registry row seeded through the
+ * real local writer, and a real agent socket registered over `ws` — no model, no
  * pi process (the adapter's own e2e covers that leg).
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
@@ -19,11 +27,15 @@ import { tmpdir } from "node:os";
 import { WebSocket } from "ws";
 import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask } from "../../src/core/tasks.js";
+import { addAgent } from "../../src/core/agents/registry.js";
 import { guardContext, type ErrorGuard } from "./error-guard";
 
 let PORT = 0;
 let BASE = "";
 const AGENT = "pi-pw-stream";
+/** The header button that opens the roster — the entry point these cases use. */
+const TEAM = "#btn-team-panel";
+const TEAM_PANEL = "#team-panel";
 
 describe("click an agent → live chat", () => {
   let browser: Browser;
@@ -44,6 +56,10 @@ describe("click an agent → live chat", () => {
       type: "Task",
       status: "todo",
     });
+    // The chat target is a BOARD AGENT, not a feed follower: the Team panel is
+    // the roster now, so what a human can click must be a registry row. This is
+    // the same row `vibeflow agents chat --name ...` registers before attaching.
+    addAgent(tempDir, { name: AGENT, role: "worker" });
     instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
     PORT = instance.port;
     BASE = `http://localhost:${PORT}`;
@@ -100,22 +116,13 @@ describe("click an agent → live chat", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  /** A follower row, so the Watching popover has an agent to click. */
-  async function registerFollower(): Promise<void> {
-    const res = await fetch(`${BASE}/api/notifications/subscribers`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subscriberId: "sub_pw_stream",
-        agent: AGENT,
-        user: "local",
-      }),
-    });
-    expect(res.status).toBe(200);
+  /** Open the roster and click the chat button of one named agent. */
+  async function openRoster(): Promise<void> {
+    if ((await page.$(TEAM_PANEL)) === null) await page.click(TEAM);
+    await page.waitForSelector(TEAM_PANEL, { state: "visible", timeout: 10_000 });
   }
 
   it("opens a fresh session, streams, carries typing, and ends on close", async () => {
-    await registerFollower();
     // Dismiss a first-run modal if one appears.
     for (let i = 0; i < 3; i += 1) {
       if ((await page.$('[data-role="dialog-backdrop"]')) === null) break;
@@ -123,9 +130,10 @@ describe("click an agent → live chat", () => {
       await page.waitForTimeout(200);
     }
 
-    await page.click("#watching-badge");
-    await page.waitForSelector("#watching-popover", { state: "visible" });
-    await page.click('[data-testid="watching-agent"]');
+    await openRoster();
+    // The agent's OWN chat button — the deliberate path, never a broadcast and
+    // never a task:
+    await page.click(`[aria-label="Chat with ${AGENT}"]`);
     await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
     const chatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
     expect(chatId).toMatch(/^chat_/);
@@ -198,48 +206,48 @@ describe("click an agent → live chat", () => {
       .toBe(true);
   }, 60_000);
 
-  it("takes a dead agent off the list instead of offering a click that cannot work", async () => {
-    // Withdraw the agent and wait for the BOARD to see the socket gone — the
-    // socket-backed `streaming` flag is the honest signal (a fixed sleep raced
-    // the server's close processing under the pre-push load).
+  it("a dead agent says it is offline, and clicking it is refused by name instead of opening an empty chat", async () => {
+    // Withdraw the agent and wait for the BOARD to see the socket gone —
+    // `live` is the socket-backed flag the panel renders, and a fixed sleep
+    // raced the server's close processing under the pre-push load.
     agent.close();
     await expect
       .poll(
         async () => {
-          const res = await fetch(`${BASE}/api/notifications/subscribers`);
+          const res = await fetch(`${BASE}/api/v0/agents`);
           const body = (await res.json()) as {
-            subscribers?: Array<{ agent: string; streaming?: boolean }>;
+            agents?: Array<{ name: string; live?: boolean }>;
           };
-          return (
-            body.subscribers?.find((row) => row.agent === AGENT)?.streaming ??
-            "missing"
-          );
+          return body.agents?.find((row) => row.name === AGENT)?.live ?? "missing";
         },
         { timeout: 15_000 },
       )
       .toBe(false);
 
-    await page.waitForSelector("#watching-badge", { timeout: 10_000 });
-    await page.click("#watching-badge");
-    await page.waitForSelector("#watching-popover", { state: "visible" });
+    // Reload, so this case reads a board that KNOWS the socket is gone. The
+    // panel's data hook reads on mount and after every act, so a page opened
+    // before the socket died keeps its stale "online" dot — reloading is what a
+    // human does (or any act, which re-reads) and it is what makes this an
+    // assertion about the board rather than about a stale render.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#kanban-board");
+    await openRoster();
 
-    // jrpnca2zez2vlvo4be4xcyyz: a follower that cannot answer does not stay in
-    // the list wearing a "not streaming" tooltip — it leaves, and the popover
-    // says no agent is streaming rather than showing a dead target. The row may
-    // render from the stale snapshot for a few ms before the fresh roster lands,
-    // which is exactly why this waits for the shape instead of a fixed sleep.
-    await page.waitForFunction(
-      () => document.querySelector('[data-testid="watching-none-streaming"]') !== null,
-      undefined,
-      { timeout: 10_000 },
-    );
-    expect(await page.$('[data-testid="watching-agent"]')).toBeNull();
-    expect(await page.$("#watching-row-sub_pw_stream")).toBeNull();
-    // …and the badge stops counting it: nothing here is clickable.
-    expect(await page.$eval("#watching-badge-count", (el) => el.textContent)).toBe("0");
+    // The panel KEEPS the row — agents are board rows, and presence is a dot,
+    // not a filter (ADR-0008 item 6). What it must not do is promise a session
+    // that no longer exists: the row reads "offline" and the click lands in the
+    // board's own refusal, by name.
+    const row = page.locator(`${TEAM_PANEL} li`, { hasText: AGENT });
+    await row.waitFor({ timeout: 10_000 });
+    expect(await row.innerText()).toContain("offline");
+
+    await page.click(`[aria-label="Chat with ${AGENT}"]`);
+    await page.waitForSelector("#agent-stream-refusal", { timeout: 15_000 });
+    // The board's own words ("no such streaming agent" / "that agent is not
+    // connected"), never an empty panel pretending a session exists.
+    expect((await page.innerText("#agent-stream-refusal")).trim().length).toBeGreaterThan(0);
 
     // No panel is opened behind the owner's back either.
     expect(await page.$("#agent-stream-panel")).toBeNull();
-    expect(await page.$("#agent-stream-refusal")).toBeNull();
   }, 60_000);
 });

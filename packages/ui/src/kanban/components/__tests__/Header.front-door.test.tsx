@@ -4,14 +4,14 @@
  *
  * The contract is structural, not visual:
  *   - a board WITH a front door renders ONE chip for that agent;
- *   - a board WITHOUT one renders the Watching badge exactly as before (no
- *     regression for every board that has not chosen a front door yet);
- *   - the two never appear together, because two "who is the agent" affordances
- *     in one header is the ambiguity this feature removes.
+ *   - a board WITHOUT one renders NO agent affordance at all — no second, thinner
+ *     roster (ticket g0m65q4f79wpmvoj9dbooyte deleted the Watching badge: the Team
+ *     panel is the roster now);
+ *   - the header never invents an agent to put in that gap.
  */
 import React from "react";
 import { describe, expect, it, vi, beforeAll, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { readFileSync } from "node:fs";
@@ -34,7 +34,6 @@ afterEach(() => {
 function renderHeader(props: {
   frontDoor?: { id?: string; name: string; live?: boolean; role?: string };
   onOpenFrontDoor?: (agent: { id?: string; name: string }) => void;
-  watching?: { endpoint: string };
 }) {
   return render(
     <Header
@@ -45,7 +44,6 @@ function renderHeader(props: {
       onSettings={vi.fn()}
       {...(props.frontDoor ? { frontDoor: props.frontDoor } : {})}
       {...(props.onOpenFrontDoor ? { onOpenFrontDoor: props.onOpenFrontDoor } : {})}
-      {...(props.watching ? { watching: props.watching } : {})}
     />,
   );
 }
@@ -57,33 +55,21 @@ describe("Header front door", () => {
     expect(screen.getByText("Ada")).toBeInTheDocument();
   });
 
-  it("does not render the Watching badge alongside it", () => {
-    const view = renderHeader({
-      frontDoor: { name: "Ada", live: true },
-      watching: { endpoint: "/api/v0/notifications/subscribers" },
-    });
-    expect(view.container.querySelector("[data-front-door]")).not.toBeNull();
-    // Two "who is the agent" affordances in one header is the ambiguity this
-    // feature exists to remove.
-    expect(view.container.querySelector("#watching-badge")).toBeNull();
-  });
-
-  it("keeps today's Watching badge when no front door was chosen", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({ total: 0, subscribers: [] }),
-      })),
-    );
-    const view = renderHeader({
-      watching: { endpoint: "/api/v0/notifications/subscribers" },
-    });
+  it("renders no agent affordance at all when no front door was chosen", () => {
+    const view = renderHeader({});
     expect(view.container.querySelector("[data-front-door]")).toBeNull();
-    // The badge registers with the board on mount, so it appears after a tick.
-    await waitFor(() =>
-      expect(view.container.querySelector("#watching-badge")).not.toBeNull(),
-    );
+    // The badge that used to fill this gap is GONE (ticket
+    // g0m65q4f79wpmvoj9dbooyte): the roster is the Team panel, so a board with
+    // no front door gets no header chip and no invented agent.
+    expect(view.container.querySelector("#watching-badge")).toBeNull();
+    // …and nothing in the actions group offers a chat with an agent it was never
+    // given. (The header's own buttons — shortcuts, settings, the menu trigger —
+    // are the host's `extraActions` and are not agent affordances.)
+    expect(
+      Array.from(view.container.querySelectorAll(".kb-header-actions button")).filter(
+        (button) => (button.getAttribute("aria-label") ?? "").startsWith("Open chat with"),
+      ),
+    ).toEqual([]);
   });
 
   it("opens the chat for THAT agent when clicked", async () => {

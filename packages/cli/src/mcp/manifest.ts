@@ -97,9 +97,9 @@ export interface CliSurfaceClassification {
 export const intentionallyNotExposed: CliSurfaceClassification = {
   commands: {
     agents:
-      "agent-facing helpers for the board's Watching roster; its one command writes the agent's own free-text status onto the follower's subscriber identity over HTTP — a liveness-scoped side-call from the agent's own session, not a task operation an MCP client performs on a task",
+      "agent-facing helpers for the board's agent registry and its presence rows; its `status` command writes the agent's own free-text status onto the follower's subscriber identity over HTTP — a liveness-scoped side-call from the agent's own session, not a task operation an MCP client performs on a task",
     "agents status":
-      "sets or --clears the status the Watching badge renders for THIS agent's live follower: it refuses E_USAGE unless the caller's own follower is registered, never refreshes the row's liveness clock, and dies with the row at the heartbeat TTL — so the writer must be the agent's own CLI session, never a remote MCP call speaking for another agent's follower",
+      "sets or --clears the status published for THIS agent's live follower on the subscribers roster: it refuses E_USAGE unless the caller's own follower is registered, never refreshes the row's liveness clock, and dies with the row at the heartbeat TTL — so the writer must be the agent's own CLI session, never a remote MCP call speaking for another agent's follower. No board view renders this line today (the header's Watching popover that did was removed, ticket g0m65q4f79wpmvoj9dbooyte): the value is published on the route, not painted on the board",
     "agents chat":
       "attaches THIS machine's terminal to the board as a streaming agent and starts a fresh pi session per chat; a remote MCP caller has no session to stream and no terminal to keep alive, so the socket must be owned by the agent's own CLI process",
     "agents run":

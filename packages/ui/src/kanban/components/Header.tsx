@@ -3,20 +3,9 @@ import { Search, Settings, X, ChevronRight, Menu } from "lucide-react";
 import { VibeflowIcon } from "../../VibeflowIcon";
 import { Button, Input } from "../../primitives";
 import { HeaderActionButton } from "./shared/HeaderActionButton";
-import { WatchingBadge } from "./WatchingBadge";
-import type { WatchingSubscriber } from "./subscriber-types";
 import { AgentFrontDoorChip } from "./AgentFrontDoorChip";
 import type { FrontDoorAgent } from "./AgentFrontDoorChip";
 import { getTagColors } from "../tag-colors";
-
-interface WatchingConfig {
-  /** Board-specific subscribers route (local vs hosted differ). */
-  endpoint: string;
-  /** Click an agent row → open its stream chat (the host renders it). */
-  onOpenChat?: (subscriber: WatchingSubscriber) => void;
-  /** Hosted board: `X-Vibeflow-Scope`; local board: none. */
-  headers?: Record<string, string>;
-}
 
 interface Props {
   projectName: string;
@@ -32,12 +21,12 @@ interface Props {
   onSearchChange: (q: string) => void;
   onSettings: () => void;
   extraActions?: React.ReactNode;
-  /** Show the Watching badge when the host provides the registry route. */
-  watching?: WatchingConfig;
   /**
    * The board's front door (ADR-0008 item 5). When present the header shows ONE
-   * chip for that agent instead of the Watching list; when absent nothing changes,
-   * so a board with no orchestrator keeps today's behaviour exactly.
+   * chip for that agent; when absent it shows NO agent affordance at all — the
+   * roster lives in the Team panel (ticket g0m65q4f79wpmvoj9dbooyte removed the
+   * Watching badge that used to stand in for it, because it was a second,
+   * thinner view of the same agents).
    *
    * The chip renders what it is given and never derives a role from presence.
    */
@@ -61,7 +50,6 @@ export function Header({
   onSearchChange,
   onSettings,
   extraActions,
-  watching,
   frontDoor,
   onOpenFrontDoor,
   taskSummary,
@@ -426,26 +414,16 @@ export function Header({
 
       {/* Actions */}
       <div className="kb-header-actions flex items-center gap-2 flex-shrink-0">
-        {/* The Watching badge lives OUTSIDE the collapsing desktop-actions
-            group: it must stay visible (and unclipped) at <=767px, where the
-            rest of the actions move into the menu. */}
         {/* The front door is a DECISION, so it is rendered from a prop and not
-            inferred from who happens to be streaming. With no front door the
-            Watching badge is exactly what it was before this feature. */}
+            inferred from who happens to be streaming. A board with no front door
+            renders NOTHING here: the roster is the Team panel's job, and the
+            board never invents an agent to put in the header. */}
         {frontDoor ? (
           <AgentFrontDoorChip
             agent={frontDoor}
             {...(onOpenFrontDoor ? { onOpen: onOpenFrontDoor } : {})}
           />
-        ) : (
-          watching && (
-            <WatchingBadge
-              endpoint={watching.endpoint}
-              headers={watching.headers}
-              {...(watching.onOpenChat ? { onOpenChat: watching.onOpenChat } : {})}
-            />
-          )
-        )}
+        ) : null}
         <div
           // `id` is what aria-controls on the trigger points at. It was missing,
           // so the reference dangled in every state (ticket 45a8e57c).
