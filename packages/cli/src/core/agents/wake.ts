@@ -64,7 +64,7 @@ export function notifyOffMessage(agent: string, agentId?: string): string {
  * or a registry this process cannot read (fail open, see 3 above).
  */
 export function localNotifyRefusal(projectDir: string): NotifyDisabledRefusal | null {
-  const actor = resolveBoardActor();
+  const actor = resolveBoardActor(process.env, { projectDir })?.name;
   if (actor === undefined) return null;
   let row: { id: string; name: string; notify: boolean } | null;
   try {

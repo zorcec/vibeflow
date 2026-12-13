@@ -79,7 +79,7 @@ export async function resolveBoardNotificationFilter(opts: {
   /** Per-call board scope, when a caller has one. */
   boardId?: string | null;
 }): Promise<BoardNotificationFilterAnswer> {
-  const agent = resolveBoardActor();
+  const agent = resolveBoardActor(process.env, { projectDir: opts.projectDir })?.name;
   const mode = rosterMode(opts.target);
   const askedSurface: BoardFilterSource =
     mode === "saas" ? "online" : mode === "local" ? "local" : "none";

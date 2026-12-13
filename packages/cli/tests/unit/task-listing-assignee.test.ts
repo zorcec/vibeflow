@@ -13,6 +13,9 @@
  * (MINE_REQUIRES_ACTOR) instead of answering with the whole board, which a
  * caller could not tell apart from "all of this is mine".
  */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ListTasksInput } from "@vibeflow-tools/api-core";
 import { queryTaskList } from "../../src/core/task-listing.js";
@@ -135,23 +138,34 @@ describe("resolveAssigneeFilter (mine → board identity)", () => {
     else process.env.VIBEFLOW_ACTOR = saved;
   });
 
-  it("resolveBoardActor reads VIBEFLOW_ACTOR and nothing else", () => {
-    expect(resolveBoardActor({ VIBEFLOW_ACTOR: " Ana " })).toBe("Ana");
-    expect(resolveBoardActor({ VIBEFLOW_ACTOR: "   " })).toBeUndefined();
-    expect(resolveBoardActor({})).toBeUndefined();
+  // Ticket prrdscuqf4cr1rgwao81lc6b: ONE resolver, TWO sources. The env var is
+  // still first; `projectDir` is pinned to a directory with no attach lock so
+  // these assertions answer from the variable alone (the attach branch has its
+  // own tests in tests/unit/core/agent-identity.test.ts).
+  const bareProject = (): string => mkdtempSync(join(tmpdir(), "mine-actor-"));
+
+  it("resolveBoardActor reads VIBEFLOW_ACTOR first", () => {
+    const projectDir = bareProject();
+    expect(resolveBoardActor({ VIBEFLOW_ACTOR: " Ana " }, { projectDir })).toEqual({
+      name: "Ana",
+      source: "env",
+    });
+    expect(
+      resolveBoardActor({ VIBEFLOW_ACTOR: "   " }, { projectDir }),
+    ).toBeUndefined();
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
   });
 
   it("mine alone resolves to VIBEFLOW_ACTOR", () => {
     process.env.VIBEFLOW_ACTOR = "Ana";
-    expect(resolveAssigneeFilter({ mine: true })).toEqual({
-      ok: true,
-      assignee: "Ana",
-    });
+    expect(
+      resolveAssigneeFilter({ mine: true }, { projectDir: bareProject() }),
+    ).toMatchObject({ ok: true, assignee: "Ana", actor: { source: "env" } });
   });
 
   it("mine without VIBEFLOW_ACTOR refuses instead of listing the board", () => {
     delete process.env.VIBEFLOW_ACTOR;
-    const res = resolveAssigneeFilter({ mine: true });
+    const res = resolveAssigneeFilter({ mine: true }, { projectDir: bareProject() });
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
     expect(res.error.code).toBe("MINE_REQUIRES_ACTOR");
@@ -162,10 +176,12 @@ describe("resolveAssigneeFilter (mine → board identity)", () => {
 
   it("mine + the SAME assignee in another spelling agrees", () => {
     process.env.VIBEFLOW_ACTOR = "Ana";
-    expect(resolveAssigneeFilter({ mine: true, assignee: " ana " })).toEqual({
-      ok: true,
-      assignee: "Ana",
-    });
+    expect(
+      resolveAssigneeFilter(
+        { mine: true, assignee: " ana " },
+        { projectDir: bareProject() },
+      ),
+    ).toMatchObject({ ok: true, assignee: "Ana" });
   });
 
   it("mine + a DIFFERENT assignee is refused, not silently overridden", () => {

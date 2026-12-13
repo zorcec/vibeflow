@@ -5,6 +5,15 @@
 - Governed: `packages/shared/src/agent-registry.ts`, `packages/cli/src/core/agents/registry.ts`
 - Reviewed: 2026-12-13 (item 6 now covers the WIRE, not just the shape: the row's field SET and ORDER are enumerated once (`AGENT_WIRE_FIELDS`, answered by one `serializeAgentRow` for list/create/patch), the status for every refusal code is decided once (`AGENT_ERROR_STATUS`, so an unusable name is `422 AGENT_NAME_INVALID` and 409 is left to real collisions), and the row ORDER is stated (`compareAgentsForList`: front door first, then name case-insensitively) — a parity probe had found five differences, all on the local side; item 6, decision unchanged, ticket broce76v)
 - Reviewed: 2026-12-13 (the row's `settings.notify.filter` is now ON THE WIRE as `notificationFilter`, derived on both surfaces from the same shared reader and `null` when the row stores none — a follower's precedence cannot tell "the board said nothing" from "the board said the default" if a default is substituted here; item 6, decision unchanged, ticket o9mauj2m0wi5u9q2ib6uicgn)
+- Reviewed: 2026-12-13 (the BOARD IDENTITY a command acts as is resolved by ONE rule with two
+  sources, in this order: `$VIBEFLOW_ACTOR`, then the LIVE ATTACH this project holds
+  (`.vibeflow/pi-extension.lock` — same project, live pid, one name, and never the `pi-<pid>`
+  alias an unnamed attach writes). Before this, `agents run --name Ada` registered Ada and then
+  `tasks --mine` / `claim_next_task` / `steer_agent` refused with "VIBEFLOW_ACTOR is not set":
+  the identity was on disk and the CLI would not read it — one rule, two sources again. The
+  refusal-free paths now print the source (`identity: env` / `identity: attach`) so a wrong
+  identity is traceable; item 2 is unchanged — presence is still computed, the LOCK is a
+  local process fact, never a stored row. Ticket prrdscuqf4cr1rgwao81lc6b)
 - Reviewed: 2026-12-13 (create-time defaults are part of the contract: `notify` now defaults BY ROLE in the SHARED module, `defaultNotifyForRole` — a worker is created muted, the orchestrator woken — because the local writer applied a flat `true` while the hosted route defaulted by role, so one act produced two rows on two surfaces; item 6, decision unchanged, ticket d4ma9souslh44k6c7dy6wqh8)
 - Reviewed: 2026-12-13 (the registry document now ALSO carries the board's BRIEF — the standing instructions, authored on the board and injected once at session start (P5-1). Item 7 is unchanged and now says so explicitly: a brief is an ARTIFACT that is read, not a message that is sent, so it adds no recipient, no queue and no delivery. Every registry writer now SPREADS the document instead of rebuilding `{version, agents}`, because a rebuilt document silently deleted the authored brief; item 6, decision unchanged, ticket kw31rp8c2qnxxbutwon0ls6i)
 - Reviewed: 2026-12-13 (item 3 now covers the SOCKET, not just the row: a name that is ALREADY LIVE is refused `409 AGENT_ALREADY_LIVE` and the FIRST session keeps it, decided once in `liveAgentConflict` so the local board and the hosted ws service cannot answer differently; item 3, decision unchanged, ticket gd138fcr)
@@ -113,3 +122,4 @@ ADR-0022 and must not contradict items 1–8 here.
 - Pins: `packages/shared/src/__tests__/agent-registry.test.ts`
 - Pins: `packages/cli/tests/unit/agent-registry.test.ts`
 - Pins: `packages/cli/tests/integration/stream-agent-identity.test.ts` (one name, one live session — local board)
+- Pins: `packages/cli/tests/unit/core/agent-identity.test.ts` (the board identity: env → live attach → none, and a stale lock is not trusted)

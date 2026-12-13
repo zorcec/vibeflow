@@ -191,8 +191,17 @@ export async function delegateTask(
 export interface SteerAgentOperationResult {
   /** True when the line reached a running turn. False is a legitimate ANSWER, not an error. */
   delivered: boolean;
-  /** The board identity the role was resolved from (`$VIBEFLOW_ACTOR`). */
+  /**
+   * The board identity the role was resolved from — `$VIBEFLOW_ACTOR`, or this
+   * project's LIVE ATTACH when that is unset (one resolver, two sources).
+   */
   caller: string | null;
+  /**
+   * WHICH source named the caller: `env` (the variable) or `attach` (the lock
+   * of the attach running in this project). Absent on a dry run with an
+   * explicitly supplied caller — where nothing resolved anything.
+   */
+  identity?: "env" | "attach";
   agent: string;
   chatId?: string;
   seq?: number;
@@ -228,6 +237,9 @@ export async function steerAgent(
         dryRun: true,
         caller: planned.caller,
         agent: planned.agent,
+        ...(planned.callerSource !== undefined
+          ? { identity: planned.callerSource }
+          : {}),
         ...(planned.taskId !== undefined ? { taskId: planned.taskId } : {}),
       },
     };
@@ -249,6 +261,9 @@ export async function steerAgent(
         caller: outcome.caller,
         agent: outcome.agent,
         boardActs: outcome.boardActs,
+        ...(outcome.identity !== undefined
+          ? { identity: outcome.identity }
+          : {}),
         ...(outcome.taskId !== undefined ? { taskId: outcome.taskId } : {}),
       },
     };
@@ -260,6 +275,9 @@ export async function steerAgent(
       delivered: true,
       caller: outcome.caller,
       agent: outcome.agent,
+      ...(outcome.identity !== undefined
+        ? { identity: outcome.identity }
+        : {}),
       chatId: outcome.chatId,
       seq: outcome.seq,
       turn: outcome.turn,

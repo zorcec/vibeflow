@@ -35,7 +35,10 @@
  * tests use; production passes nothing and gets `fetch` with a hard deadline.
  */
 import { agentNameKey } from "@vibeflow-tools/shared";
-import { resolveBoardActor } from "../agent-identity.js";
+import {
+  resolveBoardActor,
+  type BoardActorSource,
+} from "../agent-identity.js";
 import { readConfig } from "../config.js";
 import { listTasks } from "../tasks.js";
 import { readStreamConfig } from "../../pi-extension/target.js";
@@ -70,6 +73,8 @@ export type SteerOutcome =
       chatId: string;
       seq: number;
       turn: number;
+      /** `env` / `attach` — which source named the caller (ticket prrdscuqf4cr1rgwao81lc6b). */
+      identity?: BoardActorSource;
       /** Echoed so the caller can name the ticket it edited in the same act. */
       taskId?: string;
     }
@@ -79,6 +84,8 @@ export type SteerOutcome =
       caller: string | null;
       agent: string;
       boardActs: SteerBoardActs;
+      /** `env` / `attach` — which source named the caller. */
+      identity?: BoardActorSource;
       taskId?: string;
     }
   | { ok: false; error: SteerRefusal };
@@ -112,14 +119,28 @@ export function planSteer(args: {
   taskId?: string;
   env?: NodeJS.ProcessEnv;
 }):
-  | { ok: true; caller: string; agent: string; text: string; taskId?: string }
+  | {
+      ok: true;
+      caller: string;
+      agent: string;
+      text: string;
+      taskId?: string;
+      /** Where the caller's NAME came from, so the confirmation can say it. */
+      callerSource?: BoardActorSource;
+    }
   | { ok: false; error: SteerRefusal } {
   const { projectDir, agent, text } = args;
 
   // 1. WHO IS ASKING. The board-facing name, exactly like the claim: without it
   // there is no row to read a role from, and a role guessed from a parameter is
-  // not a rule.
-  const rawCaller = args.caller !== undefined ? args.caller : resolveBoardActor(args.env ?? process.env);
+  // not a rule. ONE resolver, two sources (ticket prrdscuqf4cr1rgwao81lc6b):
+  // `$VIBEFLOW_ACTOR`, else this project's LIVE ATTACH — the same rule the claim
+  // and `tasks --mine` follow, resolved in the same place.
+  const actor =
+    args.caller !== undefined
+      ? undefined
+      : resolveBoardActor(args.env ?? process.env, { projectDir });
+  const rawCaller = args.caller !== undefined ? args.caller : actor?.name;
   const caller = rawCaller !== undefined && rawCaller.trim() !== "" ? rawCaller.trim() : undefined;
   if (caller === undefined) {
     return {
@@ -231,10 +252,23 @@ export function planSteer(args: {
         },
       };
     }
-    return { ok: true, caller, agent: targetRow.name, text, taskId: task.id };
+    return {
+      ok: true,
+      caller,
+      agent: targetRow.name,
+      text,
+      taskId: task.id,
+      ...(actor !== undefined ? { callerSource: actor.source } : {}),
+    };
   }
 
-  return { ok: true, caller, agent: targetRow.name, text };
+  return {
+    ok: true,
+    caller,
+    agent: targetRow.name,
+    text,
+    ...(actor !== undefined ? { callerSource: actor.source } : {}),
+  };
 }
 
 /** One refusal sentence for a non-2xx board answer, or `null` when it is one we know. */
@@ -379,12 +413,16 @@ export async function steerAgentCall(
   },
   ports: SteerPorts = {},
 ): Promise<SteerOutcome> {
-  const caller = args.caller ?? resolveBoardActor(args.env ?? process.env);
+  // The caller is resolved ONCE, inside planSteer — the same `resolveBoardActor`
+  // the claim and `tasks --mine` use, so a steer from an attach-sourced identity
+  // is the same identity those two answer with (and the confirmation says which
+  // source it was).
   const planned = planSteer({
     projectDir: args.projectDir,
-    caller,
+    caller: args.caller,
     agent: args.agent,
     text: args.text,
+    ...(args.env !== undefined ? { env: args.env } : {}),
     ...(args.taskId !== undefined ? { taskId: args.taskId } : {}),
   });
   if (!planned.ok) return { ok: false, error: planned.error };
@@ -408,6 +446,9 @@ export async function steerAgentCall(
       caller: planned.caller,
       agent: planned.agent,
       boardActs: delivered.boardActs,
+      ...(planned.callerSource !== undefined
+        ? { identity: planned.callerSource }
+        : {}),
       ...(planned.taskId !== undefined ? { taskId: planned.taskId } : {}),
     };
   }
@@ -416,6 +457,9 @@ export async function steerAgentCall(
     delivered: true,
     caller: planned.caller,
     agent: planned.agent,
+    ...(planned.callerSource !== undefined
+      ? { identity: planned.callerSource }
+      : {}),
     chatId: delivered.chatId,
     seq: delivered.seq,
     turn: delivered.turn,

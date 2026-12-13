@@ -300,7 +300,7 @@ vibeflow tasks --status todo                      # by status
 vibeflow tasks --type Bug                         # by type (Task, Bug, Feature, Enhancement, Research)
 vibeflow tasks --user dev@example.com             # by AUTHOR — who created the ticket, not the assignee
 vibeflow tasks --assignee ana                     # by ASSIGNEE — the agent a ticket is delegated to
-vibeflow tasks --mine                             # your own tickets: --assignee $VIBEFLOW_ACTOR
+vibeflow tasks --mine                             # your own tickets: $VIBEFLOW_ACTOR, else this project's live attach
 vibeflow tasks --tag frontend --tag urgent        # by tags (AND matching)
 
 # Get full details of a single task
@@ -667,6 +667,34 @@ not by the board feed. Attaching to an agent the board already knows never
 touches its `role` or `notify` — only the reported harness/version is refreshed,
 so drift is visible instead of stale. The line always says which of the two
 happened, and never both.
+
+**Your identity comes from the attach.** A command that acts as *you*
+(`tasks --mine`, `tasks --next` / `claim_next_task`, `steer_agent`) resolves one
+board identity, from two sources in this order:
+
+| # | source | when |
+| - | ------ | ---- |
+| 1 | `env` | `VIBEFLOW_ACTOR` is set — the explicit choice, and it always wins |
+| 2 | `attach` | this project has a **live** attach and its lock names one agent (`.vibeflow/pi-extension.lock`) |
+| 3 | — | neither: the command refuses (`MINE_REQUIRES_ACTOR`, `STEER_REQUIRES_ACTOR`) rather than answering with the whole board |
+
+So a worker that attached as `Ana` can run `vibeflow tasks --mine` in another
+shell without exporting anything — and the answer says which source named it,
+because an inherited identity must be traceable rather than mysterious:
+
+```sh
+vibeflow tasks --mine
+#   Total: 2 | ... | Done: 0 · identity: attach
+VIBEFLOW_ACTOR=bo vibeflow tasks --mine
+#   Total: 2 | ... | Done: 0 · identity: env
+vibeflow tasks --next
+#   identity: attach — claimed as Ana, the live attach in this project (VIBEFLOW_ACTOR is unset, so the attach named this process).
+```
+
+A **stale** lock is not an identity: a crashed attach or a rebooted box leaves a
+file whose pid is dead, and it is ignored (step 3 refuses). An attach started
+**without** a name writes a per-process alias (`pi-1479`, `cli-1479`) — that
+names no row and is never used as a board identity either.
 
 It is not a daemon and it does not spawn a harness: your shell already is the
 supervisor. `--quiet` prints nothing, `--json` carries the same sentence in one

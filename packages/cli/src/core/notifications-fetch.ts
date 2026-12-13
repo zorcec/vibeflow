@@ -437,7 +437,7 @@ async function readOnline(
   access: OnlineAccess,
   opts: FetchOptions,
 ): Promise<FetchResult | FetchRefusal> {
-  const boardActor = resolveBoardActor();
+  const boardActor = resolveBoardActor()?.name;
   const url = new URL(`${getApiUrl()}${NOTIFICATIONS_V0_PATH}`);
   if (opts.since !== undefined) url.searchParams.set("since", opts.since);
   if (opts.limit !== undefined) {

@@ -75,7 +75,12 @@ import {
   type SubscriberCallResult,
 } from "./core/notifications-subscribers.js";
 import { randomUUID } from "node:crypto";
-import { resolveAgentIdentity } from "./core/agent-identity.js";
+import {
+  boardActorOrigin,
+  IDENTITY_NOTICE_CODE,
+  resolveAgentIdentity,
+  resolveBoardActor,
+} from "./core/agent-identity.js";
 import { createStreamAdapter } from "./core/agents/stream-adapter.js";
 import { findProjectDir } from "./pi-extension/real-deps.js";
 import {
@@ -1537,7 +1542,7 @@ program
   )
   .option(
     "--mine",
-    "Shorthand for --assignee $VIBEFLOW_ACTOR — your own board identity (the same one `tasks --next` claims with). Refused when VIBEFLOW_ACTOR is unset, because falling back would answer with the whole board",
+    "Shorthand for --assignee $VIBEFLOW_ACTOR — your own board identity (the same one `tasks --next` claims with). With the variable unset it falls back to the LIVE attach in this project (its lock names the agent); with neither it refuses, because falling back to no filter would answer with the whole board. The summary line says which source answered (`identity: env` / `identity: attach`)",
   )
   .option(
     "--edit [task-id]",
@@ -1771,7 +1776,7 @@ program
         assignee?: string;
         /** --decompose: create the child a stage-4 decomposition promises. */
         decompose?: boolean;
-        /** --mine: assignee = $VIBEFLOW_ACTOR (refused when unset). */
+        /** --mine: assignee = the board identity: $VIBEFLOW_ACTOR, else the live attach (refused with neither). */
         mine?: boolean;
         search?: string;
         edit?: string | boolean;
@@ -3194,6 +3199,12 @@ program
             const nextSaasAttention = (nextSaasClaim.steps ?? []).filter(
               (s) => s.code === ATTENTION_NOTICE_CODE,
             );
+            // WHICH SOURCE NAMED US (ticket prrdscuqf4cr1rgwao81lc6b): present
+            // only when the identity came from this project's live attach — the
+            // one case that used to be a refusal, so nothing existing moves.
+            const nextSaasIdentity = (nextSaasClaim.steps ?? []).filter(
+              (s) => s.code === IDENTITY_NOTICE_CODE,
+            );
             if (opts.json) {
               outputEnvelope({
                 ok: true,
@@ -3202,7 +3213,7 @@ program
                   task: nextTask,
                   next_actions: nextSaasNextActions,
                   childClaim: nextSaasChildClaim,
-                  ...noticeFields(nextSaasAttention),
+                  ...noticeFields([...nextSaasIdentity, ...nextSaasAttention]),
                   ...hookInstructionsField(nextSaasClaim.instructions),
                 },
               });
@@ -3238,6 +3249,8 @@ program
                   ),
             );
             console.log();
+            for (const notice of nextSaasIdentity)
+              console.log(chalk.dim(`  ${notice.message}`));
             console.log(
               `  ${chalk.blue(`[${nextTask.status}]`)} ${chalk.bold(nextTask.title)}`,
             );
@@ -3496,12 +3509,17 @@ program
           const nextLocalAttention = (nextClaim.steps ?? []).filter(
             (s) => s.code === ATTENTION_NOTICE_CODE,
           );
+          // Same provenance line as the online branch: `identity: attach` when
+          // the name came from this project's attach rather than the env var.
+          const nextLocalIdentity = (nextClaim.steps ?? []).filter(
+            (s) => s.code === IDENTITY_NOTICE_CODE,
+          );
           if (opts.json) {
             const nextLocalPayload: Record<string, unknown> = {
               task: nextUpdated,
               next_actions: nextLocalNextActions,
               childClaim: nextIsChildClaim,
-              ...noticeFields(nextLocalAttention),
+              ...noticeFields([...nextLocalIdentity, ...nextLocalAttention]),
             };
             if (nextBlockedPayload.length > 0) {
               nextLocalPayload.blocked = nextBlockedPayload;
@@ -3578,6 +3596,8 @@ program
                 ),
           );
           console.log();
+          for (const notice of nextLocalIdentity)
+            console.log(chalk.dim(`  ${notice.message}`));
           if (nextBlocked.length > 0) {
             // Name what the claim skipped, with numbers: invisibility is
             // the bug being fixed, so silence here is not acceptable.
@@ -7427,6 +7447,22 @@ program
           mode: mode === "saas" ? "saas" : "local",
           hookScope: handle.scope,
         };
+        // WHICH SOURCE ANSWERED `--mine` (ticket prrdscuqf4cr1rgwao81lc6b). One
+        // word, on the human summary line only: an identity inherited from this
+        // project's live attach is a name the process never stated, so it must be
+        // traceable ("why is it listing BO's tickets?") rather than mysterious.
+        // Human mode only — no `--json` shape moves for a caveat.
+        const mineOrigin =
+          opts.mine === true
+            ? (() => {
+                const actor = resolveBoardActor(process.env, {
+                  projectDir: listOpCtx.projectDir,
+                });
+                return actor === undefined
+                  ? ""
+                  : chalk.dim(` · ${boardActorOrigin(actor)}`);
+              })()
+            : "";
         const listBackend = resolveReadBackend(mode);
         const taskLimit = resolveListLimit(opts.limit);
         const rawLimit =
@@ -7562,7 +7598,7 @@ program
           });
 
           if (remoteRows.length === 0) {
-            console.log(chalk.dim("No tasks found."));
+            console.log(chalk.dim("No tasks found.") + mineOrigin);
           } else {
             for (const [idx, task] of remoteRows.entries()) {
               const colorFn = STATUS_COLORS[task.status] ?? chalk.white;
@@ -7643,7 +7679,9 @@ program
                   )
                 : "";
             console.log(
-              chalk.dim(formatStatusSummary(allForCount)) + saasChildSuffix,
+              chalk.dim(formatStatusSummary(allForCount)) +
+                saasChildSuffix +
+                mineOrigin,
             );
           }
           return;
@@ -7673,7 +7711,7 @@ program
         }
 
         if (filtered.length === 0) {
-          console.log(chalk.dim("No tasks found."));
+          console.log(chalk.dim("No tasks found.") + mineOrigin);
           return;
         }
 
@@ -7751,7 +7789,10 @@ program
               )
             : "";
         console.log(
-          chalk.dim(formatStatusSummary(displayScope)) + limitSuffix + childSuffix,
+          chalk.dim(formatStatusSummary(displayScope)) +
+            limitSuffix +
+            childSuffix +
+            mineOrigin,
         );
       }
       async function runTasksAndFlush(): Promise<Partial<ToolActionOutcome>> {

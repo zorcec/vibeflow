@@ -8,13 +8,19 @@
  * without needing a live pi: the process tree is injected.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   __resetAgentIdentityForTests,
   agentHeader,
+  boardActorOrigin,
   describeAgentIdentity,
   resolveAgentIdentity,
+  resolveBoardActor,
   type ProcessTree,
 } from "../../../src/core/agent-identity.js";
+import { extensionLockPath } from "../../../src/pi-extension/lock.js";
 import { notificationIdentity } from "../../../src/core/notifications.js";
 
 /**
@@ -198,5 +204,129 @@ describe("notificationIdentity stamps what the filter will compare", () => {
     const identity = notificationIdentity({ VIBEFLOW_AGENT_IDENTITY: "off" });
     expect(identity.actor).toBe("agent");
     expect(identity.agent).toBeUndefined();
+  });
+});
+
+/**
+ * THE BOARD IDENTITY — one resolver, TWO sources (ticket prrdscuqf4cr1rgwao81lc6b).
+ *
+ * The defect these pin: `agents run --name Ada` wrote Ada into
+ * `.vibeflow/pi-extension.lock` and then `tasks --mine` / `claim_next_task` /
+ * `steer` refused with "VIBEFLOW_ACTOR is not set" — the identity was on disk and
+ * the CLI would not read it. The four branches are the whole rule: env wins, a
+ * LIVE lock answers, a STALE lock is ignored, and nothing refuses as before.
+ */
+describe("resolveBoardActor (env → live attach → none)", () => {
+  const dirs: string[] = [];
+  const project = (): string => {
+    const dir = mkdtempSync(join(tmpdir(), "board-actor-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, ".vibeflow"), { recursive: true });
+    return dir;
+  };
+  /** A lock file on disk, exactly as the attach writes it. */
+  const lockFile = (projectDir: string, pid: number, agent: string): void => {
+    writeFileSync(extensionLockPath(projectDir), JSON.stringify({ pid, agent, at: "" }), "utf8");
+  };
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("1. env wins, even while a live attach names somebody else", () => {
+    const projectDir = project();
+    lockFile(projectDir, process.pid, "Ada");
+    expect(
+      resolveBoardActor({ VIBEFLOW_ACTOR: "bo" }, { projectDir }),
+    ).toEqual({ name: "bo", source: "env" });
+  });
+
+  it("2. a LIVE attach answers when the variable is unset", () => {
+    const projectDir = project();
+    lockFile(projectDir, process.pid, "Ada");
+    expect(resolveBoardActor({}, { projectDir })).toEqual({
+      name: "Ada",
+      source: "attach",
+    });
+    // A blank variable is not a choice — the attach still answers.
+    expect(resolveBoardActor({ VIBEFLOW_ACTOR: "   " }, { projectDir })).toEqual({
+      name: "Ada",
+      source: "attach",
+    });
+  });
+
+  it("3. a STALE lock (dead pid) is ignored, never trusted", () => {
+    const projectDir = project();
+    // 2^22-ish: above the default pid_max, so it cannot be a running process.
+    lockFile(projectDir, 4_194_303, "Ada");
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
+  });
+
+  it("4. no env and no lock → nothing (the caller refuses as before)", () => {
+    expect(resolveBoardActor({}, { projectDir: project() })).toBeUndefined();
+    // A project directory that does not exist is not an identity either.
+    expect(
+      resolveBoardActor({}, { projectDir: join(tmpdir(), "board-actor-absent-xyz") }),
+    ).toBeUndefined();
+  });
+
+  it("refuses the machine ALIAS an unnamed attach writes (pi-<pid>, cli-<pid>)", () => {
+    const projectDir = project();
+    lockFile(projectDir, process.pid, `pi-${process.pid}`);
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
+    lockFile(projectDir, process.pid, `cli-${process.pid}`);
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
+    // The same shape for a DIFFERENT pid is a human's chosen name, not the alias.
+    lockFile(projectDir, process.pid, "pi-999");
+    expect(resolveBoardActor({}, { projectDir })).toEqual({
+      name: "pi-999",
+      source: "attach",
+    });
+  });
+
+  it("an empty or missing agent name in the lock is not an identity", () => {
+    const projectDir = project();
+    lockFile(projectDir, process.pid, "   ");
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
+    writeFileSync(extensionLockPath(projectDir), "{not json", "utf8");
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
+  });
+
+  it("does not DELETE anything: a read-only command must not reap the lock", () => {
+    const projectDir = project();
+    lockFile(projectDir, 4_194_303, "Ada");
+    expect(resolveBoardActor({}, { projectDir })).toBeUndefined();
+    // The refused read leaves the file where it was — reaping is the ATTACH
+    // guard's job (`readExtensionLock`), never a listing's side effect.
+    expect(existsSync(extensionLockPath(projectDir))).toBe(true);
+  });
+
+  it("takes the lock READER as a seam, so no test needs a real attach", () => {
+    expect(
+      resolveBoardActor(
+        {},
+        {
+          projectDir: "/nonexistent",
+          readLock: () => ({ pid: 1, agent: "Ada", at: "" }),
+        },
+      ),
+    ).toEqual({ name: "Ada", source: "attach" });
+    // A reader that throws is "no identity", not a crash on the read path.
+    expect(
+      resolveBoardActor(
+        {},
+        {
+          projectDir: "/nonexistent",
+          readLock: () => {
+            throw new Error("unreadable");
+          },
+        },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("says WHICH source answered, in one word", () => {
+    expect(boardActorOrigin({ name: "Ada", source: "attach" })).toBe("identity: attach");
+    expect(boardActorOrigin({ name: "bo", source: "env" })).toBe("identity: env");
   });
 });

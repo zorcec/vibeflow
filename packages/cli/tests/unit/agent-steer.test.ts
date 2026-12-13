@@ -17,7 +17,7 @@
  *     the target already owns.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planSteer, steerAgentCall, STEER_LOCAL_PATH } from "../../src/core/agents/steer.js";
@@ -148,6 +148,42 @@ describe("line 2 — downward only, refused BY NAME in both non-downward directi
       if (saved === undefined) delete process.env.VIBEFLOW_ACTOR;
       else process.env.VIBEFLOW_ACTOR = saved;
     }
+  });
+
+  // Ticket prrdscuqf4cr1rgwao81lc6b: the caller is resolved by the SAME rule the
+  // claim and `tasks --mine` use — env first, then this project's LIVE attach —
+  // and the confirmation says which one answered.
+  it("resolves the caller from this project's LIVE ATTACH when the env is unset", () => {
+    const saved = process.env.VIBEFLOW_ACTOR;
+    delete process.env.VIBEFLOW_ACTOR;
+    mkdirSync(join(projectDir, ".vibeflow"), { recursive: true });
+    writeFileSync(
+      join(projectDir, ".vibeflow", "pi-extension.lock"),
+      JSON.stringify({ pid: process.pid, agent: "Carl", at: "" }),
+      "utf8",
+    );
+    try {
+      const planned = planSteer({ projectDir, caller: undefined, agent: "Bilbo", text: "drop the nav fix" });
+      expect(planned.ok).toBe(true);
+      expect(planned.ok && planned.caller).toBe("Carl");
+      // The confirmation names the SOURCE, so a surprising caller is traceable.
+      expect(planned.ok && planned.callerSource).toBe("attach");
+    } finally {
+      rmSync(join(projectDir, ".vibeflow", "pi-extension.lock"), { force: true });
+      if (saved !== undefined) process.env.VIBEFLOW_ACTOR = saved;
+    }
+  });
+
+  it("names the ENV as the source when the variable answered", () => {
+    const planned = planSteer({
+      projectDir,
+      caller: undefined,
+      agent: "Bilbo",
+      text: "drop the nav fix",
+      env: { VIBEFLOW_ACTOR: "Carl" },
+    });
+    expect(planned.ok && planned.caller).toBe("Carl");
+    expect(planned.ok && planned.callerSource).toBe("env");
   });
 
   it("refuses with STEER_REQUIRES_ACTOR when no identity is set at all", () => {

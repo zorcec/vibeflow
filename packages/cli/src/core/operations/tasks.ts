@@ -26,7 +26,11 @@ import type {
 import { isDryRun } from "../operations.js";
 import { resolveTaskOrRefusal } from "./resolution.js";
 import { attentionClaimAlert } from "../attention.js";
-import { resolveBoardActor } from "../agent-identity.js";
+import {
+  IDENTITY_NOTICE_CODE,
+  resolveBoardActor,
+  type BoardActor,
+} from "../agent-identity.js";
 import { agentNameKey } from "@vibeflow-tools/shared";
 import { localTaskStore } from "../task-store.js";
 import { isRemoteReadError } from "../remote-task-store.js";
@@ -198,12 +202,13 @@ async function withReadInstructions<T>(
  *
  * WHAT/WHY (ticket yvoyu610qga983be03cc7uoy):
  * - `mine` is SUGAR, never a second filter: it resolves to the caller's BOARD
- *   identity, `$VIBEFLOW_ACTOR` — the same identity `claim_next_task` claims
- *   with (see `resolveBoardActor`). It is deliberately NOT the echo identity
- *   `pi-<pid>`: that names no ticket on any board, so `mine` would always
- *   answer "nothing", which reads as "you have no work" rather than "you
- *   asked the wrong question".
- * - With no `$VIBEFLOW_ACTOR` it REFUSES (MINE_REQUIRES_ACTOR). Falling
+ *   identity — `$VIBEFLOW_ACTOR`, or this project's LIVE ATTACH when that is
+ *   unset (`resolveBoardActor`, ticket prrdscuqf4cr1rgwao81lc6b) — the same
+ *   identity `claim_next_task` claims with. It is deliberately NOT the echo
+ *   identity `pi-<pid>`: that names no ticket on any board, so `mine` would
+ *   always answer "nothing", which reads as "you have no work" rather than
+ *   "you asked the wrong question".
+ * - With NO identity at all it REFUSES (MINE_REQUIRES_ACTOR). Falling
  *   through to "no filter" is the tempting alternative and it is the wrong
  *   one: `mine` would then return the WHOLE BOARD, and a caller that asked
  *   "what is mine" cannot tell that answer from the truth.
@@ -215,18 +220,22 @@ async function withReadInstructions<T>(
  *   agent.
  * - A blank `assignee` is no filter, the rule `user` already follows.
  */
-export function resolveAssigneeFilter(input: {
-  assignee?: string;
-  mine?: boolean;
-}):
-  | { ok: true; assignee: string | undefined }
+export function resolveAssigneeFilter(
+  input: {
+    assignee?: string;
+    mine?: boolean;
+  },
+  opts: { projectDir?: string } = {},
+):
+  | { ok: true; assignee: string | undefined; actor?: BoardActor }
   | { ok: false; error: { code: string; message: string; suggestion: string } } {
   const explicit =
     input.assignee !== undefined && input.assignee.trim() !== ""
       ? input.assignee.trim()
       : undefined;
   if (input.mine !== true) return { ok: true, assignee: explicit };
-  const me = resolveBoardActor();
+  const actor = resolveBoardActor(process.env, opts);
+  const me = actor?.name;
   if (me === undefined) {
     return {
       ok: false,
@@ -250,7 +259,7 @@ export function resolveAssigneeFilter(input: {
       },
     };
   }
-  return { ok: true, assignee: me };
+  return { ok: true, assignee: me, actor };
 }
 
 export async function listTasks(
@@ -261,7 +270,9 @@ export async function listTasks(
     // `mine`/`assignee` resolve BEFORE any read: a residue-free refusal (no
     // network, no file read) beats fetching a board to answer a question the
     // environment already decided. See resolveAssigneeFilter.
-    const assigneeFilter = resolveAssigneeFilter(input);
+    const assigneeFilter = resolveAssigneeFilter(input, {
+      projectDir: ctx.projectDir,
+    });
     if (!assigneeFilter.ok) return assigneeFilter;
     const assignee = assigneeFilter.assignee;
     // P2 (ticket d7b9dc13): the READ runs against the authoritative store
@@ -463,7 +474,9 @@ export async function listAllTasksForCli(
     // Same mine/assignee resolution as listTasks — one implementation, so
     // `--all --mine` cannot answer with the whole board while `--mine`
     // refuses (the two paths must refuse identically).
-    const assigneeFilter = resolveAssigneeFilter(input);
+    const assigneeFilter = resolveAssigneeFilter(input, {
+      projectDir: ctx.projectDir,
+    });
     if (!assigneeFilter.ok) return assigneeFilter;
     // Same authority as listTasks: the read ports for this mode — remote
     // when saas, local otherwise. A remote failure refuses; it never falls
@@ -1727,7 +1740,13 @@ export async function claimNextTask(
     // is `pi-1479`. The board-facing identity is the agent's NAME, and the only
     // place it is stated explicitly is VIBEFLOW_ACTOR — `resolveBoardActor` is
     // that ONE rule, shared with `list_tasks {mine}` (ticket yvoyu610qga983be03cc7uoy).
-    const me = resolveBoardActor();
+    //
+    // ONE resolver, TWO sources (ticket prrdscuqf4cr1gao81lc6b's rule): env
+    // first, then this project's live attach. A worker that attached as Ada can
+    // claim without the human also exporting the variable — and the claim SAYS
+    // when the attach answered, so the identity is never silently inherited.
+    const actor = resolveBoardActor(process.env, { projectDir: ctx.projectDir });
+    const me = actor?.name;
     // An UNKNOWN identity still refuses other agents' tickets, and only takes
     // unassigned ones. "I don't know who I am" must not become "so I'll take
     // Ana's work" — that is the guarantee, and a missing env var is the likeliest
@@ -1901,6 +1920,21 @@ export async function claimNextTask(
     // instruction line — the shipped hook defaults stay untouched.
     const claimAttention = attentionClaimAlert(claimed, claimed.id);
     const claimAttentionSteps = claimAttention ? [claimAttention.notice] : [];
+    // WHICH SOURCE ANSWERED (ticket prrdscuqf4cr1rgwao81lc6b): an identity read
+    // from this project's attach is a NAME the process did not state itself, so
+    // the claim says so. Env-sourced claims stay byte-identical to before —
+    // there is nothing mysterious about the variable the caller exported.
+    const claimIdentitySteps: { code: string; message: string }[] =
+      actor?.source === "attach"
+        ? [
+            {
+              code: IDENTITY_NOTICE_CODE,
+              message:
+                `identity: attach — claimed as ${actor.name}, the live attach in this project ` +
+                "(VIBEFLOW_ACTOR is unset, so the attach named this process).",
+            },
+          ]
+        : [];
     const claimAttentionInstructions = claimAttention
       ? [claimAttention.instruction]
       : [];
@@ -1918,8 +1952,8 @@ export async function claimNextTask(
       return withClaimHooks({
         ok: true,
         data: claimed,
-        ...(claimAttentionSteps.length > 0
-          ? { steps: claimAttentionSteps }
+        ...(claimAttentionSteps.length > 0 || claimIdentitySteps.length > 0
+          ? { steps: [...claimIdentitySteps, ...claimAttentionSteps] }
           : {}),
       });
     // Unambiguous on the wire (as `notices`): this run claimed a CHILD,
@@ -1938,6 +1972,7 @@ export async function claimNextTask(
           code: "CHILD_CLAIM",
           message: `No todo root was available — claimed a todo child of ${parentId}.`,
         },
+        ...claimIdentitySteps,
         ...claimAttentionSteps,
       ],
     });

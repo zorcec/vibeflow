@@ -27,6 +27,7 @@
  * unknown identity, so a wrong guess degrades to noise, never to blindness.
  */
 import { readFileSync } from "node:fs";
+import { peekExtensionLock, type ExtensionLock } from "../pi-extension/lock.js";
 
 /** Where an identity came from — logged so a wrong id is diagnosable. */
 export type AgentIdentitySource = "env" | "pi-session" | "none";
@@ -182,24 +183,110 @@ export function resolveAgentIdentity(
 }
 
 /**
- * THE BOARD IDENTITY — `$VIBEFLOW_ACTOR`, and nothing else.
+ * Where the board identity came from. Printed on the refusal-free paths, so a
+ * wrong identity is traceable to its source instead of merely mysterious.
+ */
+export type BoardActorSource = "env" | "attach";
+
+export interface BoardActor {
+  /** The name the board knows — the row's spelling, never the `pi-<pid>` echo id. */
+  name: string;
+  source: BoardActorSource;
+}
+
+export interface BoardActorOptions {
+  /**
+   * The project this command acts on — the SAME directory it reads tickets
+   * from, so "the attach is this project's" is true by construction rather
+   * than by a global lookup. Defaults to cwd (what `resolve(".")` gives every
+   * command that does not pass one).
+   */
+  projectDir?: string | null | undefined;
+  /** Directory the walk starts from. Defaults to `process.cwd()` (test seam). */
+  cwd?: string | undefined;
+  /** Test seam: the LIVE attach lock for a project (`null` = no live attach). */
+  readLock?: ((projectDir: string) => ExtensionLock | null) | undefined;
+}
+
+/**
+ * THE BOARD IDENTITY — one rule, TWO sources, in this order (ticket
+ * prrdscuqf4cr1rgwao81lc6b).
  *
  * `resolveAgentIdentity()` above answers "which pi session wrote this" for ECHO
  * SUPPRESSION (`pi-1479`); that is NOT a board name. The board-facing identity
- * is the agent's NAME, assignments are written with that name, and the only
- * place it is stated explicitly is `$VIBEFLOW_ACTOR` (ticket ponhyc85 for
- * claims, yvoyu610qga983be03cc7uoy for `list_tasks {mine}`).
+ * is the agent's NAME, the one assignments are written with.
  *
- * Undefined when the operator did not name the agent. Callers MUST refuse in
- * that case rather than fall back: the echo identity names nothing any ticket
- * carries, and "no filter" would answer `mine` with the WHOLE BOARD, which
- * reads as "all of this is mine".
+ * 1. `$VIBEFLOW_ACTOR` when set. The explicit human choice still wins, and it is
+ *    still the documented way to name a process that attached as nobody.
+ * 2. else the LIVE ATTACH's own name — `.vibeflow/pi-extension.lock`, written by
+ *    the attach that registered the agent. This is the defect the ticket names:
+ *    `agents run --name Ada` puts Ada's identity on disk and then every other
+ *    command refused with "VIBEFLOW_ACTOR is not set", so a worker that attached
+ *    normally could not act as itself.
+ * 3. else NOTHING, and the caller refuses exactly as before.
+ *
+ * WHY A LOCK READ IS ENOUGH TO TRUST: the lock is (a) this project's — it is
+ * resolved from the project directory the command is acting on, never a global;
+ * (b) a LIVE pid checked on this machine, so a crashed attach or a rebooted box
+ * leaves a file that is ignored, never trusted (`readExtensionLock`'s rule); and
+ * (c) ONE agent — the file holds a single `agent` field. Anything less is `null`
+ * and step 3 answers, which is why a stale lock cannot resurrect an identity.
+ *
+ * WHAT THE LOCK'S `agent` IS — and the one thing that must never leak in here: a
+ * NAME only when the attach was started with one (`agents run --name Ada`, or
+ * `VIBEFLOW_ACTOR=Ada`). An unnamed attach writes a MACHINE alias for its own pid
+ * (`pi-1479` from the pi extension, `cli-1479` from `agents run`), which names no
+ * row and no ticket. Those are refused (`isMachineAlias`), so the echo identity
+ * still cannot become a board identity through the back door.
+ *
+ * Undefined when nothing resolves. Callers MUST refuse in that case rather than
+ * fall back: the echo identity names nothing any ticket carries, and "no filter"
+ * would answer `mine` with the WHOLE BOARD, which reads as "all of this is mine".
  */
 export function resolveBoardActor(
   env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
+  opts: BoardActorOptions = {},
+): BoardActor | undefined {
   const explicit = env["VIBEFLOW_ACTOR"]?.trim();
-  return explicit !== undefined && explicit !== "" ? explicit : undefined;
+  if (explicit !== undefined && explicit !== "") {
+    return { name: explicit, source: "env" };
+  }
+  const projectDir = opts.projectDir ?? opts.cwd ?? process.cwd();
+  let lock: ExtensionLock | null;
+  try {
+    lock = (opts.readLock ?? peekExtensionLock)(projectDir);
+  } catch {
+    // An unreadable project is not an identity — same rule as an unreadable
+    // process tree above: degrade to "nobody", never to a guess.
+    return undefined;
+  }
+  if (lock === null) return undefined;
+  const name = lock.agent.trim();
+  if (name === "" || isMachineAlias(name, lock.pid)) return undefined;
+  return { name, source: "attach" };
+}
+
+/** Notice code an answer uses to say an ATTACH-sourced identity answered. */
+export const IDENTITY_NOTICE_CODE = "IDENTITY_SOURCE";
+
+/**
+ * One-line provenance for a refusal-free path: `identity: env` / `identity:
+ * attach`. The ticket's requirement is a WORD, not a sentence — a wrong identity
+ * has to be traceable, and the shortest trace is the source.
+ */
+export function boardActorOrigin(actor: BoardActor): string {
+  return `identity: ${actor.source}`;
+}
+
+/**
+ * The two aliases an UNNAMED attach writes for itself: `pi-<pid>` (the pi
+ * extension) and `cli-<pid>` (`agents run` with no `--name`). Both name the
+ * PROCESS that wrote the lock, not an agent, so neither may become a board
+ * identity — that is exactly the `pi-<pid>` rule this module was built on.
+ */
+function isMachineAlias(name: string, pid: number): boolean {
+  const lower = name.toLowerCase();
+  return lower === `pi-${pid}` || lower === `cli-${pid}`;
 }
 
 /** Test seam: forget the memo (a suite that reuses the process). */

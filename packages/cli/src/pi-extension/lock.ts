@@ -55,31 +55,66 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** Seams for the two questions a lock read asks (a dead pid is not a lock). */
+export interface ExtensionLockDeps {
+  /** Test seam: is this pid alive on this machine? Defaults to signal 0. */
+  isAlive?: (pid: number) => boolean;
+}
+
 /**
- * The live lock, or `null`. A dead holder's file is removed on read, so the
- * next attach starts clean without anybody clearing it by hand.
+ * The live lock, or `null` — WITHOUT touching the file.
+ *
+ * The two callers below want different things from the same file. The attach
+ * guard wants to REAP (`readExtensionLock`: a dead holder's file removed so the
+ * next attach starts clean). The board-identity resolver must not: it runs
+ * inside READ commands (`tasks --mine`), and a listing that deletes a file in
+ * `.vibeflow/` is a surprise nobody asked for. Both now ask the same question
+ * here, so "is this lock trustworthy" has exactly one answer.
  */
-export function readExtensionLock(projectDir: string): ExtensionLock | null {
+export function peekExtensionLock(
+  projectDir: string,
+  deps: ExtensionLockDeps = {},
+): ExtensionLock | null {
   const path = extensionLockPath(projectDir);
   if (!existsSync(path)) return null;
   let parsed: Partial<ExtensionLock>;
   try {
     parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<ExtensionLock>;
   } catch {
-    rmSync(path, { force: true });
     return null;
   }
   const pid = parsed.pid;
-  if (typeof pid !== "number" || !isAlive(pid)) {
+  if (typeof pid !== "number" || !(deps.isAlive ?? isAlive)(pid)) return null;
+  return {
+    pid,
+    agent: typeof parsed.agent === "string" ? parsed.agent : "",
+    at: typeof parsed.at === "string" ? parsed.at : "",
+  };
+}
+
+/**
+ * The live lock, or `null`. A dead holder's file is removed on read, so the
+ * next attach starts clean without anybody clearing it by hand.
+ */
+export function readExtensionLock(
+  projectDir: string,
+  deps: ExtensionLockDeps = {},
+): ExtensionLock | null {
+  const live = peekExtensionLock(projectDir, deps);
+  if (live !== null) return live;
+  const path = extensionLockPath(projectDir);
+  // Nothing live, but the file is still there: stale (dead pid) or corrupt.
+  try {
     rmSync(path, { force: true });
-    return null;
+  } catch {
+    /* a file we cannot remove still reads as no lock */
   }
-  return { pid, agent: typeof parsed.agent === "string" ? parsed.agent : "", at: typeof parsed.at === "string" ? parsed.at : "" };
+  return null;
 }
 
 /** Remove the lock — only when this process owns it, so a survivor keeps its claim. */
 export function clearExtensionLock(projectDir: string, pid: number): void {
-  const current = readExtensionLock(projectDir);
+  const current = peekExtensionLock(projectDir);
   if (current === null || current.pid !== pid) return;
   try {
     rmSync(extensionLockPath(projectDir), { force: true });
