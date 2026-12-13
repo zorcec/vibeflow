@@ -17,11 +17,12 @@ import { guardContext, type ErrorGuard } from "./error-guard";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3914;
-const BASE = `http://localhost:${PORT}`;
+// Ephemeral, retried boots (ticket o870o58w): a fixed port — and a fixed
+// PORT + 1 twin — collides with a leftover server from the previous lane.
+let PORT = 0;
+let BASE = "";
 const PAGE_HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Chat Page</title></head><body><main><h1 id="title">Hello</h1><button id="buy">Buy now</button></main></body></html>`;
 
 async function waitForShadowRoot(page: Page): Promise<void> {
@@ -77,7 +78,7 @@ describe("Overlay agent chat panel", () => {
   let browser: Browser;
   let context: BrowserContext;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let guard: ErrorGuard;
 
   beforeAll(async () => {
@@ -85,12 +86,13 @@ describe("Overlay agent chat panel", () => {
     process.env.VIBEFLOW_FEATURES = "CHAT, some-future-flag";
     tempDir = mkdtempSync(join(tmpdir(), "vf-chat-pw-"));
     writeFileSync(join(tempDir, "index.html"), PAGE_HTML);
-    instance = await serve(tempDir, {
-      port: PORT,
+    instance = await bootBoard(tempDir, {
       open: false,
       quiet: true,
       projectDir: tempDir,
     } as never);
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     guard = guardContext(context);
@@ -141,16 +143,18 @@ describe("Overlay agent chat panel", () => {
     delete process.env.VIBEFLOW_FEATURES;
     const dir2 = mkdtempSync(join(tmpdir(), "vf-chat-pw-off-"));
     writeFileSync(join(dir2, "index.html"), PAGE_HTML);
-    const instance2 = (await serve(dir2, {
-      port: PORT + 1,
+    // Its own ephemeral port, not PORT + 1: the twin of an ephemeral port is
+    // just another fixed port, and it can be taken too (ticket o870o58w).
+    const instance2 = await bootBoard(dir2, {
       open: false,
       quiet: true,
       projectDir: dir2,
-    } as never)) as ServeInstance;
+    } as never);
+    const PORT2 = instance2.port;
     process.env.VIBEFLOW_FEATURES = "CHAT";
     const page = await context.newPage();
     try {
-      await page.goto(`http://localhost:${PORT + 1}/index.html`, {
+      await page.goto(`http://localhost:${PORT2}/index.html`, {
         waitUntil: "networkidle",
       });
       await waitForShadowRoot(page);

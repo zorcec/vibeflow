@@ -11,23 +11,20 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3933;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 
 describe("Batch B — overlay advanced payload contract", () => {
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "proto-overlayadv-pw-"));
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
   });
 
   afterAll(async () => {

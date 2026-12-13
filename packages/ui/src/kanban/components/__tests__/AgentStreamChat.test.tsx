@@ -15,10 +15,26 @@
  */
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, configure } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { AgentStreamChat, type ChatTransport, type ChatFrame } from "../AgentStreamChat";
 import type { ChatImage } from "../../../ChatPanel";
+
+/**
+ * Settled-state waits, not speed waits (ticket o870o58w).
+ *
+ * Every `findBy*` below waits for CONTENT that a fake transport pushed
+ * synchronously — it never waits for a timer, an animation or a network
+ * round trip, so a longer budget cannot mask a component bug: the assertion
+ * after it still pins exactly what rendered. What the 1 s Testing Library
+ * default actually measured under the gate was the SCHEDULER — this file is
+ * one of five lanes drawn on the same box, and `findByText("second half")`
+ * failed at 1 s while the same file ran 18/18 green alone, four times over
+ * (measured: the ui lane blocked a push that touched neither this file nor
+ * the component). 5 s is the budget; a real regression still fails, just
+ * after saying what it could not find.
+ */
+configure({ asyncUtilTimeout: 5_000 });
 
 function fakeTransport() {
   let handlers:

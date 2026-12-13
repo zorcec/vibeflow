@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 // Module-anchored CLI entry + isolated env (ticket 8ac96ef9) — never
 // process.cwd(), never the operator's HOME.
 import { CLI_ENTRY as CLI, isolatedCliEnv } from "./spawn-isolated.js";
+import { getFreePort } from "../ports.js";
 /** Deadline per spawn — hitting it means "did not exit on EOF" (killed). */
 const DEADLINE_MS = 15_000;
 
@@ -259,9 +260,17 @@ describe("stdio transport (W4)", () => {
 // in-process would pass even with stdout polluted — the corruption only exists
 // in what the SPAWNED PROCESS writes to fd 1, so only a spawn can see it.
 
-/** A high, non-default port: 3700 is the tool's default and another test on
- * this machine may hold it. Never 3000/3001 — other projects own those. */
-const KANBAN_PORT = 45731;
+/**
+ * Ephemeral board ports (ticket o870o58w), assigned in `beforeAll`.
+ *
+ * These used to be a fixed 45731 / 45732 — "high, non-default" was the whole
+ * safety argument, and it is not one: any leftover `vibeflow serve -p 45731`
+ * from an earlier lane makes `start_kanban` refuse, and the spec then fails as
+ * "did not bind a reachable kanban URL" in a lane that changed nothing here.
+ * Two distinct OS-assigned ports cannot collide with a stranger's leftover.
+ */
+let KANBAN_PORT = 0;
+let SECOND_KANBAN_PORT = 0;
 
 /**
  * Markers that appear ONLY in `serve()`'s raw console output, never in a tool
@@ -314,6 +323,16 @@ function startKanbanSession(port: number): Promise<Exchange> {
 }
 
 describe("start_kanban over stdio (stdout-corruption regression)", () => {
+  beforeAll(async () => {
+    KANBAN_PORT = await getFreePort();
+    // A second, DIFFERENT port: `getFreePort()` releases what it probes, so two
+    // consecutive calls can return the same number, and these two servers must
+    // not share one.
+    do {
+      SECOND_KANBAN_PORT = await getFreePort();
+    } while (SECOND_KANBAN_PORT === KANBAN_PORT);
+  });
+
   let session: Promise<Exchange> | null = null;
   function session_(): Promise<Exchange> {
     session ??= startKanbanSession(KANBAN_PORT);
@@ -345,10 +364,16 @@ describe("start_kanban over stdio (stdout-corruption regression)", () => {
     // Its OWN session, not session_(): the shared one is resolved by now and
     // runMcp resolves on process EXIT, so the port it bound is already gone.
     // Reachability has to be probed while the child is alive.
-    const pending = startKanbanSession(KANBAN_PORT + 1);
+    //
+    // The budget is 60 s, not 20 s (ticket o870o58w): MEASURED on a box
+    // running four lanes at once, the spawned child could not reach a served
+    // board inside 20 s and this spec failed with "did not bind a reachable
+    // kanban URL" while the product was fine (it passed alone and on the next
+    // push). The URL assertions below are unchanged — only the patience is.
+    const pending = startKanbanSession(SECOND_KANBAN_PORT);
     const reachable = await pollUntilOk(
-      `http://localhost:${KANBAN_PORT + 1}/kanban`,
-      20_000,
+      `http://localhost:${SECOND_KANBAN_PORT}/kanban`,
+      60_000,
     );
     expect(reachable, "start_kanban did not bind a reachable kanban URL").toBe(
       true,
@@ -360,19 +385,21 @@ describe("start_kanban over stdio (stdout-corruption regression)", () => {
     expect(call!.error, "start_kanban refused").toBeUndefined();
     const payload = JSON.parse(call!.result.content[0].text as string);
     expect(payload.started).toBe(true);
-    expect(payload.kanbanUrl).toBe(`http://localhost:${KANBAN_PORT + 1}/kanban`);
-    expect(payload.injectUrl).toBe(`http://localhost:${KANBAN_PORT + 1}/inject`);
+    expect(payload.kanbanUrl).toBe(`http://localhost:${SECOND_KANBAN_PORT}/kanban`);
+    expect(payload.injectUrl).toBe(`http://localhost:${SECOND_KANBAN_PORT}/inject`);
     expect(payload.guide.scriptTag).toBe(
-      `<script src="http://localhost:${KANBAN_PORT + 1}/vibeflow-overlay.js" data-vibeflow-overlay></script>`,
+      `<script src="http://localhost:${SECOND_KANBAN_PORT}/vibeflow-overlay.js" data-vibeflow-overlay></script>`,
     );
     // The instruction block the CLI prints, ANSI-free.
     expect(payload.instructions).toContain(
-      `Kanban board: http://localhost:${KANBAN_PORT + 1}/kanban`,
+      `Kanban board: http://localhost:${SECOND_KANBAN_PORT}/kanban`,
     );
     expect(payload.instructions).toContain(
       "npx @vibeflow-tools/cli tasks --next",
     );
-  });
+    // Budget for the 60 s reachability poll (ticket o870o58w) — the e2e
+    // default is 30 s, which would cut the poll short and re-create the flake.
+  }, 90_000);
 
   it("both new tools are discoverable over stdio tools/list", async () => {
     const run = await runMcp(

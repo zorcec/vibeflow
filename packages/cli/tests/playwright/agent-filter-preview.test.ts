@@ -24,21 +24,20 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask, ensureTaskDirs } from "../../src/core/tasks.js";
 import { writeConfig } from "../../src/core/config.js";
 import { CLI_ENTRY, isolatedCliEnv } from "../e2e/spawn-isolated.js";
 import type { SubscriberSnapshot } from "../../src/core/subscribers.js";
 import type { NotificationReadResult } from "../../src/core/notifications.js";
 
-const PORT = 3945;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 const SUBSCRIBERS_PATH = "/api/notifications/subscribers";
 
 describe("#5c follower filter preview", () => {
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let child: ChildProcess | null = null;
 
   beforeAll(async () => {
@@ -47,7 +46,9 @@ describe("#5c follower filter preview", () => {
     process.env.VIBEFLOW_EVENTS = "1";
     tempDir = mkdtempSync(join(tmpdir(), "filter-preview-pw-"));
     ensureTaskDirs(tempDir);
-    instance = await serve(undefined, { port: PORT, open: false, projectDir: tempDir });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
   }, 60_000);
 
   afterAll(async () => {

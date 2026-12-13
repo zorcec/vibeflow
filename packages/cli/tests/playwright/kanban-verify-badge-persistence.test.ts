@@ -31,12 +31,11 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask, writeTaskJson } from "../../src/core/tasks.js";
 
-const PORT = 3961;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 
 const STALE_DIST_MSG =
   "dist/client/kanban-browser.js is older than the newest kanban source " +
@@ -81,7 +80,7 @@ describe("verify badge persists through card open (staleness-guarded)", () => {
   let context: BrowserContext;
   let page: Page;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let rootTaskId: string;
   let guard: ErrorGuard;
   const httpCulprits: PayloadCulprit[] = [];
@@ -121,11 +120,9 @@ describe("verify badge persists through card open (staleness-guarded)", () => {
     writeTaskJson(tempDir, { ...root, verified: true });
 
     // ── Start the board on its own scratch port ──
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
 
     // ── Staleness guard 2+3: served bundle must BE the built bundle ──
     const html = await (await fetch(`${BASE}/kanban`)).text();

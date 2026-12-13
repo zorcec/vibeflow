@@ -23,12 +23,11 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask, writeTaskJson } from "../../src/core/tasks.js";
 
-const PORT = 3962;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 
 const STALE_DIST_MSG =
   "dist/client/kanban-browser.js is older than the newest kanban source " +
@@ -63,7 +62,7 @@ describe("needs-attention renders as an icon on every surface (no pill)", () => 
   let context: BrowserContext;
   let page: Page;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let rootTaskId: string;
   let childTaskId: string;
   let preFlaggedTaskId: string;
@@ -152,11 +151,9 @@ describe("needs-attention renders as an icon on every surface (no pill)", () => 
       ],
     });
 
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
 
     const html = await (await fetch(`${BASE}/kanban`)).text();
     const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(

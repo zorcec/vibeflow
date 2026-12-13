@@ -18,12 +18,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import express from "express";
 import { createServer } from "node:http";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
+import { bootOnFreePort } from "../ports.js";
 
-const APP_PORT = 3905;
-const API_PORT = 3906;
-const APP_BASE = `http://localhost:${APP_PORT}`;
+// Ephemeral ports (ticket o870o58w): both used to be hardcoded, so a leftover
+// server from the previous lane failed this file with EADDRINUSE. Assigned in
+// `beforeAll` — the page HTML carries `__APP_PORT__` until then.
+let APP_PORT = 0;
+let API_PORT = 0;
 
 // ── A simulated Vite unbundled React 18+ page ─────────────────────────────────
 //
@@ -62,7 +64,7 @@ const VITE_APP_HTML = `<!DOCTYPE html>
         err.stack = [
           'Error: react-stack-top-frame',
           '    at jsxDEV (http://localhost:5173/node_modules/react/cjs/react-jsx-dev-runtime.development.js:100:10)',
-          '    at ' + componentName + ' (http://localhost:' + ${APP_PORT} + filePath + ':' + line + ':' + col + ')',
+          '    at ' + componentName + ' (http://localhost:' + __APP_PORT__ + filePath + ':' + line + ':' + col + ')',
           '    at renderWithHooks (http://localhost:5173/node_modules/react-dom/cjs/react-dom.development.js:999:10)',
         ].join('\\n');
         return err;
@@ -176,33 +178,46 @@ describe("Tier 2b — Vite unbundled source pointer (React 18+ _debugStack)", ()
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let apiInstance: ServeInstance;
+  let apiInstance: BootedBoard;
   let appServer: ReturnType<typeof createServer>;
+  let appBase = "";
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "proto-vite-source-pw-"));
 
     // Must start before the app server so the overlay script is available when
     // the browser loads the page.
-    apiInstance = await serve(undefined, { port: API_PORT, open: false, projectDir: tempDir });
+    apiInstance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    API_PORT = apiInstance.port;
 
+    // The fake Vite dev server binds its own ephemeral port, retried on a
+    // collided bind for the same reason `bootBoard` retries (ticket o870o58w).
     const appExpress = express();
     appExpress.get("/", (_req, res) => {
-      const html = VITE_APP_HTML.replace(
+      const html = VITE_APP_HTML.replaceAll("__APP_PORT__", String(APP_PORT)).replace(
         "</body>",
         `<script src="http://localhost:${API_PORT}/vibeflow-overlay.js" data-vibeflow-overlay></script></body>`,
       );
       res.type("html").send(html);
     });
-    appServer = createServer(appExpress);
-    await new Promise<void>(r => appServer.listen(APP_PORT, r));
+    const bootedApp = await bootOnFreePort(async (port) => {
+      const srv = createServer(appExpress);
+      await new Promise<void>((resolve, reject) => {
+        srv.once("error", reject);
+        srv.listen(port, resolve);
+      });
+      return srv;
+    });
+    APP_PORT = bootedApp.port;
+    appServer = bootedApp.value;
+    appBase = `http://localhost:${APP_PORT}`;
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     page = await context.newPage();
 
     guard = guardContext(context);
-    await page.goto(APP_BASE);
+    await page.goto(appBase);
     await waitForShadowRoot(page);
 
     await page.waitForFunction(() => {

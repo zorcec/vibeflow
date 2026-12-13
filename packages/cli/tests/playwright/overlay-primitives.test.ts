@@ -32,11 +32,11 @@ import { guardContext, type ErrorGuard } from "./error-guard";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { cn } from "@vibeflow-tools/ui/primitives";
 
-const PORT = 3988;
+/** Ephemeral, retried boot (ticket o870o58w) — assigned in `beforeAll`. */
+let PORT = 0;
 
 // The outer document redefines the SAME class names with loudly wrong
 // values and loads no Tailwind: any correct resolution inside the shadow
@@ -122,18 +122,18 @@ describe("Overlay utility subset isolation (P7.2)", () => {
   let browser: Browser;
   let context: BrowserContext;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let guard: ErrorGuard;
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "vf-util-subset-pw-"));
     writeFileSync(join(tempDir, "index.html"), HOSTILE_HTML);
-    instance = await serve(tempDir, {
-      port: PORT,
+    instance = await bootBoard(tempDir, {
       open: false,
       quiet: true,
       projectDir: tempDir,
     } as never);
+    PORT = instance.port;
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     guard = guardContext(context);

@@ -29,12 +29,14 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3971;
-const BASE = `http://localhost:${PORT}`;
-const API = `http://localhost:${PORT}/api/tasks`;
+// Ephemeral, retried boots (ticket o870o58w): both describes used to bind a
+// fixed port, so a server left over from the previous lane failed the file
+// with EADDRINUSE. Assigned in each `beforeAll`, read by the tests after.
+let PORT = 0;
+let BASE = "";
+let API = "";
 
 /** Enough review cards to overflow the column at the reported 720px height. */
 const REVIEW_CARD_COUNT = 15;
@@ -173,15 +175,17 @@ describe("kanban DnD with a real pointer (drag-abort regression)", () => {
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "dnd-real-pointer-"));
-    instance = await serve(undefined, {
-      port: PORT,
+    instance = await bootBoard(undefined, {
       open: false,
       projectDir: tempDir,
     });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `http://localhost:${PORT}/api/tasks`;
     for (let i = 0; i < REVIEW_CARD_COUNT; i++) {
       await createTask({
         title: `REVIEW CARD ${String(i).padStart(2, "0")}`,
@@ -311,11 +315,12 @@ describe("kanban DnD with a real pointer (drag-abort regression)", () => {
 describe("kanban DnD edge auto-scroll with a real pointer (d4814bb7)", () => {
   let browser: Browser;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
 
-  const PORT = 3972;
-  const BASE = `http://localhost:${PORT}`;
-  const API = `http://localhost:${PORT}/api/tasks`;
+  // Its own ephemeral port, not the previous describe's + 1.
+  let PORT = 0;
+  let BASE = "";
+  let API = "";
   const CARDS = 15;
 
   async function addTask(body: Record<string, unknown>): Promise<string> {
@@ -363,11 +368,13 @@ describe("kanban DnD edge auto-scroll with a real pointer (d4814bb7)", () => {
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "dnd-autoscroll-"));
-    instance = await serve(undefined, {
-      port: PORT,
+    instance = await bootBoard(undefined, {
       open: false,
       projectDir: tempDir,
     });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `http://localhost:${PORT}/api/tasks`;
     for (let i = 0; i < CARDS; i++) {
       await addTask({
         title: `SCROLL CARD ${String(i).padStart(2, "0")}`,

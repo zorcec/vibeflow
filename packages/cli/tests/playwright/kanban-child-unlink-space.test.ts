@@ -28,12 +28,11 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3984;
-const BASE = `http://localhost:${PORT}`;
-const API = `${BASE}/api/tasks`;
+let PORT = 0;
+let BASE = "";
+let API = "";
 
 describe("child-row Unlink only takes space while visible", () => {
   let browser: Browser;
@@ -41,7 +40,7 @@ describe("child-row Unlink only takes space while visible", () => {
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let parentId: string;
   let childId: string;
 
@@ -68,11 +67,10 @@ describe("child-row Unlink only takes space while visible", () => {
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "unlink-space-"));
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `${BASE}/api/tasks`;
     parentId = await createTask({
       title: "PARENT WITH UNLINK",
       status: "todo",

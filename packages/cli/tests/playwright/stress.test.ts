@@ -15,14 +15,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { WebSocket } from "ws";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask } from "../../src/core/tasks.js";
 
-const PORT = 3903;
-const BASE = `http://localhost:${PORT}`;
-const API = `http://localhost:${PORT}/api/tasks`;
-const WS_URL = `ws://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
+let API = "";
+let WS_URL = "";
 
 const STRESS_TASK_COUNT = 500;
 
@@ -32,11 +31,15 @@ describe("Stress: Kanban UI and WebSocket scalability", () => {
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "proto-stress-pw-"));
-    instance = await serve(undefined, { port: PORT, open: false, projectDir: tempDir });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `http://localhost:${PORT}/api/tasks`;
+    WS_URL = `ws://localhost:${PORT}`;
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

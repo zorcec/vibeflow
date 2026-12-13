@@ -18,13 +18,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { serve } from "../../src/server/server.js";
+import { bootOnFreePort } from "../ports.js";
 
 const AGENT = "pi-stream-test";
-
-function freePort(): number {
-  // Scratch range reserved for this work (never the owner's 3700).
-  return 41300 + Math.floor(Math.random() * 90);
-}
 
 interface Sink {
   socket: WebSocket;
@@ -111,8 +107,15 @@ describe("/api/stream — local board websockets", () => {
 
   beforeEach(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "stream-e2e-"));
-    port = freePort();
-    instance = await serve(undefined, { port, open: false, projectDir: tempDir });
+    // Not a fixed port and not a bare getFreePort(): the probe releases the
+    // port before `serve()` binds it, so a sibling file (or a server from the
+    // previous lane) can take it in the gap. A NEW port is asked for on every
+    // attempt and only EADDRINUSE is retried (ticket o870o58w).
+    const booted = await bootOnFreePort((p) =>
+      serve(undefined, { port: p, open: false, projectDir: tempDir }),
+    );
+    port = booted.port;
+    instance = booted.value;
     base = `http://127.0.0.1:${port}`;
     const agentSink = await connect(`ws://127.0.0.1:${port}/api/stream/agent`);
     agent = agentSink.socket;

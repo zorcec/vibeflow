@@ -35,10 +35,13 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const NEUTRAL_PORT = 3986;
-const HOSTILE_PORT = 3987;
+// Ephemeral, retried boots (ticket o870o58w): a fixed pair of ports collided
+// with a leftover `vibeflow serve -p <port>` from the previous lane, which
+// failed this file with EADDRINUSE in a commit that changed nothing here.
+let NEUTRAL_PORT = 0;
+let HOSTILE_PORT = 0;
 
 // Identical body markup on both hosts — the ONLY difference is the hostile
 // <style> block, which declares our token names on :root with loudly wrong
@@ -127,8 +130,8 @@ describe("Overlay token isolation on :host (P7.1)", () => {
   let browser: Browser;
   let context: BrowserContext;
   let tempDir: string;
-  let neutralInstance: ServeInstance;
-  let hostileInstance: ServeInstance;
+  let neutralInstance: BootedBoard;
+  let hostileInstance: BootedBoard;
   let guard: ErrorGuard;
 
   beforeAll(async () => {
@@ -140,18 +143,18 @@ describe("Overlay token isolation on :host (P7.1)", () => {
     mkdirSync(hostileDir);
     writeFileSync(join(neutralDir, "index.html"), NEUTRAL_HTML);
     writeFileSync(join(hostileDir, "index.html"), HOSTILE_HTML);
-    neutralInstance = await serve(neutralDir, {
-      port: NEUTRAL_PORT,
+    neutralInstance = await bootBoard(neutralDir, {
       open: false,
       quiet: true,
       projectDir: neutralDir,
     } as never);
-    hostileInstance = await serve(hostileDir, {
-      port: HOSTILE_PORT,
+    NEUTRAL_PORT = neutralInstance.port;
+    hostileInstance = await bootBoard(hostileDir, {
       open: false,
       quiet: true,
       projectDir: hostileDir,
     } as never);
+    HOSTILE_PORT = hostileInstance.port;
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     guard = guardContext(context);

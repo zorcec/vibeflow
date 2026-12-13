@@ -62,11 +62,13 @@ import { guardContext, type ErrorGuard } from "./error-guard";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const NEUTRAL_PORT = 3989;
-const HOSTILE_PORT = 3990;
+// Ephemeral, retried boots (ticket o870o58w): fixed ports collide with a
+// leftover server from the previous lane, which fails this file with
+// EADDRINUSE in a commit that changed nothing here.
+let NEUTRAL_PORT = 0;
+let HOSTILE_PORT = 0;
 
 // Identical body markup on both hosts — the ONLY difference is the hostile
 // <style> block. All three P7.3 vectors are present verbatim.
@@ -253,8 +255,8 @@ describe("Overlay hostile-host-CSS zero-visual-change guard (P7.3)", () => {
   let browser: Browser;
   let context: BrowserContext;
   let tempDir: string;
-  let neutralInstance: ServeInstance;
-  let hostileInstance: ServeInstance;
+  let neutralInstance: BootedBoard;
+  let hostileInstance: BootedBoard;
   let guard: ErrorGuard;
 
   beforeAll(async () => {
@@ -267,18 +269,18 @@ describe("Overlay hostile-host-CSS zero-visual-change guard (P7.3)", () => {
     writeFileSync(join(neutralDir, "index.html"), NEUTRAL_HTML);
     writeFileSync(join(hostileDir, "index.html"), HOSTILE_HTML);
     writeFileSync(join(hostileDir, "geometry.html"), HOSTILE_GEOMETRY_HTML);
-    neutralInstance = await serve(neutralDir, {
-      port: NEUTRAL_PORT,
+    neutralInstance = await bootBoard(neutralDir, {
       open: false,
       quiet: true,
       projectDir: neutralDir,
     } as never);
-    hostileInstance = await serve(hostileDir, {
-      port: HOSTILE_PORT,
+    NEUTRAL_PORT = neutralInstance.port;
+    hostileInstance = await bootBoard(hostileDir, {
       open: false,
       quiet: true,
       projectDir: hostileDir,
     } as never);
+    HOSTILE_PORT = hostileInstance.port;
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     guard = guardContext(context);

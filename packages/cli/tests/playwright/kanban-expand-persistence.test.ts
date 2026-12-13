@@ -15,17 +15,16 @@ import type { Browser, Page } from "playwright";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { getCurrentUserId, findTaskFilePath } from "../../src/core/tasks.js";
 import { writeConfig } from "../../src/core/config.js";
 
-const PORT = 3981;
-const BASE = `http://localhost:${PORT}`;
-const API = `${BASE}/api/tasks`;
+let PORT = 0;
+let BASE = "";
+let API = "";
 
 let tempDir: string;
-let instance: ServeInstance;
+let instance: BootedBoard;
 let browser: Browser;
 let page: Page;
 let guard: ErrorGuard;
@@ -71,14 +70,18 @@ describe("kanban per-user expand state (CLI)", () => {
   beforeAll(async () => {
     process.env.USER = "expand-user-a";
     tempDir = mkdtempSync(join(tmpdir(), "vibeflow-expand-"));
-    writeConfig(tempDir, { mode: "attach", port: PORT });
-    instance = await serve(undefined, {
-      port: PORT,
+    // Boot FIRST: the attach config below must name the port the board
+    // actually bound, and that port is ephemeral now (ticket o870o58w).
+    instance = await bootBoard(undefined, {
       open: false,
       projectDir: tempDir,
       _testToken: null,
       _testWorkspace: null,
     });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `${BASE}/api/tasks`;
+    writeConfig(tempDir, { mode: "attach", port: PORT });
     browser = await chromium.launch({ headless: true });
     page = await browser.newPage();
     guard = guardPage(page);

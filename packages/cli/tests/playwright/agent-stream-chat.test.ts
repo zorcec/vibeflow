@@ -17,13 +17,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { WebSocket } from "ws";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask } from "../../src/core/tasks.js";
 import { guardContext, type ErrorGuard } from "./error-guard";
 
-const PORT = 3967;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 const AGENT = "pi-pw-stream";
 
 describe("click an agent → live chat", () => {
@@ -31,7 +30,7 @@ describe("click an agent → live chat", () => {
   let context: BrowserContext;
   let page: Page;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let guard: ErrorGuard;
   let agent: WebSocket;
   const agentMessages: Array<Record<string, unknown>> = [];
@@ -45,7 +44,9 @@ describe("click an agent → live chat", () => {
       type: "Task",
       status: "todo",
     });
-    instance = await serve(undefined, { port: PORT, open: false, projectDir: tempDir });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
 
     // The agent attaches exactly as the adapter does: token in `hello`.
     agent = new WebSocket(`ws://localhost:${PORT}/api/stream/agent`);

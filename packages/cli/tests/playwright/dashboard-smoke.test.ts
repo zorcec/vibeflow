@@ -15,11 +15,10 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3902;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 
 describe("Dashboard smoke tests", () => {
   let browser: Browser;
@@ -27,14 +26,16 @@ describe("Dashboard smoke tests", () => {
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
 
   const consoleErrors: Array<{ type: string; text: string }> = [];
   const notFoundUrls: string[] = [];
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "proto-smoke-pw-"));
-    instance = await serve(undefined, { port: PORT, open: false, projectDir: tempDir });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

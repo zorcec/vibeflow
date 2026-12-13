@@ -9,12 +9,11 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3932;
-const BASE = `http://localhost:${PORT}`;
-const API = `http://localhost:${PORT}/api/tasks`;
+let PORT = 0;
+let BASE = "";
+let API = "";
 
 async function seedTask(
   title: string,
@@ -44,15 +43,14 @@ describe("Batch B — view modes + fit-screen (compact view)", () => {
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "proto-batchb-pw-"));
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `http://localhost:${PORT}/api/tasks`;
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({
       viewport: { width: 1440, height: 900 },

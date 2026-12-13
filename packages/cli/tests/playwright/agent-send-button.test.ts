@@ -19,14 +19,13 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask } from "../../src/core/tasks.js";
 import { guardContext, type ErrorGuard } from "./error-guard";
 import { openTaskByTitle } from "./kanban-helpers";
 
-const PORT = 3944;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 const SUBSCRIBERS_PATH = "/api/notifications/subscribers";
 const SUBSCRIBER_ID = "sub_pw_send";
 const AGENT = "pi-send";
@@ -37,7 +36,7 @@ describe("#5b send-to-agent button", () => {
   let context: BrowserContext;
   let page: Page;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let guard: ErrorGuard;
   let taskId: string;
   const registered: string[] = [];
@@ -87,7 +86,9 @@ describe("#5b send-to-agent button", () => {
       type: "Task",
       status: "todo",
     }).id;
-    instance = await serve(undefined, { port: PORT, open: false, projectDir: tempDir });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
 
     // Live follower with a status, both through the REAL routes.
     let res = await fetch(`${BASE}${SUBSCRIBERS_PATH}`, {

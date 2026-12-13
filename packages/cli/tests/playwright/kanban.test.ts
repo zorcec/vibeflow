@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { serve } from "../../src/server/server.js";
 import type { ServeInstance } from "../../src/server/server.js";
 import { getFreePort } from "../ports.js";
+import { CONTENT_WAIT_MS } from "./waits.js";
 import { guardContext, guardPage, type ErrorGuard } from "./error-guard";
 import {
   closePanelIfOpen,
@@ -729,6 +730,40 @@ describe("Kanban board", () => {
     wrapperTop: number;
     relationsTop: number;
   }> {
+    // Measure a SETTLED pane, never the first frame (ticket o870o58w).
+    //
+    // `openDetailsForTitle` only waits for the relations header, which React
+    // renders before the tiles block and the chip-row wrapper exist. The
+    // measurement used to run immediately after it, so under the gate's
+    // parallel load it sometimes read a half-rendered pane: `chipItems` 0, a
+    // 0px border for a rule that was styled a frame later, or a wrapper the
+    // pane had not appended yet — and the failing ASSERTION differed from run
+    // to run (the signature of a mid-render measurement, not of a broken
+    // layout). Waiting for the structural precondition first costs a frame in
+    // a healthy render and cannot hide a layout bug: every expectation below
+    // is still evaluated on the same measurement and still fails on a doubled,
+    // missing or mis-ordered rule.
+    await p.waitForFunction(
+      () => {
+        const pane = document.getElementById("dp-details-pane");
+        if (!pane) return false;
+        const relations = pane.querySelector(".relations-section");
+        // The tiles block is the pane's first child. NOTE: `#dp-meta-row` is
+        // deliberately NOT required — an EMPTY chip row renders no wrapper
+        // (its own spec asserts exactly that), so requiring it would hang the
+        // empty case. The with-content case needs it, and its own assertion
+        // (`chipItems > 0`) says so.
+        const tiles = pane.children[0];
+        return (
+          !!relations &&
+          !!tiles &&
+          typeof document.fonts?.status === "string" &&
+          document.fonts.status === "loaded"
+        );
+      },
+      undefined,
+      { timeout: CONTENT_WAIT_MS },
+    );
     return p.evaluate(() => {
       const num = (v: string) => {
         const n = parseFloat(v);
@@ -851,7 +886,11 @@ describe("Kanban board", () => {
     expect(rules.wrapperTop).toBeGreaterThan(rules.relationsTop);
     expect(rules.wrapperIsLast).toBe(true);
     await closePanelIfOpen(page);
-  });
+    // Budget, not assertion (ticket o870o58w): the four waits above
+    // (create → on board → open → settled pane) each cost real time on a
+    // gate-loaded box, and this spec's 15 s default was fully spent before
+    // the assertions ran. The expectations themselves are unchanged.
+  }, 60_000);
 
   it("796f13e5/6aa28fd6: empty chip row draws exactly one rule, never two or zero", async () => {
     const res = await fetch(API, {
@@ -876,7 +915,8 @@ describe("Kanban board", () => {
     expect(rules.relationsTopWidth).toBeGreaterThanOrEqual(1);
     expect(rules.zoneRules.length).toBe(1);
     await closePanelIfOpen(page);
-  });
+    // Same budget as its twin above (ticket o870o58w).
+  }, 60_000);
 
   it("keeps card icon controls right-aligned via flex spacer", async () => {
     const createRes = await fetch(API, {
@@ -2517,7 +2557,11 @@ describe("Kanban board", () => {
     expect(bannerStillGone).toBe(0);
     bannerGuard.assertNoErrors();
     await bannerContext.close();
-  });
+    // Budget, not assertion (ticket o870o58w): this spec opens a SECOND
+    // browser context and makes seven round trips, which measured 15.0 s —
+    // exactly vitest's default — while four lanes shared the box, so it timed
+    // out with nothing wrong. The dismissal assertion is unchanged.
+  }, 60_000);
 
   // ── Regression: modals must not close the task detail panel ──────────────
 
@@ -3114,7 +3158,7 @@ describe("Kanban board", () => {
         childId +
         "']",
     );
-    await childRow.waitFor({ state: "attached", timeout: 8_000 });
+    await childRow.waitFor({ state: "attached", timeout: CONTENT_WAIT_MS });
     await childRow.hover();
     await page.waitForTimeout(200);
 
@@ -3133,7 +3177,11 @@ describe("Kanban board", () => {
     };
     const parentLinks = childData.links?.filter((l) => l.type === "parent");
     expect(parentLinks ?? []).toHaveLength(0);
-  });
+    // Budget, not assertion (ticket o870o58w): this spec was the one that
+    // failed first under the 5-lane gate — its eight 15 s-worth of waits add up
+    // on a loaded box. Nothing below is loosened; the child row wait above is a
+    // content wait that now uses the shared budget.
+  }, 60_000);
 
   // ── Recursive delete (2-mode dialog) ──────────────────────────────────────
   it("recursive delete: 2-mode dialog, select recursive removes subtree", async () => {
@@ -3540,6 +3588,51 @@ describe("Task reference navigation", () => {
     );
   }
 
+  /**
+   * Click a task-ref anchor until the panel actually shows `want`.
+   *
+   * A click on a panel link can be SILENTLY LOST: the panel re-renders on live
+   * board updates, so `page.click(..., { force: true })` can resolve against an
+   * anchor that was detached before the browser dispatched the event. The
+   * `waitForSelector` before the click does not close that window — it only
+   * proves the anchor EXISTED. Under gate load this produced "panel never
+   * switched to Task Beta" after a click that never landed (ticket o870o58w),
+   * a different assertion failing on each attempt.
+   *
+   * So the click is retried against the CONDITION, not the clock: click, give
+   * the panel a bounded moment to switch, re-click if it did not. The final
+   * assertion is unchanged — the panel must show the referenced task.
+   */
+  async function clickUntilTitle(
+    selector: string,
+    want: string,
+    budgetMs = CONTENT_WAIT_MS,
+  ): Promise<void> {
+    const deadline = Date.now() + budgetMs;
+    for (;;) {
+      await page.waitForSelector(selector, { timeout: budgetMs });
+      await page.click(selector, { force: true }).catch(() => {});
+      const switched = await page
+        .waitForFunction(
+          (expected) =>
+            (document.getElementById("dp-title") as HTMLInputElement | null)
+              ?.value === expected,
+          want,
+          { timeout: 3_000 },
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+      if (switched) return;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `clicking ${selector} never moved the panel to "${want}" within ${budgetMs}ms`,
+        );
+      }
+    }
+  }
+
   it("renders a full task reference as a clickable link in description preview", async () => {
     // Open Task A
     await page.locator(`[data-task-id="${taskAId}"]`).click();
@@ -3561,35 +3654,22 @@ describe("Task reference navigation", () => {
     // open, which made the whole block order-dependent (it failed only when the
     // full suite ran, never in isolation).
     await openTaskDeepLinked(taskAId, "Task Alpha");
-    // Click the task-ref link to navigate to Task B.
+    // Click the task-ref link until the panel SHOWS Task B.
     //
-    // `force` skips only the STABILITY wait. Measured with DEBUG=pw:api: the
+    // `force` skips only the STABILITY wait: measured with DEBUG=pw:api, the
     // link resolves as visible and enabled, Playwright scrolls it into view,
     // and the "stable" check then never settles while the panel re-renders on
-    // live WS updates — so an ordinary click hangs until the test times out.
-    // The assertion below still proves the real outcome (the panel switches to
-    // Task Beta), so this does not weaken what the test proves.
-    await page.click(`a[data-task-ref="${taskBId}"]`, { force: true });
-
-    // Wait for the panel title to update to Task B
-    await page.waitForFunction(
-      () =>
-        (document.getElementById("dp-title") as HTMLInputElement | null)
-          ?.value === "Task Beta",
-      { timeout: 5_000 },
-    );
+    // live WS updates. The retry in clickUntilTitle covers the other half —
+    // a click that lands on a just-detached anchor and is silently lost. What
+    // the test proves is unchanged: the panel must switch to Task Beta.
+    await clickUntilTitle(`a[data-task-ref="${taskBId}"]`, "Task Beta");
   });
 
   it("shows back button after navigating via a task reference", async () => {
     // Deterministic start: open B directly, then navigate to it via A so the
     // back stack exists (the previous spec's state is not assumed).
     await openTaskDeepLinked(taskAId, "Task Alpha");
-    await page.waitForSelector(`a[data-task-ref="${taskBId}"]`, { timeout: 5_000 });
-    await page.click(`a[data-task-ref="${taskBId}"]`, { force: true });
-    await page.waitForFunction(
-      () => (document.getElementById("dp-title") as HTMLInputElement | null)?.value === "Task Beta",
-      { timeout: 10_000 },
-    );
+    await clickUntilTitle(`a[data-task-ref="${taskBId}"]`, "Task Beta");
     const backVisible = await page.isVisible("#dp-back");
     expect(backVisible).toBe(true);
     const backTitle = await page.getAttribute("#dp-back", "title");
@@ -3603,7 +3683,10 @@ describe("Task reference navigation", () => {
       () =>
         (document.getElementById("dp-title") as HTMLInputElement | null)
           ?.value === "Task Alpha",
-      { timeout: 5_000 },
+      // Content wait (ticket o870o58w): deliberately NOT retried — clicking
+      // "back" twice would pop two levels and fail for the wrong reason, so
+      // this one gets a load-tolerant budget instead of a retry loop.
+      { timeout: CONTENT_WAIT_MS },
     );
     // Back button should be gone after returning to the original task
     await page.waitForFunction(() => !document.getElementById("dp-back"), {
@@ -3661,24 +3744,10 @@ describe("Task reference navigation", () => {
     // in the DOM is silently lost, which then burns the assertion's timeout
     // (measured: instrumenting a round-trip before the click made this spec
     // pass every time). `force` skips only Playwright's stability wait.
-    await page.waitForSelector(`a[data-task-ref="${taskBId}"]`, { timeout: 5_000 });
-    await page.click(`a[data-task-ref="${taskBId}"]`, { force: true });
-    await page.waitForFunction(
-      () =>
-        (document.getElementById("dp-title") as HTMLInputElement | null)
-          ?.value === "Task Beta",
-      { timeout: 5_000 },
-    );
+    await clickUntilTitle(`a[data-task-ref="${taskBId}"]`, "Task Beta");
 
     // Jump B → A (second level)
-    await page.waitForSelector(`a[data-task-ref="${taskAId}"]`, { timeout: 5_000 });
-    await page.click(`a[data-task-ref="${taskAId}"]`, { force: true });
-    await page.waitForFunction(
-      () =>
-        (document.getElementById("dp-title") as HTMLInputElement | null)
-          ?.value === "Task Alpha",
-      { timeout: 5_000 },
-    );
+    await clickUntilTitle(`a[data-task-ref="${taskAId}"]`, "Task Alpha");
 
     // Back button should exist (history has 2 entries: A → B → A, so "back" goes to B)
     const backVisible = await page.isVisible("#dp-back");
@@ -3686,35 +3755,36 @@ describe("Task reference navigation", () => {
 
     // Clicking back should go to Task B. Wait for the button first, for the
     // same reason as the anchors above; `force` skips only the stability wait.
-    await page.waitForSelector("#dp-back", { timeout: 5_000 });
+    await page.waitForSelector("#dp-back", { timeout: CONTENT_WAIT_MS });
     await page.click("#dp-back", { force: true });
     await page.waitForFunction(
       () =>
         (document.getElementById("dp-title") as HTMLInputElement | null)
           ?.value === "Task Beta",
-      { timeout: 5_000 },
+      { timeout: CONTENT_WAIT_MS },
     );
 
     // Clicking back again should go to Task A
-    await page.waitForSelector("#dp-back", { timeout: 5_000 });
+    await page.waitForSelector("#dp-back", { timeout: CONTENT_WAIT_MS });
     await page.click("#dp-back", { force: true });
     await page.waitForFunction(
       () =>
         (document.getElementById("dp-title") as HTMLInputElement | null)
           ?.value === "Task Alpha",
-      { timeout: 5_000 },
+      { timeout: CONTENT_WAIT_MS },
     );
 
     // Back button should be gone now (empty history)
     await page.waitForFunction(() => !document.getElementById("dp-back"), {
       timeout: 2_000,
     });
-    // Four anchored waits of 5 s each ran inside vitest's 15 s default; on a
-    // loaded box (the full browser lane runs 42 specs) the LAST one had no
-    // budget left and the spec failed at 15.0 s against a condition that was
-    // merely slow, not wrong. Nothing here is loosened — the anchors are still
-    // exact, they just get room to arrive.
-  }, 40_000);
+    // Waits: the four anchors above were 5 s each, which measured the gate's
+    // load rather than the panel (ticket o870o58w — this spec failed under the
+    // 5-lane gate in a commit that touched nothing here, then passed alone).
+    // They use the shared CONTENT_WAIT_MS budget now, and this spec's own
+    // ceiling covers four of them plus the deep link. NOTHING here is
+    // loosened — every anchor still asserts the exact title/panel state.
+  }, 120_000);
 
   // ── Task reference navigation ──────────────────────────────────────────────
 });

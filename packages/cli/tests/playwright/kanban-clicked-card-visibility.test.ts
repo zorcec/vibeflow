@@ -29,12 +29,11 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3973;
-const BASE = `http://localhost:${PORT}`;
-const API = `${BASE}/api/tasks`;
+let PORT = 0;
+let BASE = "";
+let API = "";
 
 /** The owner's persisted panel width (`.vibeflow/settings.json`). */
 const WIDE_PANEL = 860;
@@ -56,7 +55,7 @@ interface CardProbe {
 describe("clicked card stays visible (aa9cf784)", () => {
   let browser: Browser;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let reviewTaskId: string;
 
   async function createTask(body: Record<string, unknown>): Promise<string> {
@@ -138,11 +137,10 @@ describe("clicked card stays visible (aa9cf784)", () => {
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "clicked-card-"));
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `${BASE}/api/tasks`;
     // Backlog tasks give the review column a column-3 position (x=888 at
     // 1440x900), which is what the panel covers.
     for (let i = 0; i < 3; i++) {

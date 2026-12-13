@@ -180,7 +180,13 @@ describe("hooks-package", () => {
       expect(paths).toContain(`dist/hooks/defaults/${file}`);
     }
     expect(paths.filter((p) => p.startsWith("src/"))).toEqual([]);
-  });
+    // Budget, not assertion (ticket o870o58w): `npm pack --dry-run` walks the
+    // built tree and spawns npm's own process, so it costs 3–5 s alone and
+    // 22.7 s MEASURED on a box running four lanes at once — over the old 20 s
+    // default, which failed this spec while the tarball was correct. Every
+    // expectation above is unchanged; a package that really dropped a file
+    // still fails here.
+  }, 120_000);
 
   it("installed declarations resolve from the package, not source", () => {
     const dts = readFileSync(join(pkgDir, "dist", "hooks.d.ts"), "utf-8");

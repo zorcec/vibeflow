@@ -18,15 +18,14 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import {
   readChangelogContent,
   parseChangelogSections,
 } from "../../src/core/changelog.js";
 
-const PORT = 3931;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 const LS_KEY = "vibeflow-last-seen-version";
 
 // Newest two versions from the real CLI changelog.
@@ -35,16 +34,14 @@ const TOP_VERSION = sections[0]?.version ?? "";
 const SECOND_VERSION = sections[1]?.version ?? "";
 
 let browser: Browser;
-let instance: ServeInstance;
+let instance: BootedBoard;
 let tempDir: string;
 
 beforeAll(async () => {
   tempDir = mkdtempSync(join(tmpdir(), "vf-changelog-pw-"));
-  instance = await serve(undefined, {
-    port: PORT,
-    open: false,
-    projectDir: tempDir,
-  });
+  instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+  PORT = instance.port;
+  BASE = `http://localhost:${PORT}`;
   browser = await chromium.launch();
 });
 

@@ -21,12 +21,11 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 
-const PORT = 3982;
-const BASE = `http://localhost:${PORT}`;
-const API = `${BASE}/api/tasks`;
+let PORT = 0;
+let BASE = "";
+let API = "";
 
 describe("a parented task is not a standalone card (parent/child view)", () => {
   let browser: Browser;
@@ -34,7 +33,7 @@ describe("a parented task is not a standalone card (parent/child view)", () => {
   let page: Page;
   let guard: ErrorGuard;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let parentId: string;
   let childId: string;
   let grandchildId: string;
@@ -78,11 +77,10 @@ describe("a parented task is not a standalone card (parent/child view)", () => {
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "child-not-standalone-"));
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
+    API = `${BASE}/api/tasks`;
     // Root in backlog; its child in todo; a grandchild in review. Every status
     // differs from its root's, which is the shape that used to leak a child out
     // as its own card.

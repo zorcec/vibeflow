@@ -18,14 +18,13 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { serve } from "../../src/server/server.js";
-import type { ServeInstance } from "../../src/server/server.js";
+import { bootBoard, type BootedBoard } from "./boot.js";
 import { createTask } from "../../src/core/tasks.js";
 import { guardContext, type ErrorGuard } from "./error-guard";
 import { attachLiveAgent, type LiveAgent } from "./live-agent";
 
-const PORT = 3941;
-const BASE = `http://localhost:${PORT}`;
+let PORT = 0;
+let BASE = "";
 const SUBSCRIBERS_PATH = "/api/notifications/subscribers";
 const STATUS_TEXT = "fixing the popover status line";
 
@@ -34,7 +33,7 @@ describe("#2 popover status line", () => {
   let context: BrowserContext;
   let page: Page;
   let tempDir: string;
-  let instance: ServeInstance;
+  let instance: BootedBoard;
   let guard: ErrorGuard;
   /** Sockets this spec attached — closed in afterAll (and after each read). */
   let live: LiveAgent[] = [];
@@ -84,11 +83,9 @@ describe("#2 popover status line", () => {
       type: "Task",
       status: "todo",
     });
-    instance = await serve(undefined, {
-      port: PORT,
-      open: false,
-      projectDir: tempDir,
-    });
+    instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
+    PORT = instance.port;
+    BASE = `http://localhost:${PORT}`;
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     page = await context.newPage();

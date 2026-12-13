@@ -16,6 +16,7 @@ import { WebSocket } from "ws";
 import { serve } from "../../src/server/server.js";
 import { createStreamAdapter } from "../../src/core/agents/stream-adapter.js";
 import { isolatedCliEnv } from "../e2e/spawn-isolated.js";
+import { bootOnFreePort } from "../ports.js";
 
 const STUB = `#!/usr/bin/env bash
 # Scripted "pi --mode rpc": strict JSONL out, one ack per command in, no model.
@@ -30,8 +31,6 @@ while IFS= read -r line; do
   echo '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"ack"}}'
 done
 `;
-
-const freePort = () => 41300 + Math.floor(Math.random() * 90);
 
 interface Sink {
   socket: WebSocket;
@@ -103,8 +102,17 @@ describe("streaming chat — the shipped adapter against a real board", () => {
     const stub = join(binDir, "pi");
     writeFileSync(stub, STUB, "utf8");
     chmodSync(stub, 0o755);
-    port = freePort();
-    instance = await serve(undefined, { port, open: false, projectDir: dir });
+    // No fixed port, and no bare getFreePort() either: the probe releases the
+    // port before `serve()` binds it, so a sibling integration file (or a
+    // server still shutting down in another lane) can take it in the gap and
+    // make this file throw EADDRINUSE in `beforeEach` (ticket o870o58w).
+    // `bootOnFreePort` asks for a NEW port on every attempt and retries only
+    // that collision.
+    const booted = await bootOnFreePort((p) =>
+      serve(undefined, { port: p, open: false, projectDir: dir }),
+    );
+    port = booted.port;
+    instance = booted.value;
   });
 
   afterEach(async () => {
