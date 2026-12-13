@@ -68,6 +68,8 @@ export {
   agentNameKey,
   agentNameError,
   agentErrorStatus,
+  agentAlreadyLiveRefusal,
+  liveAgentConflict,
   agentSchema,
   agentRowSchema,
   agentWithPresenceSchema,
@@ -97,6 +99,8 @@ export type {
   CreateAgentInput,
   UpdateAgentInput,
   AgentErrorCode,
+  AgentLiveRefusal,
+  LiveAgentHolder,
   FrontDoorCandidates,
   BoardBrief,
 } from "./agent-registry";

@@ -23,6 +23,8 @@ import type { WebSocket, WebSocketServer } from "ws";
 import {
   STREAM_AGENT_TTL_MS,
   STREAM_HEARTBEAT_MS,
+  agentNameKey,
+  liveAgentConflict,
   parseStreamAgentHello,
   parseStreamFramesBatch,
   parseStreamViewerInput,
@@ -104,7 +106,15 @@ export function createStreamSockets(
 ): StreamSockets {
   const store = new StreamStore();
   activeStore = store;
-  /** Live agent sockets. One registration may reconnect; the newest wins. */
+  /**
+   * Live agent sockets, keyed by the registration's agent id.
+   *
+   * NOT "the newest wins" (S12.2): a second registration for a name that is
+   * already live is REFUSED, so this map can only ever be written by the
+   * session that holds the name. See the `liveAgentConflict` guard in
+   * `attachAgent` — the rule lives in `@vibeflow-tools/shared` so the hosted
+   * twin cannot answer it differently.
+   */
   const agentSockets = new Map<string, WebSocket>();
   activeAgentSockets = agentSockets;
   /** Viewer sockets per chat, so a close can reach every reader. */
@@ -288,6 +298,44 @@ export function createStreamSockets(
         return;
       }
       const hello = parsed.value;
+      // ONE NAME, ONE LIVE SESSION (S12.2). Both maps key on AGENT ID, so a
+      // second registration under a name that is already live used to REPLACE
+      // the first socket in place: the first machine kept heartbeating into a
+      // connection nobody read, believed it was attached, and every click went
+      // to the second. The loser was never told. Refuse instead — and refuse
+      // BEFORE `registerAgent`, so a loser cannot refresh (or steal the token
+      // of) the row the winner is serving. The decision itself is shared code.
+      const nameKey = agentNameKey(hello.agent);
+      const holder = store.listAgents().find((row) => agentNameKey(row.agent) === nameKey);
+      const holderSocket = holder === undefined ? undefined : agentSockets.get(holder.agentId);
+      const conflict = liveAgentConflict({
+        // The BOARD's spelling: the refusal names the agent as it is listed.
+        name: holder?.agent ?? hello.agent,
+        holder:
+          holder === undefined || holderSocket === undefined
+            ? null
+            : {
+                harness: holder.harness,
+                ...(holder.pid !== undefined ? { pid: holder.pid } : {}),
+                lastSeen: holder.lastSeen,
+                socketOpen: holderSocket.readyState === 1,
+              },
+        now: Date.now(),
+        ttlMs: STREAM_AGENT_TTL_MS,
+        sameSocket: holderSocket === ws,
+      });
+      if (conflict !== null) {
+        // Named, not silent: a refusal the loser can act on (stop the other
+        // session, or present a different name). Nothing is registered, no chat
+        // is touched, and the holder keeps the row.
+        send(ws, { t: "error", ...conflict });
+        try {
+          ws.close();
+        } catch {
+          /* already gone */
+        }
+        return;
+      }
       const registration = store.registerAgent({
         agent: hello.agent,
         harness: hello.harness,

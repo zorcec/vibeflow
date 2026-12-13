@@ -35,7 +35,7 @@
  * deliberate override, and a dead holder's file is removed on read — a ghost can
  * never block a real attach.
  */
-import type { AgentErrorCode, AgentRole } from "@vibeflow-tools/shared";
+import { AGENT_ERROR_CODES, type AgentErrorCode, type AgentRole } from "@vibeflow-tools/shared";
 import {
   clearExtensionLock,
   readExtensionLock,
@@ -55,6 +55,7 @@ import { agentRefusalHint } from "./refusal-hint.js";
 import { listTasks } from "../tasks.js";
 import { agentNameKey } from "@vibeflow-tools/shared";
 import {
+  StreamRegistrationRefusedError,
   createStreamAdapter,
   type StreamAdapter,
   type StreamAdapterOptions,
@@ -283,6 +284,33 @@ export function registryRefusal(err: unknown): AgentRunRefusal | null {
 }
 
 /**
+ * Fall out of a registration the BOARD refused BY NAME, with its own code.
+ *
+ * `agents run` is not the authority on who may stream: the board is, and it
+ * already answers `AGENT_ALREADY_LIVE` when another machine is streaming under
+ * this name (S12.2). Passing that through unchanged is what makes the operator's
+ * one line name the actual fix ("that session holds the name") instead of
+ * `STREAM_ATTACH_FAILED` + "Is the board running?" — a true sentence about a
+ * board that is answering.
+ *
+ * ONLY the shared vocabulary's codes take this path. A code this build does not
+ * know (a newer board) stays a generic attach failure with its own message,
+ * rather than being cast into a type the compiler cannot hold.
+ */
+export function streamRefusal(err: unknown): AgentRunRefusal | null {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code !== "string") return null;
+  if (!(AGENT_ERROR_CODES as readonly string[]).includes(code)) return null;
+  return {
+    ok: false,
+    code: code as AgentErrorCode,
+    // The board's own sentence: it names which agent is live and from where.
+    message: err instanceof Error ? err.message : String(code),
+    suggestion: agentRefusalHint(code),
+  };
+}
+
+/**
  * Start the attach. Resolves once the board has acknowledged the registration.
  *
  * ORDER IS THE POINT: lock read → register/present the row → CLAIM the lock →
@@ -429,12 +457,26 @@ export async function startAgentRun(
     // A board that is not listening is a refusal, and it must not leave the
     // lock behind — that is the stale-lock-after-Ctrl-C bug in its other form.
     stop();
+    // THE BOARD'S OWN REFUSAL, AS ITSELF (S12.2): a live board that says
+    // `AGENT_ALREADY_LIVE` must not be reported as unreachable, and the operator
+    // must not be told to start a board that just answered.
+    const refused = streamRefusal(err);
+    if (refused !== null) return refused;
+    const named =
+      err instanceof StreamRegistrationRefusedError ? err : null;
     return {
       ok: false,
       code: "STREAM_ATTACH_FAILED",
-      message: err instanceof Error ? err.message : String(err),
+      message:
+        named === null
+          ? err instanceof Error
+            ? err.message
+            : String(err)
+          : `the board refused this registration: ${named.code} — ${named.message}`,
       suggestion:
-        "Is the board running? Start it with `vibeflow serve`, then run this again.",
+        named === null
+          ? "Is the board running? Start it with `vibeflow serve`, then run this again."
+          : "The board answered, so it is running — fix what the refusal names, then run this again.",
     };
   }
 

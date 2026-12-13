@@ -7,6 +7,7 @@
 - Reviewed: 2026-12-13 (the row's `settings.notify.filter` is now ON THE WIRE as `notificationFilter`, derived on both surfaces from the same shared reader and `null` when the row stores none — a follower's precedence cannot tell "the board said nothing" from "the board said the default" if a default is substituted here; item 6, decision unchanged, ticket o9mauj2m0wi5u9q2ib6uicgn)
 - Reviewed: 2026-12-13 (create-time defaults are part of the contract: `notify` now defaults BY ROLE in the SHARED module, `defaultNotifyForRole` — a worker is created muted, the orchestrator woken — because the local writer applied a flat `true` while the hosted route defaulted by role, so one act produced two rows on two surfaces; item 6, decision unchanged, ticket d4ma9souslh44k6c7dy6wqh8)
 - Reviewed: 2026-12-13 (the registry document now ALSO carries the board's BRIEF — the standing instructions, authored on the board and injected once at session start (P5-1). Item 7 is unchanged and now says so explicitly: a brief is an ARTIFACT that is read, not a message that is sent, so it adds no recipient, no queue and no delivery. Every registry writer now SPREADS the document instead of rebuilding `{version, agents}`, because a rebuilt document silently deleted the authored brief; item 6, decision unchanged, ticket kw31rp8c2qnxxbutwon0ls6i)
+- Reviewed: 2026-12-13 (item 3 now covers the SOCKET, not just the row: a name that is ALREADY LIVE is refused `409 AGENT_ALREADY_LIVE` and the FIRST session keeps it, decided once in `liveAgentConflict` so the local board and the hosted ws service cannot answer differently; item 3, decision unchanged, ticket gd138fcr)
 - Reviewed: 2026-12-12
 - Decided by: owner (epic a7omn95kthrhx8nm3ef4s1hv)
 
@@ -46,6 +47,13 @@ record a human reads. So the model is inverted instead.
    all — empty after normalisation, over the limit, control characters — is a
    different fact and carries `AGENT_NAME_INVALID` (422): nothing is taken, so a
    conflict code would name the wrong fix.
+   The identifier rule also governs the SOCKET, which is where it was missing:
+   a second session that presents a name that is ALREADY LIVE is refused
+   `AGENT_ALREADY_LIVE` (409) and the FIRST socket keeps the row, decided once in
+   `liveAgentConflict` so both surfaces answer identically. Last-wins would let
+   any machine take an agent over by reconnecting, and the loser — still
+   heartbeating into a connection nobody reads — was never told. The name is
+   freed by a closed socket or an expired heartbeat, never by a rival.
 4. **One orchestrator per board.** Creating a second is refused
    (`ORCHESTRATOR_EXISTS`). Changing the front door is a PROMOTION that demotes
    the previous orchestrator in the same write — a swap, never a gap, never two.
@@ -102,3 +110,4 @@ ADR-0022 and must not contradict items 1–8 here.
 
 - Pins: `packages/shared/src/__tests__/agent-registry.test.ts`
 - Pins: `packages/cli/tests/unit/agent-registry.test.ts`
+- Pins: `packages/cli/tests/integration/stream-agent-identity.test.ts` (one name, one live session — local board)

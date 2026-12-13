@@ -108,6 +108,16 @@ export const AGENT_ERROR_CODES = [
   "AGENT_NOT_FOUND",
   /** Removal is manual and only for inactive agents: stop it first. */
   "AGENT_STREAMING",
+  /**
+   * A SECOND session tried to stream under a name that is ALREADY LIVE.
+   *
+   * `AGENT_NAME_TAKEN` is about a ROW (two agents on a board); this is about a
+   * SOCKET (two machines streaming as one agent right now). They are different
+   * refusals with different fixes, so they are different codes — the second one
+   * names the session that holds the name instead of an identifier collision
+   * that does not exist.
+   */
+  "AGENT_ALREADY_LIVE",
   /** `claim_next_task(override:false)` on someone else's ticket. */
   "ASSIGNED_TO_OTHER",
 ] as const;
@@ -129,12 +139,115 @@ export const AGENT_ERROR_STATUS: Readonly<Record<AgentErrorCode, number>> = {
   ORCHESTRATOR_EXISTS: 409,
   AGENT_NOT_FOUND: 404,
   AGENT_STREAMING: 409,
+  AGENT_ALREADY_LIVE: 409,
   ASSIGNED_TO_OTHER: 409,
 };
 
 /** The HTTP status for a registry refusal. Never a surface's own choice. */
 export function agentErrorStatus(code: AgentErrorCode): number {
   return AGENT_ERROR_STATUS[code];
+}
+
+/**
+ * ONE NAME, ONE LIVE SESSION — the identity rule the SOCKET enforces (S12.2).
+ *
+ * The unique index on `(boardId, lower(name))` separates two agents on PAPER.
+ * It says nothing about who is streaming under that name right now, and both
+ * surfaces keyed their socket maps by AGENT ID — so a second registration for a
+ * live name silently REPLACED the first in place. The first machine kept
+ * heartbeating into a socket nobody read any more, still believed it was
+ * attached, and every human click went to the second machine. The loser was
+ * never told.
+ *
+ * THE RULE: the SECOND registration is REFUSED and the FIRST socket keeps the
+ * row. Last-wins would let any machine take an agent over by reconnecting, and
+ * a name is this board's routing key — chat, `delegate_task` and the front-door
+ * chip all resolve it — so a silent takeover is a routing decision nobody made.
+ *
+ * THE ESCAPE HATCHES, because a name must never be locked out for ever:
+ *  - the SAME connection saying `hello` twice is the same agent, not a second
+ *    one (idempotent);
+ *  - a socket that is no longer OPEN cannot be talking to the board, so its
+ *    name is free (a half-closed transport is not a present agent);
+ *  - a registration whose last heartbeat is older than the TTL is expired by
+ *    the same rule that already ends its chats (presence is a socket AND a
+ *    heartbeat, ADR-0008 item 2) — a crashed laptop does not hold its name.
+ *
+ * Both surfaces call {@link liveAgentConflict} and cannot disagree about the
+ * decision, only about where they look the holder up.
+ *
+ * Governed by `docs/decisions/0008-agents-are-board-rows.md` item 3 (a name is
+ * an identifier) and item 2 (presence is computed, never stored).
+ */
+export interface LiveAgentHolder {
+  /** The harness that reported itself, when it did (`pi`, `hosted`, `custom`). */
+  harness?: string | null | undefined;
+  /** The process holding the name, when it reported one. */
+  pid?: number | null | undefined;
+  /** The registration's last heartbeat, epoch ms. */
+  lastSeen: number;
+  /** `socket.readyState === OPEN` at the moment of the second `hello`? */
+  socketOpen: boolean;
+}
+
+/** A live-name refusal, ready to be sent as an `error` frame. */
+export interface AgentLiveRefusal {
+  code: "AGENT_ALREADY_LIVE";
+  message: string;
+}
+
+/**
+ * The sentence the LOSER reads: who holds the name, and that it still does.
+ *
+ * "From where" is answered only with facts the registration actually carried —
+ * a harness and a pid, never a guess at a hostname or an IP the agent never
+ * sent. One copy of these words: two copies is two explanations, and one of
+ * them is always the stale one.
+ */
+export function agentAlreadyLiveRefusal(
+  name: string,
+  holder?: Pick<LiveAgentHolder, "harness" | "pid"> | null,
+): AgentLiveRefusal {
+  const harness = holder?.harness?.trim();
+  const pid = typeof holder?.pid === "number" ? `pid ${holder.pid}` : null;
+  const from = [
+    harness !== undefined && harness !== "" ? `harness ${harness}` : null,
+    pid,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(", ");
+  return {
+    code: "AGENT_ALREADY_LIVE",
+    message:
+      `"${name}" is already streaming on this board` +
+      `${from === "" ? "" : ` from ${from}`}. ` +
+      "One name is one agent: that session keeps the name, and this registration was refused.",
+  };
+}
+
+/**
+ * Does a second registration for `name` collide with a live session? `null`
+ * when the name is free — including the three escape hatches in the doc above.
+ *
+ * `name` is the spelling the BOARD holds (the row's), so the refusal names the
+ * agent as the board lists it rather than as the loser typed it.
+ */
+export function liveAgentConflict(input: {
+  name: string;
+  holder: LiveAgentHolder | null | undefined;
+  /** Now, epoch ms — passed in so a test can move time without waiting. */
+  now: number;
+  /** The registration TTL the sweep already uses (`STREAM_AGENT_TTL_MS`). */
+  ttlMs: number;
+  /** The `hello` arrived on the connection that already holds the name. */
+  sameSocket: boolean;
+}): AgentLiveRefusal | null {
+  const { name, holder, now, ttlMs, sameSocket } = input;
+  if (holder === null || holder === undefined) return null;
+  if (sameSocket) return null;
+  if (!holder.socketOpen) return null;
+  if (now - holder.lastSeen > ttlMs) return null;
+  return agentAlreadyLiveRefusal(name, holder);
 }
 
 export const agentSettingsSchema = z.record(z.string(), z.unknown());

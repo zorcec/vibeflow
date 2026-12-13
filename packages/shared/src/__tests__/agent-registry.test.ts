@@ -6,11 +6,13 @@ import {
   AGENT_NAME_MAX,
   AGENT_ROLES,
   AGENT_WIRE_FIELDS,
+  agentAlreadyLiveRefusal,
   agentErrorStatus,
   agentNameError,
   agentNameKey,
   agentWithPresenceSchema,
   compareAgentsForList,
+  liveAgentConflict,
   createAgentSchema,
   notificationFilterFromSettings,
   parseAgentNotificationFilter,
@@ -71,6 +73,7 @@ describe("the stored row has no presence", () => {
     expect(AGENT_ERROR_CODES).toContain("ORCHESTRATOR_EXISTS");
     expect(AGENT_ERROR_CODES).toContain("ASSIGNED_TO_OTHER");
     expect(AGENT_ERROR_CODES).toContain("AGENT_NAME_INVALID");
+    expect(AGENT_ERROR_CODES).toContain("AGENT_ALREADY_LIVE");
   });
 
   it("decides ONE status per refusal code (item 6)", () => {
@@ -83,6 +86,7 @@ describe("the stored row has no presence", () => {
       ORCHESTRATOR_EXISTS: 409,
       AGENT_NOT_FOUND: 404,
       AGENT_STREAMING: 409,
+      AGENT_ALREADY_LIVE: 409,
       ASSIGNED_TO_OTHER: 409,
     });
     for (const code of AGENT_ERROR_CODES) {
@@ -314,5 +318,106 @@ describe("the board brief — an artifact of the board, not a message (P5-1)", (
     const long = "x".repeat(BOARD_BRIEF_MAX_CHARS + 50);
     const normalized = normalizeBoardBriefText(long);
     expect(normalized).toHaveLength(BOARD_BRIEF_MAX_CHARS);
+  });
+});
+
+describe("one name, one LIVE session (S12.2)", () => {
+  const TTL = 90_000;
+  const NOW = 1_000_000_000;
+
+  it("refuses a SECOND registration for a name a live socket holds", () => {
+    const refusal = liveAgentConflict({
+      name: "Ada",
+      holder: { harness: "pi", pid: 1479, lastSeen: NOW - 1_000, socketOpen: true },
+      now: NOW,
+      ttlMs: TTL,
+      sameSocket: false,
+    });
+    expect(refusal?.code).toBe("AGENT_ALREADY_LIVE");
+    // Which agent is live, and from where — only facts the holder reported.
+    expect(refusal?.message).toContain('"Ada"');
+    expect(refusal?.message).toContain("harness pi");
+    expect(refusal?.message).toContain("pid 1479");
+    // …and that the FIRST session keeps the name: the loser is told, not left
+    // believing it is attached.
+    expect(refusal?.message).toContain("keeps the name");
+  });
+
+  it("names no holder facts it was never given", () => {
+    const refusal = liveAgentConflict({
+      name: "Ada",
+      holder: { lastSeen: NOW, socketOpen: true },
+      now: NOW,
+      ttlMs: TTL,
+      sameSocket: false,
+    });
+    expect(refusal?.message).not.toContain("harness");
+    expect(refusal?.message).not.toContain("pid");
+    expect(refusal?.message).not.toMatch(/undefined|null/);
+  });
+
+  it("lets the SAME connection say hello again — one socket is one agent", () => {
+    expect(
+      liveAgentConflict({
+        name: "Ada",
+        holder: { harness: "pi", lastSeen: NOW, socketOpen: true },
+        now: NOW,
+        ttlMs: TTL,
+        sameSocket: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("frees the name when the transport is gone — presence is not a row", () => {
+    // A half-closed socket cannot be streaming; blocking on it would lock the
+    // name out of the machine that can actually serve it.
+    expect(
+      liveAgentConflict({
+        name: "Ada",
+        holder: { lastSeen: NOW, socketOpen: false },
+        now: NOW,
+        ttlMs: TTL,
+        sameSocket: false,
+      }),
+    ).toBeNull();
+  });
+
+  it("frees the name of a registration that stopped heartbeating (the TTL)", () => {
+    // The same TTL that already ends this agent's chats: a crashed laptop must
+    // not hold its name forever.
+    expect(
+      liveAgentConflict({
+        name: "Ada",
+        holder: { lastSeen: NOW - TTL - 1, socketOpen: true },
+        now: NOW,
+        ttlMs: TTL,
+        sameSocket: false,
+      }),
+    ).toBeNull();
+    // …and one heartbeat inside the window still holds it.
+    expect(
+      liveAgentConflict({
+        name: "Ada",
+        holder: { lastSeen: NOW - TTL, socketOpen: true },
+        now: NOW,
+        ttlMs: TTL,
+        sameSocket: false,
+      })?.code,
+    ).toBe("AGENT_ALREADY_LIVE");
+  });
+
+  it("says nothing about a name nobody holds", () => {
+    expect(
+      liveAgentConflict({ name: "Ada", holder: null, now: NOW, ttlMs: TTL, sameSocket: false }),
+    ).toBeNull();
+  });
+
+  it("the refusal builder is the ONLY wording — both surfaces send this", () => {
+    expect(agentAlreadyLiveRefusal("Bo", { harness: "pi", pid: 7 })).toEqual({
+      code: "AGENT_ALREADY_LIVE",
+      message:
+        '"Bo" is already streaming on this board from harness pi, pid 7. ' +
+        "One name is one agent: that session keeps the name, and this registration was refused.",
+    });
   });
 });

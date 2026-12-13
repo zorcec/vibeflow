@@ -44,6 +44,8 @@ export const AGENT_REFUSAL_HINT: Readonly<Record<AgentErrorCode, string>> = {
     "`vibeflow agents list` shows the names this board knows — a name resolves on THIS board, never across boards.",
   AGENT_STREAMING:
     "Removal is manual and for inactive agents only: stop it (Ctrl-C in the agent's terminal), then remove it.",
+  AGENT_ALREADY_LIVE:
+    "One name is one agent: `vibeflow agents list` shows the session that holds it — stop that one (Ctrl-C in its terminal) or present a different `--name` here.",
   ASSIGNED_TO_OTHER:
     "That ticket already has an owner: pass `override` to claim it deliberately, or reassign the ticket first.",
 };

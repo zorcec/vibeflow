@@ -39,10 +39,12 @@ import {
   extensionLockPath,
   readExtensionLock,
 } from "../../src/pi-extension/lock.js";
-import type {
-  StreamAdapter,
-  StreamAdapterOptions,
+import {
+  StreamRegistrationRefusedError,
+  type StreamAdapter,
+  type StreamAdapterOptions,
 } from "../../src/core/agents/stream-adapter.js";
+import { AGENT_REFUSAL_HINT } from "../../src/core/agents/refusal-hint.js";
 
 let projectDir: string;
 let printed: string[];
@@ -221,6 +223,71 @@ describe("agents run — clean exit", () => {
     // The row survives a board that was not listening: registering an agent is
     // not the same act as attaching one.
     expect(listAgents(projectDir).map((a) => a.name)).toEqual(["Ada"]);
+  });
+});
+
+describe("agents run — a registration the BOARD refused (S12.2)", () => {
+  /** An adapter whose `start()` rejects with the board's own refusal. */
+  function refusing(code: string, message: string) {
+    return {
+      createAdapter: (options: StreamAdapterOptions) => {
+        adapters.push(options);
+        return {
+          start: async () => {
+            throw new StreamRegistrationRefusedError(code, message);
+          },
+          stop: () => {
+            stopped += 1;
+          },
+          framesSent: () => 0,
+          sessionRunning: () => false,
+        };
+      },
+      print: (line: string) => printed.push(line),
+      printBrief: (text: string) => briefs.push(text),
+    };
+  }
+
+  it("exits with the NAMED refusal instead of 'the board is not running'", async () => {
+    const message =
+      '"Ada" is already streaming on this board from harness pi, pid 4242. ' +
+      "One name is one agent: that session keeps the name, and this registration was refused.";
+    const result = await run(
+      { name: "Ada", deps: refusing("AGENT_ALREADY_LIVE", message) },
+      false,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    // The board's code travels unchanged — the same code the hosted route
+    // answers, so a script can switch on ONE vocabulary.
+    expect(result.code).toBe("AGENT_ALREADY_LIVE");
+    // The board's sentence names which agent is live; nothing is re-explained.
+    expect(result.message).toBe(message);
+    expect(result.suggestion).toBe(AGENT_REFUSAL_HINT.AGENT_ALREADY_LIVE);
+    // A LIVE board must not be described as unreachable, and the operator must
+    // not be told to start a board that just answered.
+    expect(result.suggestion).not.toContain("Is the board running");
+    // Clean exit: the claim is released and the socket is stopped, so the
+    // operator's next attempt starts from nothing rather than from a stale lock.
+    expect(existsSync(extensionLockPath(projectDir))).toBe(false);
+    expect(stopped).toBe(1);
+  });
+
+  it("a code this build does not know stays a generic attach failure, naming the board's code", async () => {
+    const result = await run(
+      { name: "Ada", deps: refusing("STREAM_FORBIDDEN", "invalid token") },
+      false,
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("STREAM_ATTACH_FAILED");
+    // The reason is preserved — and the suggestion no longer accuses the board
+    // of not running, because it answered.
+    expect(result.message).toContain("STREAM_FORBIDDEN");
+    expect(result.message).toContain("invalid token");
+    expect(result.suggestion).not.toContain("Is the board running");
+    expect(existsSync(extensionLockPath(projectDir))).toBe(false);
   });
 });
 

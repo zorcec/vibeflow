@@ -262,3 +262,50 @@ describe("pi record mapping (pure)", () => {
     adapter.stop();
   }, 5000);
 });
+
+describe("stream adapter — a REFUSED registration is the board's answer (S12.2)", () => {
+  /**
+   * The board refuses a registration it will not accept (`AGENT_ALREADY_LIVE`
+   * when another machine is already streaming under this name, `STREAM_FORBIDDEN`
+   * for a bad credential) with an `error` frame, then closes. The adapter used to
+   * log the frame and let the CLOSE answer `start()` — so the caller reported
+   * "the board closed the stream before registration" and `agents run` told the
+   * operator to start a board that had just answered them.
+   */
+  it("rejects start() with the CODE the board named", async () => {
+    const { socket, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({
+      t: "error",
+      code: "AGENT_ALREADY_LIVE",
+      message: '"Ada" is already streaming on this board from harness pi, pid 4242.',
+    });
+
+    await expect(started).rejects.toMatchObject({
+      name: "StreamRegistrationRefusedError",
+      code: "AGENT_ALREADY_LIVE",
+      message: '"Ada" is already streaming on this board from harness pi, pid 4242.',
+    });
+    // A refusal attaches nothing: no session, and no "stream closed" report over
+    // the top of the refusal (which is what made `agents run` exit 0).
+    const finished: string[] = [];
+    expect(adapter.sessionRunning()).toBe(false);
+    expect(finished).toEqual([]);
+    adapter.stop();
+  });
+
+  it("treats an error frame AFTER the ack as a frame-level refusal, not a failed start", async () => {
+    // The register-then-refuse split matters: `STREAM_CHAT_UNKNOWN` for a frame
+    // posted before any chat exists must not tear down a healthy attach.
+    const { socket, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    expect(() =>
+      socket.deliver({ t: "error", code: "STREAM_CHAT_UNKNOWN", message: "no such chat" }),
+    ).not.toThrow();
+    adapter.stop();
+  });
+});

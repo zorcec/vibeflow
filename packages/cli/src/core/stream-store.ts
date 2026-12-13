@@ -172,6 +172,12 @@ export class StreamStore {
       existing.harness = input.harness;
       existing.taskId = input.taskId;
       existing.capabilities = capabilities;
+      // THE PROCESS HOLDING THE NAME IS THE ONE THAT JUST SAID HELLO. Without
+      // this, a restart with a new pid kept the OLD pid on the row for ever —
+      // and the pid is what the `AGENT_ALREADY_LIVE` refusal names, so the
+      // second machine would be told to stop a process that no longer exists
+      // (S12.2).
+      if (input.pid !== undefined) existing.pid = input.pid;
       return { agentId: existing.agentId, ttlMs: STREAM_AGENT_TTL_MS };
     }
     const agentId = `ags_${randomUUID().replace(/-/g, "").slice(0, 20)}`;

@@ -73,6 +73,26 @@ export interface StreamAdapterOptions {
   onFinished?: (reason: string) => void;
 }
 
+/**
+ * A BOARD'S NAMED REFUSAL OF THE REGISTRATION (S12.2 and friends).
+ *
+ * The board answers a `hello` it will not accept with `{t:"error",code,message}`
+ * and closes. That is a DECISION, not a transport hiccup, so it must reach the
+ * caller as itself: `start()` used to reject with whatever the close produced
+ * ("the board closed the stream before registration"), which `agents run`
+ * reported as `STREAM_ATTACH_FAILED` + "Is the board running?" — the wrong
+ * diagnosis for a live board that has just told the operator, by name, that
+ * somebody else holds this agent.
+ */
+export class StreamRegistrationRefusedError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "StreamRegistrationRefusedError";
+    this.code = code;
+  }
+}
+
 export interface StreamAdapter {
   /** Resolves once the server has acknowledged the registration. */
   start(): Promise<void>;
@@ -118,7 +138,12 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
   let pending: StreamFrameInput[] = [];
   let pendingBytes = 0;
   let stopped = false;
+  /** Resolves `start()`; cleared once the board acknowledges the registration. */
   let registered: (() => void) | null = null;
+  /** Rejects `start()` with the board's OWN refusal (see the class above). */
+  let refuseRegistration: ((code: string, message: string) => void) | null = null;
+  /** True once the board refused; the close that follows is not a shutdown. */
+  let refusedRegistration = false;
 
   const refreshFollower = options.refreshFollower ?? (async () => {
     if (options.follower === undefined) return;
@@ -259,6 +284,14 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
     }
     if (body.t === "error") {
       log(`board refused: ${body.code} ${body.message}`);
+      // BEFORE the ack, an error frame IS the answer to `start()`: the board has
+      // decided this session may not attach (e.g. `AGENT_ALREADY_LIVE` — another
+      // machine is streaming under this name). Surface it as the named refusal
+      // instead of letting the close read as a dead board.
+      if (registered !== null) {
+        refusedRegistration = true;
+        refuseRegistration?.(body.code, body.message);
+      }
     }
   };
 
@@ -278,6 +311,10 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
         clearTimeout(timer);
         settle(resolve);
       };
+      refuseRegistration = (code, message) => {
+        clearTimeout(timer);
+        settle(() => reject(new StreamRegistrationRefusedError(code, message)));
+      };
       // The socket may ALREADY be open (constructed a tick earlier): say hello
       // now instead of waiting for an `open` event that already fired.
       if (socketOpen) hello?.();
@@ -287,7 +324,11 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
         // Closing BEFORE registration is a failed attach, not a finished chat:
         // report it instead of leaving `start()` pending for ever.
         settle(() => reject(new Error("the board closed the stream before registration")));
-        if (!stopped) {
+        // A refused registration is NOT a finished session: the caller turns the
+        // refusal into the operator's one line and exits. Firing `onFinished`
+        // here would report "stream closed" (and, in `agents run`, exit 0) over a
+        // refusal that did not attach anything.
+        if (!stopped && !refusedRegistration) {
           killSession();
           options.onFinished?.("closed");
         }
