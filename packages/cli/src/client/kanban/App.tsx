@@ -26,6 +26,7 @@ import {
   diffTaskFields,
   verifyFoldedIntoStatusMove,
   filterTasksByQuery,
+  formatBoardTitle,
   matchesTaskTypeFilter,
   shouldAutoOpenSettings,
   markOnboarded,
@@ -84,6 +85,11 @@ const CLI_VERSION =
 const CURRENT_USER_ID =
   (window as unknown as { __VIBEFLOW_USER__?: string }).__VIBEFLOW_USER__ ||
   "local-viewer";
+// SAFETY: __VIBEFLOW_DEV__ is injected by the CLI server into the dev-mode
+// kanban HTML only — production shells omit it. Drives the tab-title suffix.
+const IS_DEV_BOARD =
+  (window as unknown as { __VIBEFLOW_DEV__?: boolean }).__VIBEFLOW_DEV__ ??
+  false;
 
 
 function OnlineModeOverlay({ onClose }: { onClose?: () => void }) {
@@ -536,6 +542,14 @@ function BoardApp() {
   React.useEffect(() => {
     applyInitialTheme();
   }, []);
+
+  // Tab title mirrors the header project name (project-first so truncated
+  // tabs keep the unique part visible). Runs on every projectName change:
+  // the "Proto Board" default titles the first paint, then loadMeta()
+  // retitles once /api/project answers.
+  React.useEffect(() => {
+    document.title = formatBoardTitle(projectName, { dev: IS_DEV_BOARD });
+  }, [projectName]);
 
   // First-run tour (ticket eajggnmjdyq226kzfn7yk3mw): a fresh board with
   // no tasks opens settings automatically so the review-gate defaults

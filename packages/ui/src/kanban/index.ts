@@ -68,6 +68,7 @@ export {
   computeReorder,
   maxSortKey,
   computeBackfillPlan, // one-time sortKey backfill planner (see docs/plans/sortkey-fix.md)
+  formatBoardTitle, // kanban browser tab title (project-first)
 } from "./utils";
 export type { ReorderPatch, ReorderResult, BackfillTask } from "./utils";
 
