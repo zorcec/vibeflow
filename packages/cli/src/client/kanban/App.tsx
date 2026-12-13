@@ -46,6 +46,7 @@ import { DeleteConfirmDialog } from "@vibeflow-tools/ui/kanban";
 import {
   AgentStreamChat,
   openStreamChat,
+  queuedTicketCount,
   useFrontDoorAgent,
 } from "@vibeflow-tools/ui/kanban";
 import type { ChatTransport } from "@vibeflow-tools/ui/kanban";
@@ -1865,6 +1866,20 @@ function BoardApp() {
   // null whenever the board has not chosen one (the Watching badge then applies).
   const frontDoor = useFrontDoorAgent({ endpoint: "/api/v0/agents" });
 
+  /**
+   * "Queued N tickets" (P2-2, hpgyflru9hi11qvlin9g3nx6) — counted from the task
+   * list this board already holds, ONCE per data read.
+   *
+   * Memoised on `[tasks, agent]` on purpose: deriving it while rendering would
+   * recount on every streamed token and WS patch (the panel would blink), and a
+   * fetch would be a second source of truth for a fact the board already knows.
+   */
+  const streamAgentName = streamChat?.agent ?? null;
+  const queuedForStream = React.useMemo(
+    () => (streamAgentName === null ? 0 : queuedTicketCount(tasks, streamAgentName)),
+    [tasks, streamAgentName],
+  );
+
   const closeAgentChat = React.useCallback(() => {
     chatTransport?.close();
     setStreamChat(null);
@@ -2214,6 +2229,7 @@ function BoardApp() {
           transport={chatTransport}
           onClose={closeAgentChat}
           inputAllowed={streamChat.input !== false}
+          queuedTickets={queuedForStream}
         />
       )}
 

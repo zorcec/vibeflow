@@ -35,6 +35,7 @@ import {
   type ChatToolCall,
 } from "../../ChatPanel";
 import { framesToParts, groupFrames } from "./shared/chatParts";
+import { queuedTicketsLabel } from "../queued-tickets";
 import {
   historyFor,
   readChatTranscripts,
@@ -72,6 +73,18 @@ export interface ChatTransport {
 export interface AgentStreamChatProps {
   /** The agent this chat belongs to — a name, not an id, is what a human reads. */
   agent: string;
+  /**
+   * Tickets assigned to this agent that are still waiting for it — the board's
+   * own count (`queuedTicketCount` over the host's task list), handed in so the
+   * panel cannot recount mid-render (P2-2, hpgyflru9hi11qvlin9g3nx6).
+   *
+   * CHROME, not a frame: the number states a fact the board already knows. An
+   * absent or zero count renders NOTHING (never "Queued 0"), and the line is
+   * deliberately not a button — a click would have to lead somewhere real, and
+   * the board has no per-agent ticket view yet. A dead click is worse than no
+   * chrome.
+   */
+  queuedTickets?: number;
   /** Created by the click: `openStreamChat()` → chatId + since. */
   chatId: string;
   transport: ChatTransport;
@@ -243,6 +256,7 @@ export function AgentStreamChat({
   transport,
   onClose,
   inputAllowed = true,
+  queuedTickets = 0,
 }: AgentStreamChatProps) {
   // Order is the server's: `seq` is monotonic per chat, so the panel keeps a
   // map keyed by seq and appends whatever is new. A replay after reconnect
@@ -348,6 +362,11 @@ export function AgentStreamChat({
       : "closed"
     : undefined;
 
+  // Read from the prop, NEVER recomputed here: the host counts once per data
+  // read, so an unrelated re-render (a streamed token, a WS patch) cannot make
+  // the number blink. Null = the panel says nothing.
+  const queuedLabel = queuedTicketsLabel(queuedTickets);
+
   return (
     <aside
       id="agent-stream-panel"
@@ -384,6 +403,19 @@ export function AgentStreamChat({
               statusMessage — one place shows it, not two (dag86qw8bk9wp0owwesd2s1i). */}
           {isClosed ? "closed" : "live"}
         </span>
+        {queuedLabel !== null && (
+          // A plain span on purpose (see the prop's doc): the number is a fact,
+          // not an affordance. `data-queued` carries it as data so a browser pin
+          // reads the count instead of parsing copy.
+          <span
+            id="agent-stream-queued"
+            data-queued={queuedTickets}
+            title={`${queuedLabel} — the board lists them under ${agent}`}
+            style={{ fontSize: 10, color: "var(--t-text-muted)", whiteSpace: "nowrap" }}
+          >
+            {queuedLabel}
+          </span>
+        )}
         <button
           type="button"
           onClick={onClose}

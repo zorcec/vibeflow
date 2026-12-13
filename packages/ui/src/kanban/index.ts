@@ -129,6 +129,14 @@ export type {
 } from "./components/AgentFrontDoorChip";
 export { AgentStreamChat } from "./components/AgentStreamChat";
 export type { ChatFrame, ChatTransport, AgentStreamChatProps } from "./components/AgentStreamChat";
+// "Queued N tickets" panel chrome (P2-2, hpgyflru9hi11qvlin9g3nx6): ONE rule
+// both boards count with, plus the copy that stays silent at zero.
+export {
+  queuedTicketCount,
+  queuedTicketsLabel,
+  QUEUED_TICKET_STATUS,
+} from "./queued-tickets";
+export type { QueueRow } from "./queued-tickets";
 export { openStreamChat, streamSocketUrl } from "./components/chat-client";
 export type { OpenStreamChatResult } from "./components/chat-client";
 export type {
