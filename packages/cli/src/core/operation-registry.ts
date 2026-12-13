@@ -117,6 +117,7 @@ export const OPERATION_REGISTRY: Record<OperationId, OperationRecord> = {
       "tasks --selector",
       "tasks --sort-key",
       "tasks --fields",
+      "tasks --decompose",
     ],
     mcpTools: ["create_task"],
     operationFn: "createTask",
@@ -567,6 +568,11 @@ export const REGISTRY_CLI_FLAGS: Record<string, OperationId> = {
   // owns that resolution AND its refusal — so it routes to the SAME operation
   // rather than a second listing path that could answer differently.
   "tasks --assignee": "listTasks",
+  // The create-time shape gate for a decomposed child (ticket ovji0sfj2): it is
+  // an `--add` flag, so `createTask` owns it. `--assignee` above stays with
+  // `listTasks` (coverage, not uniqueness): on `--add` it writes the field the
+  // same create stores, and a flag points at its PRIMARY operation.
+  "tasks --decompose": "createTask",
   "tasks --mine": "listTasks",
   "tasks --attach": "attachFile",
   "tasks --branch": "updateTask",

@@ -69,6 +69,7 @@
     },
     "agents remove": {
       "flags": [
+        "--force",
         "--json"
       ],
       "positionals": [
@@ -294,6 +295,7 @@
         "--comment",
         "--commit",
         "--commit-message",
+        "--decompose",
         "--delete",
         "--description",
         "--dry-run",
@@ -708,6 +710,7 @@
       "mode": "both",
       "cli": [
         "tasks --add",
+        "tasks --decompose",
         "tasks --description",
         "tasks --fields",
         "tasks --parent",
@@ -1168,6 +1171,7 @@
     "tasks --comment": "updateTask",
     "tasks --commit": "commitTaskPathsOperation",
     "tasks --commit-message": "updateTask",
+    "tasks --decompose": "createTask",
     "tasks --delete": "deleteTaskOperation",
     "tasks --description": "updateTask",
     "tasks --fields": "listTasks",

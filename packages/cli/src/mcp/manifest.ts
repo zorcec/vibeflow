@@ -171,6 +171,15 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
     // schema owns the value, so it is classified rather than re-declared.
     "tasks --override":
       "the claim tool's `override` field — CLI spelling on `tasks --next`",
+    // The create-time SHAPE gate for a decomposed child (workflow §12.1 stage 4,
+    // ticket ovji0sfj2). It is a local guarantee, not a value an MCP client
+    // passes: `create_task` has no assignee field on the online create contract,
+    // so a `decompose` input there could only be honoured by a route that does
+    // not exist yet. Exposing the flag as a field would let a caller believe it
+    // was enforced and get an unassigned child — the exact invisible work this
+    // gate exists to stop. Hosted parity is PROVISIONAL on the ticket.
+    "tasks --decompose":
+      "creates the child a stage-4 decomposition promises (an epic, an owner, `todo`, and the four required sections) or refuses by name — a LOCAL create-time guarantee. `create_task` has no assignee field to pair it with, so an MCP `decompose` input would promise an enforcement the hosted route cannot keep",
     "agents delegate --json":
       "rendering switch only — the MCP tool answer is already JSON",
     // `--json` is a RENDERING switch for a human or a shell script; the MCP

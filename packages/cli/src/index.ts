@@ -119,6 +119,7 @@ import {
 } from "./core/agents/harness-version.js";
 import { resolveBoardPointer } from "./core/agents/board-pointer.js";
 import { resolveRunInputMode, startAgentRun } from "./core/agents/run.js";
+import { checkDecomposedChild } from "./core/agents/decompose.js";
 import { delegateTask } from "./core/operations.js";
 import { resolveLivePresence } from "./core/agents/presence.js";
 import {
@@ -1515,7 +1516,11 @@ program
   )
   .option(
     "--assignee <name>",
-    "Filter by ASSIGNEE — the agent a ticket is delegated to (`agent` field), matched like the registry's name key (trimmed, whitespace-collapsed, case-insensitive). A ticket with no assignee never matches; --user filters the AUTHOR instead",
+    "Filter by ASSIGNEE — the agent a ticket is delegated to (`agent` field), matched like the registry's name key (trimmed, whitespace-collapsed, case-insensitive). A ticket with no assignee never matches; --user filters the AUTHOR instead. With --add, sets the new task's assignee from the LOCAL agent registry (an unknown name is refused rather than written — an assignment to nobody is invisible work); the online create contract has no assignee field yet, so that combination is refused instead of silently dropped",
+  )
+  .option(
+    "--decompose",
+    "Create the new task as a DECOMPOSED CHILD of an epic (workflow §12.1 stage 4). Refuses by name — before anything is written — unless --parent names the epic, --assignee names a registered agent, the status is todo, and --description carries the four required sections on their own lines: ## Outcome, ## Constraints, ## Acceptance, ## Evidence. Local boards guarantee all four; a hosted board cannot set an assignee at creation yet, so --add --decompose is refused there rather than creating an unassigned child",
   )
   .option(
     "--mine",
@@ -1737,8 +1742,14 @@ program
           status?: string;
         type?: string;
         user?: string;
-        /** --assignee: filter by the ticket's ASSIGNEE (`agent` field). */
+        /**
+         * --assignee: filter by the ticket's ASSIGNEE (`agent` field) — and,
+         * with --add, the assignee the new ticket is created with (ticket
+         * ovji0sfj2). Same flag, because it names the same field.
+         */
         assignee?: string;
+        /** --decompose: create the child a stage-4 decomposition promises. */
+        decompose?: boolean;
         /** --mine: assignee = $VIBEFLOW_ACTOR (refused when unset). */
         mine?: boolean;
         search?: string;
@@ -3533,6 +3544,103 @@ program
           }
 
           const addMode = await getMode(dir);
+
+          // ── The shape of a DECOMPOSED CHILD (workflow §12.1 stage 4; ticket
+          // ovji0sfj2) ─────────────────────────────────────────────────────
+          // Stage 4 promises every child the orchestrator creates is a child of
+          // the epic, assigned, `todo`, and carries an outcome / constraints /
+          // acceptance / evidence shape. That promise used to be prose only, so
+          // the only way to keep it was to remember it. The checker is shared
+          // (`core/agents/decompose.ts`), runs BEFORE the dry-run preview and
+          // before either write — a preview that blessed a child the write
+          // refuses is the same lie as a refusal that names the wrong reason —
+          // and answers with a CODE per missing piece instead of one sentence.
+          //
+          // `--assignee` with `--add` is the create-time setter (the same
+          // double meaning `--type` and `--tag` already carry). It is refused
+          // on a hosted board because the v0 create contract has no assignee
+          // field: a child created "assigned" that lands unassigned is exactly
+          // the invisible work this ticket exists to stop.
+          const addAssigneeGiven = (opts.assignee ?? "").trim() !== "";
+          const validAddStatuses = [
+            "backlog",
+            "todo",
+            "in-progress",
+            "review",
+            "done",
+          ];
+          // The canonical spelling the write stores — never the raw flag, so
+          // `--assignee "  ADA "` and `ada` are one agent on the ticket too.
+          let addAssigneeName: string | undefined;
+          if (opts.decompose || addAssigneeGiven) {
+            if (addMode === "saas") {
+              outputEnvelope({
+                ok: false,
+                code: "ASSIGNEE_ONLINE_UNSUPPORTED",
+                message:
+                  "The online create contract has no assignee field, so this ticket would land unassigned while the command reported success.",
+                suggestion:
+                  "Create it on a local board with --assignee (which guarantees the child's shape), or create it here and assign it on the board afterwards (the hosted `delegate_task`).",
+                json: opts.json,
+              });
+              process.exitCode = ExitCode.USAGE;
+              return;
+            }
+            const addProjectDir = resolve(dir);
+            const addRoster = listAgents(addProjectDir).map((a) => a.name);
+            // An unknown name is refused even WITHOUT --decompose: `--assignee`
+            // writes the same field `delegate_task` writes, and a name nothing
+            // can claim is invisible work on any path. WITH --decompose the
+            // shape checker owns the name (`DECOMPOSE_UNKNOWN_ASSIGNEE`), so the
+            // decomposed caller gets the refusal that also says what a child
+            // needs — one code per situation, never two names for one mistake.
+            const resolvedAssignee = addAssigneeGiven
+              ? findAgentByName(addProjectDir, opts.assignee ?? "")
+              : null;
+            if (addAssigneeGiven && resolvedAssignee === null && !opts.decompose) {
+              outputEnvelope({
+                ok: false,
+                code: "AGENT_NOT_FOUND",
+                message: `No agent named "${opts.assignee}" in this project.`,
+                suggestion:
+                  addRoster.length === 0
+                    ? "Register it first: vibeflow agents add --name <name> (an assignment to nobody is invisible work)."
+                    : `Registered here: ${addRoster.join(", ")}. Register another with 'vibeflow agents add --name <name>', or pass one of these.`,
+                json: opts.json,
+              });
+              process.exitCode = ExitCode.USAGE;
+              return;
+            }
+            if (resolvedAssignee !== null) {
+              addAssigneeName = resolvedAssignee.name;
+            }
+            if (opts.decompose) {
+              const shapeRefusal = checkDecomposedChild(
+                {
+                  parentId:
+                    typeof opts.parent === "string" ? opts.parent : "",
+                  assignee: opts.assignee ?? "",
+                  status: validAddStatuses.includes(opts.setStatus ?? "")
+                    ? (opts.setStatus as string)
+                    : "todo",
+                  description: opts.description ?? "",
+                },
+                addRoster,
+              );
+              if (shapeRefusal !== null) {
+                outputEnvelope({
+                  ok: false,
+                  code: shapeRefusal.code,
+                  message: shapeRefusal.message,
+                  suggestion: shapeRefusal.suggestion,
+                  json: opts.json,
+                });
+                process.exitCode = ExitCode.USAGE;
+                return;
+              }
+            }
+          }
+
           if (addMode === "saas") {
             // Online parent links (parity with hosted MCP create_task):
             // the v0 POST body carries `links`, and a parent entry is the
@@ -3995,6 +4103,9 @@ program
               ...(parentId
                 ? { links: [{ taskId: parentId, type: "parent" as const }] }
                 : {}),
+              // The assignee the write below stores (a decomposed child is
+              // created owned, not assigned in a second act).
+              ...(addAssigneeName ? { agent: addAssigneeName } : {}),
             };
             if (opts.json) {
               outputEnvelope({
@@ -4023,6 +4134,8 @@ program
                 console.log(chalk.dim(`    selector: ${selector}`));
               if (dryTask.sortKey)
                 console.log(chalk.dim(`    sortKey:  ${dryTask.sortKey}`));
+              if (addAssigneeName)
+                console.log(chalk.dim(`    assignee: ${addAssigneeName}`));
               printNextHint(getNextActions("add", dryId));
             }
             return;
@@ -4099,6 +4212,9 @@ program
             ...(parentId
               ? { links: [{ taskId: parentId, type: "parent" as const }] }
               : {}),
+            // `--assignee` on `--add` (ticket ovji0sfj2): a decomposed child is
+            // created OWNED. Canonical registry spelling, never the raw flag.
+            ...(addAssigneeName ? { agent: addAssigneeName } : {}),
           });
 
           // The `task.create` after-hook below records the confirmed effect
