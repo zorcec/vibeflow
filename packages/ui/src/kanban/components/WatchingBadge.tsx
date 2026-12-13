@@ -7,6 +7,22 @@ import { feedGet, useHeadersRef } from "../feed-request";
 // The ONE strict roster parse (deep review #2, S1) — shared with both chat
 // surfaces so the badge, the drawer and the send button read one parser.
 import { parseSubscriberRows } from "./chat-client";
+// The roster's wire TYPES live beside the parse, in their own module: a view
+// must not own the vocabulary the chat and the store also need (ticket
+// g0m65q4f79wpmvoj9dbooyte).
+import type {
+  WatchingActivity,
+  WatchingSnapshot,
+  WatchingStatus,
+  WatchingSubscriber,
+} from "./subscriber-types";
+
+export type {
+  WatchingActivity,
+  WatchingSnapshot,
+  WatchingStatus,
+  WatchingSubscriber,
+} from "./subscriber-types";
 
 /**
  * The "Watching" badge (ticket cgor65lmpv31cib1ef9zce5m): who is subscribed
@@ -46,48 +62,6 @@ export const WATCHING_POLL_INTERVAL_MS = 10_000;
  * delivery is absence of evidence, not a status.)
  */
 export const WATCHING_IDLE_AFTER_MS = 5 * 60_000;
-
-/** The last feed event one follower delivered, as the registry reports it. */
-export interface WatchingActivity {
-  taskId?: string;
-  type?: string;
-  /** When the follower delivered it (epoch ms). */
-  at: number;
-}
-
-/** One follower's own free-text status report (mock #2; ticket c9ei8dck7tpcog0wcypddren). */
-export interface WatchingStatus {
-  /** The agent's report, as the registry stores it. */
-  text: string;
-  /** When the status was SET (epoch ms) — a heartbeat never refreshes it. */
-  at: number;
-}
-
-/** One live follower in the badge's list. */
-export interface WatchingSubscriber {
-  /**
-   * Is this agent actually streaming (so clicking it opens a chat)? Absent on a
-   * board that does not report it — treat absent as "unknown", never as "no"
-   * (ticket vu8exw9elop8mhmmejzxty7r).
-   */
-  streaming?: boolean;
-  subscriberId: string;
-  user: string;
-  agent: string;
-  registeredAt: number;
-  lastSeenAt: number;
-  activity?: WatchingActivity;
-  /** The agent's own status; absent when it never set one — no line then. */
-  status?: WatchingStatus;
-}
-
-export interface WatchingSnapshot {
-  total: number;
-  byUser: Array<{ user: string; agents: number }>;
-  byAgent: Array<{ agent: string; count: number }>;
-  /** Always present: `snapshotFrom` parses rows (or []) itself. */
-  subscribers: WatchingSubscriber[];
-}
 
 interface Props {
   /** Board-specific subscribers route (see the module comment). */

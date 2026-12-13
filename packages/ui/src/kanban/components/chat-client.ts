@@ -1,4 +1,4 @@
-import type { WatchingSubscriber } from "./WatchingBadge";
+import type { WatchingSubscriber } from "./subscriber-types";
 
 /**
  * The shared chat client (deep review #2, S1): the FOUR facts the drawer's

@@ -14,7 +14,7 @@ import { render, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { SendToAgentButton } from "../SendToAgentButton";
 import { publishWatchers, resetWatchers } from "../watchers-store";
-import type { WatchingSubscriber } from "../WatchingBadge";
+import type { WatchingSubscriber } from "../subscriber-types";
 
 const base = {
   endpoint: "/api/notifications",

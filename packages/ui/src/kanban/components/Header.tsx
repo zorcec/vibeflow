@@ -4,7 +4,7 @@ import { VibeflowIcon } from "../../VibeflowIcon";
 import { Button, Input } from "../../primitives";
 import { HeaderActionButton } from "./shared/HeaderActionButton";
 import { WatchingBadge } from "./WatchingBadge";
-import type { WatchingSubscriber } from "./WatchingBadge";
+import type { WatchingSubscriber } from "./subscriber-types";
 import { AgentFrontDoorChip } from "./AgentFrontDoorChip";
 import type { FrontDoorAgent } from "./AgentFrontDoorChip";
 import { getTagColors } from "../tag-colors";

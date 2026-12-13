@@ -9539,7 +9539,14 @@ notificationsCommand
 
 const agentsCommand = program
   .command("agents")
-  .description("Agent-facing helpers for the board's Watching roster");
+  // This opened with "Agent-facing helpers for the board's Watching roster",
+  // which described the pre-ADR-0008 surface: `agents` is now the board's agent
+  // REGISTRY (the rows the Team panel manages) plus the helpers an agent's own
+  // session runs. The badge is one view of that roster, not what the command is
+  // for (ticket g0m65q4f79wpmvoj9dbooyte).
+  .description(
+    "The board's agent registry — the rows the Team panel lists (add, remove, promote) — plus agent-side helpers",
+  );
 
 // ── The local agent registry (ADR-0008; tickets w02s7o5d, kotpo37lb, bbhdhsx2,
 // kd7tccvr) ──────────────────────────────────────────────────────────────

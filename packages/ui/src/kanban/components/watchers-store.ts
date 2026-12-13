@@ -13,7 +13,7 @@
  * requests, one source of truth, and a card rendered after the read is correct
  * on its first paint.
  */
-import type { WatchingSubscriber } from "./WatchingBadge";
+import type { WatchingSubscriber } from "./subscriber-types";
 
 type Listener = (rows: readonly WatchingSubscriber[] | null) => void;
 

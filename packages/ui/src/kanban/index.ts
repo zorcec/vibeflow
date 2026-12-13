@@ -113,11 +113,14 @@ export {
   WatchingBadge,
   WATCHING_POLL_INTERVAL_MS,
 } from "./components/WatchingBadge";
+// The roster's wire types have their own module (ticket
+// g0m65q4f79wpmvoj9dbooyte): the chat and the store need them without needing
+// a view, so they are exported from where the parser lives.
 export type {
   WatchingActivity,
   WatchingSnapshot,
   WatchingSubscriber,
-} from "./components/WatchingBadge";
+} from "./components/subscriber-types";
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
 export { AgentFrontDoorChip } from "./components/AgentFrontDoorChip";
