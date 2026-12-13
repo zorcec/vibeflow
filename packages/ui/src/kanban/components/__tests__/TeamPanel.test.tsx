@@ -109,13 +109,17 @@ describe("TeamPanel — what the panel shows", () => {
   it("marks the orchestrator row 'front door' and offers no promotion there", () => {
     renderPanel();
     expect(within(rowFor("Ada")).getByText("front door")).toBeDefined();
-    expect(within(rowFor("Ada")).queryByRole("button", { name: "Promote Ada" })).toBeNull();
+    expect(within(rowFor("Ada")).queryByRole("button", { name: /^Promote/ })).toBeNull();
   });
 
   it("names whose front door a promotion replaces", () => {
     renderPanel();
+    // The accessible name CONTAINS the visible phrase and adds the agent in
+    // parentheses — axe's label-content-name-mismatch rule (caught when the
+    // panel moved into the shared UI) requires the visible text to be part of
+    // the name, and the visible text alone does not say WHICH agent it promotes.
     const promote = within(rowFor("ProbeWorker")).getByRole("button", {
-      name: "Promote ProbeWorker",
+      name: "Promote · replaces Ada (ProbeWorker)",
     });
     expect(promote.textContent).toContain("Promote · replaces Ada");
   });
