@@ -376,6 +376,10 @@ export function AgentStreamChat({
       style={{
         display: "flex",
         flexDirection: "column",
+        // The dock fills the board row: height:100% + minHeight:0 are the
+        // height chain that keeps .vf-chat-list the scrolling element instead
+        // of the panel growing past the viewport (ticket vu3fc89swv7ms0h52xf62hwk).
+        height: "100%",
         minHeight: 0,
         width: 380,
         maxWidth: "100vw",

@@ -1882,6 +1882,10 @@ function BoardApp() {
         );
         return;
       }
+      // The roster floats over the right edge — exactly where the chat docks
+      // now — so opening a chat dismisses it instead of covering the chat
+      // (ticket vu3fc89swv7ms0h52xf62hwk). A refused open leaves it open.
+      setTeamOpen(false);
       setStreamChat({
         agent: agentName,
         chatId: res.chatId,
@@ -2154,6 +2158,21 @@ function BoardApp() {
             />
           </div>
         )}
+
+        {/* The chat is a DOCK on the right of the board (owner feedback, ticket
+            vu3fc89swv7ms0h52xf62hwk): a flex sibling INSIDE the board row, so
+            it inherits the row's bounded height and the transcript scrolls
+            instead of growing past the viewport and being clipped. */}
+        {streamChat !== null && chatTransport !== null && (
+          <AgentStreamChat
+            agent={streamChat.agent}
+            chatId={streamChat.chatId}
+            transport={chatTransport}
+            onClose={closeAgentChat}
+            inputAllowed={streamChat.input !== false}
+            queuedTickets={queuedForStream}
+          />
+        )}
       </div>
 
       {teamOpen && (
@@ -2304,17 +2323,6 @@ function BoardApp() {
           setPanelState((p) => ({ ...p, open: false }));
         }}
       />
-
-      {streamChat !== null && chatTransport !== null && (
-        <AgentStreamChat
-          agent={streamChat.agent}
-          chatId={streamChat.chatId}
-          transport={chatTransport}
-          onClose={closeAgentChat}
-          inputAllowed={streamChat.input !== false}
-          queuedTickets={queuedForStream}
-        />
-      )}
 
       {chatRefusal !== null && (
         <div

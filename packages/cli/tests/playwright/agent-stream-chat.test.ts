@@ -206,6 +206,89 @@ describe("click an agent → live chat", () => {
       .toBe(true);
   }, 60_000);
 
+  it("docks on the right, never exceeds its board row, and scrolls a long transcript", async () => {
+    // OWNER FEEDBACK (ticket vu3fc89swv7ms0h52xf62hwk): a long chat used to
+    // grow past the viewport, get clipped with no scrollbar, and sit under the
+    // board instead of beside it. This measures the real DOM — the rebuilt
+    // bundle is what a browser actually loads.
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT}"]`);
+    await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+    const chatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
+    expect(chatId).toMatch(/^chat_/);
+
+    // A LONG transcript: 50 settled messages dwarf the 900px viewport.
+    const lines = Array.from({ length: 50 }, (_, i) => `line ${i + 1} — long enough to wrap`);
+    agent.send(
+      JSON.stringify({
+        t: "frames",
+        chatId,
+        frames: lines.map((text) => ({ kind: "message", role: "agent", text })),
+      }),
+    );
+    await page.waitForFunction(
+      () => document.body.innerText.includes("line 50 — long enough to wrap"),
+      undefined,
+      { timeout: 10_000 },
+    );
+
+    const measured = await page.evaluate(() => {
+      const panel = document.querySelector("#agent-stream-panel");
+      const list = panel?.querySelector(".vf-chat-list");
+      if (!(panel instanceof HTMLElement) || !(list instanceof HTMLElement)) {
+        return null;
+      }
+      const row = panel.parentElement;
+      const panelRect = panel.getBoundingClientRect();
+      const rowRect = row?.getBoundingClientRect();
+      const listStyle = getComputedStyle(list);
+      const scrollBefore = list.scrollTop;
+      list.scrollTop = 0;
+      const atTop = list.scrollTop;
+      list.scrollTop = 80;
+      const afterScroll = list.scrollTop;
+      return {
+        panel: {
+          top: panelRect.top,
+          bottom: panelRect.bottom,
+          left: panelRect.left,
+          right: panelRect.right,
+          height: panelRect.height,
+        },
+        row: rowRect
+          ? { top: rowRect.top, bottom: rowRect.bottom, height: rowRect.height }
+          : null,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        list: {
+          clientHeight: list.clientHeight,
+          scrollHeight: list.scrollHeight,
+          overflowY: listStyle.overflowY,
+          scrollBefore,
+          atTop,
+          afterScroll,
+        },
+      };
+    });
+    expect(measured).not.toBeNull();
+    if (measured === null) return;
+
+    // 1. Anchored to the RIGHT edge of the viewport, beside the board.
+    expect(Math.abs(measured.panel.right - measured.viewport.width)).toBeLessThanOrEqual(1);
+    // 2. Its height fits inside the board row and the viewport — never clipped.
+    expect(measured.row).not.toBeNull();
+    expect(measured.panel.height).toBeLessThanOrEqual((measured.row?.height ?? 0) + 1);
+    expect(measured.panel.top).toBeGreaterThanOrEqual(-1);
+    expect(measured.panel.bottom).toBeLessThanOrEqual(measured.viewport.height + 1);
+    // 3. The transcript actually scrolls: overflow-y auto, real overflow, scrollable.
+    expect(measured.list.overflowY).toBe("auto");
+    expect(measured.list.scrollHeight).toBeGreaterThan(measured.list.clientHeight + 40);
+    expect(measured.list.afterScroll).toBeGreaterThan(0);
+
+    // Leave the board as we found it: close the panel before the next case.
+    await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+    await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
+  }, 60_000);
+
   it("a dead agent says it is offline, and clicking it is refused by name instead of opening an empty chat", async () => {
     // Withdraw the agent and wait for the BOARD to see the socket gone —
     // `live` is the socket-backed flag the panel renders, and a fixed sleep
