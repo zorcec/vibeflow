@@ -219,6 +219,52 @@ describe("pi record mapping (pure)", () => {
     expect(mapPiRecord({ type: "usage", tokens: 5 })).toEqual([]);
   });
 
+  it("announces pi's thinking phase as one status frame, never as reply text", () => {
+    // pi emits `thinking_start` at the head of a reasoning block; the panel's
+    // pulse listens for this status frame (ticket vu3fc89swv7ms0h52xf62hwk).
+    expect(
+      mapPiRecord({
+        type: "message_update",
+        assistantMessageEvent: { type: "thinking_start", contentIndex: 0 },
+      }),
+    ).toEqual([{ kind: "status", role: "system", text: "thinking" }]);
+    // Reasoning chunks are private: no delta, no second marker.
+    expect(
+      mapPiRecord({
+        type: "message_update",
+        assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "secret chain" },
+      }),
+    ).toEqual([]);
+    expect(
+      mapPiRecord({
+        type: "message_update",
+        assistantMessageEvent: { type: "thinking_end", contentIndex: 0, content: "secret chain" },
+      }),
+    ).toEqual([]);
+  });
+
+  it("lets a later text or tool record end the thinking phase", () => {
+    // The adapter maps record-by-record; chatParts ends the reasoning phase on
+    // ANY later frame, so the record right after the phase must be a non-status
+    // frame (ticket vu3fc89swv7ms0h52xf62hwk).
+    const sequence = [
+      mapPiRecord({
+        type: "message_update",
+        assistantMessageEvent: { type: "thinking_start", contentIndex: 0 },
+      }),
+      mapPiRecord({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "the answer" },
+      }),
+      mapPiRecord({ type: "tool_execution_start", toolName: "bash" }),
+    ];
+    expect(sequence).toEqual([
+      [{ kind: "status", role: "system", text: "thinking" }],
+      [{ kind: "delta", role: "agent", text: "the answer" }],
+      [{ kind: "tool", role: "agent", tool: { name: "bash", status: "running" } }],
+    ]);
+  });
+
   it("splits JSONL without cutting a record in half", () => {
     const first = splitJsonl('{"a":1}\n{"b":2}\n{"c":');
     expect(first.records).toEqual(['{"a":1}', '{"b":2}']);

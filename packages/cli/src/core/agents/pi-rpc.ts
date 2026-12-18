@@ -82,6 +82,16 @@ export function mapPiRecord(
     if (event?.type === "text_delta" && typeof event.delta === "string" && event.delta !== "") {
       return [{ kind: "delta", role: "agent", text: event.delta }];
     }
+    // pi announces a reasoning block with `thinking_start` before its
+    // `thinking_delta` chunks (docs/json.md). The board's thinking pulse waits
+    // for ONE `status "thinking"` frame per phase — chatParts turns it into a
+    // reasoning part that stays "thinking" until any later frame (text_delta,
+    // tool_execution_start, message_end) ends it. The reasoning TEXT is
+    // deliberately dropped: pi's private reasoning is not the reply and must
+    // never reach the transcript (ticket vu3fc89swv7ms0h52xf62hwk).
+    if (event?.type === "thinking_start") {
+      return [{ kind: "status", role: "system", text: "thinking" }];
+    }
     return [];
   }
   if (type === "message_end") {

@@ -196,6 +196,19 @@ describe("framesToParts — reasoning", () => {
     expect(parts[0]).toMatchObject({ state: "thinking" });
   });
 
+  it("ends the thinking phase when a tool frame follows", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "status", { text: "thinking" }),
+        frame(2, "tool", { tool: { name: "bash", status: "running" } }),
+      ],
+      base(),
+    );
+    const reasoning = parts.filter((part) => part.kind === "reasoning");
+    expect(reasoning).toHaveLength(1);
+    expect(reasoning[0]).toMatchObject({ state: "done" });
+  });
+
   it("carries reasoning text when a harness sends it", () => {
     const parts = framesToParts(
       [frame(1, "status", { text: "thinking", meta: { reasoning: "considering the plan" } })],
