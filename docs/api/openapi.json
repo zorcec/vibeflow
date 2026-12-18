@@ -5156,7 +5156,7 @@
       "get": {
         "operationId": "list-agents",
         "summary": "List the board's registered agents with live presence and the front door",
-        "description": "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default. ROW ORDER is part of the contract (ADR-0008 item 6, ticket broce76v): the FRONT DOOR (the board's orchestrator) comes FIRST — it is a routing decision, not a row like the others — then every other agent by name CASE-INSENSITIVELY, compared by UTF-16 code unit so two hosts with different ICU data cannot page the same board differently. The shared comparator is `compareAgentsForList`. The row's field set and order are `AGENT_WIRE_FIELDS`, answered by list, get, create and patch alike.",
+        "description": "One shape on both surfaces (ADR-0008): the local board reads .vibeflow/agents.json, the hosted board reads its agents table; `live` is computed at read time and never stored. Each row also carries `harness` + `harnessVersion` — a stored ROW fact for drift (P4-3), never presence: an unmeasured row answers null and every surface renders it `unknown`, never a version and never `up to date`. Each row also carries `notificationFilter` (`filter | null`, derived from `settings.notify.filter`): the follower's BOARD rung (P3-2). Null means the board said NOTHING — never a substituted shipped default — because the follower's precedence (flag > machine file > user file > board > shipped default) has to be able to tell silence from a stated default. ROW ORDER is part of the contract (ADR-0008 item 6, ticket broce76v): the FRONT DOOR (the board's orchestrator) comes FIRST — it is a routing decision, not a row like the others — then every other agent by name CASE-INSENSITIVELY, compared by UTF-16 code unit so two hosts with different ICU data cannot page the same board differently. The shared comparator is `compareAgentsForList`. Each row also carries `model` (`string | null`, derived from `settings.model`): the per-agent harness model override, `null` meaning the harness default — never absent and never a substituted default, because the CLI spawn passes `--model` only when a model is actually set. The row's field set and order are `AGENT_WIRE_FIELDS`, answered by list, get, create and patch alike.",
         "tags": [
           "Tasks"
         ],
@@ -5182,6 +5182,7 @@
                           "role": "orchestrator",
                           "harness": "pi",
                           "harnessVersion": "1.4.0",
+                          "model": "opencode-go/mimo-v2.6-flash",
                           "notify": true,
                           "settings": {},
                           "notificationFilter": {
@@ -5250,7 +5251,7 @@
       "post": {
         "operationId": "create-agent",
         "summary": "Register an agent on the board",
-        "description": "Defaults to worker. The created row answers the SAME field set as a listed one (`AGENT_WIRE_FIELDS`, `notificationFilter` included — `null` when the row stores none), so the shape cannot depend on which verb produced it (ADR-0008 item 6). Refusals: 422 AGENT_NAME_INVALID for a name that fails validation (empty after normalisation, over 64 characters, control characters) — a validation refusal, because nothing is taken; 409 AGENT_NAME_TAKEN for a real duplicate; 409 ORCHESTRATOR_EXISTS for a second orchestrator; 409 LOCAL_TEAM_FULL on the LOCAL surface only, whose team is capped at one orchestrator + one worker (a third agent is refused at the registry writer, and a board that already holds more keeps every row — the hosted board runs an unlimited team and never answers that code). Never a 500 from the unique index.",
+        "description": "Defaults to worker. The created row answers the SAME field set as a listed one (`AGENT_WIRE_FIELDS`, `notificationFilter` included — `null` when the row stores none), so the shape cannot depend on which verb produced it (ADR-0008 item 6). Refusals: 422 AGENT_NAME_INVALID for a name that fails validation (empty after normalisation, over 64 characters, control characters) — a validation refusal, because nothing is taken; 422 AGENT_MODEL_INVALID for an unusable model override (empty after trimming, over 120 characters, control characters or inner whitespace — one token, stored at `settings.model`); 409 AGENT_NAME_TAKEN for a real duplicate; 409 ORCHESTRATOR_EXISTS for a second orchestrator; 409 LOCAL_TEAM_FULL on the LOCAL surface only, whose team is capped at one orchestrator + one worker (a third agent is refused at the registry writer, and a board that already holds more keeps every row — the hosted board runs an unlimited team and never answers that code). Never a 500 from the unique index.",
         "tags": [
           "Tasks"
         ],
@@ -5274,6 +5275,7 @@
                       "role": "worker",
                       "harness": "pi",
                       "harnessVersion": null,
+                      "model": null,
                       "notify": false,
                       "settings": {},
                       "notificationFilter": null,
@@ -5362,7 +5364,7 @@
       "patch": {
         "operationId": "update-agent",
         "summary": "Update an agent; role orchestrator is a promotion (swap in one write)",
-        "description": "Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none. Answers the same field set as list/create (`AGENT_WIRE_FIELDS`, `notificationFilter` included) so the field's presence cannot depend on which verb produced the row; an unusable rename is 422 AGENT_NAME_INVALID and a duplicate is 409 AGENT_NAME_TAKEN, exactly as on create.",
+        "description": "Promotion demotes the incumbent in the same transaction, so a board never has two orchestrators and never has none. Answers the same field set as list/create (`AGENT_WIRE_FIELDS`, `notificationFilter` included) so the field's presence cannot depend on which verb produced the row; an unusable rename is 422 AGENT_NAME_INVALID, an unusable `model` is 422 AGENT_MODEL_INVALID, and a duplicate is 409 AGENT_NAME_TAKEN, exactly as on create. `model` (string) sets the per-agent harness model override at `settings.model`, `model: null` clears it back to the harness default — `notify`, `role` and other settings keys are untouched.",
         "tags": [
           "Tasks"
         ],
@@ -5395,6 +5397,7 @@
                       "role": "orchestrator",
                       "harness": "pi",
                       "harnessVersion": null,
+                      "model": null,
                       "notify": true,
                       "settings": {},
                       "notificationFilter": null,

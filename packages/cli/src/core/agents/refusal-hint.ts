@@ -50,6 +50,8 @@ export const AGENT_REFUSAL_HINT: Readonly<Record<AgentErrorCode, string>> = {
     "That ticket already has an owner: pass `override` to claim it deliberately, or reassign the ticket first.",
   LOCAL_TEAM_FULL:
     "A local board runs one orchestrator + one worker and refuses a third; existing agents stay listed. Remove one (`vibeflow agents remove <name>`) or run a full team on the online board — https://app.vibeflow.tools.",
+  AGENT_MODEL_INVALID:
+    "A model is one token of 1–120 characters after trimming (provider/id, optionally :<thinking>), with no control characters or whitespace inside — set it with `vibeflow agents model <name> <model>`, or `--clear` for the harness default.",
 };
 
 /**

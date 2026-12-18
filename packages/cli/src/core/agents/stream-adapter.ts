@@ -43,6 +43,13 @@ export interface StreamAdapterOptions {
   agent: string;
   /** `pi` by default; tests point this at a scripted node process. */
   harness?: string;
+  /**
+   * The model this agent's row carries (`settings.model`). Absent/null means
+   * NO `--model` flag — the harness default, exactly the old behaviour. Read
+   * from the registry by the attach command and passed through to every fresh
+   * pi session this adapter spawns.
+   */
+  model?: string | null;
   pid?: number;
   taskId?: string;
   /** `off` declares `capabilities: ["stream"]` and refuses viewer input. */
@@ -231,6 +238,7 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
     session = startPiRpcSession({
       agent: options.agent,
       chatId,
+      ...(options.model != null ? { model: options.model } : {}),
       ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
       ...(options.env !== undefined ? { env: options.env } : {}),
       ...(options.spawn !== undefined ? { spawn: options.spawn } : {}),

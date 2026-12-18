@@ -906,6 +906,7 @@
               "role": "orchestrator",
               "harness": "pi",
               "harnessVersion": "1.4.0",
+              "model": "opencode-go/mimo-v2.6-flash",
               "notify": true,
               "settings": {},
               "notificationFilter": {
@@ -941,6 +942,7 @@
           "role": "worker",
           "harness": "pi",
           "harnessVersion": null,
+          "model": null,
           "notify": false,
           "settings": {},
           "notificationFilter": null,
@@ -966,6 +968,7 @@
           "role": "orchestrator",
           "harness": "pi",
           "harnessVersion": null,
+          "model": null,
           "notify": true,
           "settings": {},
           "notificationFilter": null,

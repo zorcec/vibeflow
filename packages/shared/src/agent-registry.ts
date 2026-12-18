@@ -57,6 +57,46 @@ export type AgentHarness = (typeof AGENT_HARNESSES)[number];
 export const AGENT_NAME_MAX = 64;
 
 /**
+ * The per-agent model spec (`settings.model` on the row, `model` on the wire).
+ *
+ * WHY THIS IS A SETTING AND NOT A COLUMN: the model is optional configuration
+ * of one agent's harness — absent means "the harness default", which is today's
+ * behaviour (every agent on a machine uses whatever `~/.pi` selects). A column
+ * would make an optional override look like an identity fact. Like
+ * `harnessVersion`, the value is capped at 120 characters.
+ *
+ * The board does NOT keep a list of models: a catalogue would rot the moment
+ * the provider ships one, and a model pi does not know is pi's refusal to
+ * report. What the board CAN decide is whether the string is usable at all —
+ * one token (`provider/id` or `id`, optionally `:<thinking>`), so it reaches
+ * the harness argv as one argument and never as two.
+ */
+export const AGENT_MODEL_MAX = 120;
+
+/** Trimmed model spec as the board stores it (trim only — never re-cased). */
+export function normalizeAgentModel(raw: string): string {
+  return raw.trim();
+}
+
+/** A reason a model cannot be used — `null` when it can. */
+export function agentModelError(raw: string): string | null {
+  const model = normalizeAgentModel(raw);
+  if (model === "") return "A model cannot be empty.";
+  if (model.length > AGENT_MODEL_MAX) {
+    return `A model is at most ${AGENT_MODEL_MAX} characters.`;
+  }
+  if (/[\u0000-\u001f\u007f]/.test(model)) {
+    return "A model cannot contain control characters.";
+  }
+  // The value becomes one argv token (`--model <value>`): inner whitespace
+  // would be split by the shell/harness into a second argument.
+  if (/\s/.test(model)) {
+    return "A model cannot contain whitespace inside — write one token (provider/id, optionally :<thinking>).";
+  }
+  return null;
+}
+
+/**
  * Human names arrive with stray whitespace and non-breaking spaces from copies,
  * mentions and CLI arguments. Normalising once, here, is what makes the
  * case-insensitive unique index meaningful: `" Ana "` and `"ana"` are the same
@@ -131,6 +171,14 @@ export const AGENT_ERROR_CODES = [
    * never answers this code and the cap must not be ported there.
    */
   "LOCAL_TEAM_FULL",
+  /**
+   * The MODEL SPEC itself is unusable (empty after trimming, over 120
+   * characters, a control character, or whitespace inside). A validation
+   * refusal like `AGENT_NAME_INVALID` — nothing is taken, the input is wrong.
+   * The board does not keep a model list: a model pi does not know is the
+   * harness's refusal to report.
+   */
+  "AGENT_MODEL_INVALID",
 ] as const;
 export type AgentErrorCode = (typeof AGENT_ERROR_CODES)[number];
 
@@ -155,6 +203,8 @@ export const AGENT_ERROR_STATUS: Readonly<Record<AgentErrorCode, number>> = {
   // 409, like every other "the board is already in that state" refusal: the
   // request is valid, this board's team simply cannot take another row.
   LOCAL_TEAM_FULL: 409,
+  // Invalid input, like AGENT_NAME_INVALID: nothing was taken.
+  AGENT_MODEL_INVALID: 422,
 };
 
 /**
@@ -355,6 +405,21 @@ export function notificationFilterFromSettings(
 }
 
 /**
+ * The per-agent model spec stored at `settings.model`, or `null` when the row
+ * carries none ("use the harness default"). One reader, like
+ * `notificationFilterFromSettings`, so the row and the wire cannot disagree.
+ */
+export function agentModelFromSettings(
+  settings: AgentSettings | null | undefined,
+): string | null {
+  if (typeof settings !== "object" || settings === null) return null;
+  const raw = (settings as Record<string, unknown>).model;
+  if (typeof raw !== "string") return null;
+  const model = normalizeAgentModel(raw);
+  return model === "" ? null : model;
+}
+
+/**
  * An agent as every surface exposes it.
  *
  * `live` is PRESENT, not STORED: it is filled from the socket registry at read
@@ -368,6 +433,13 @@ export const agentSchema = z.object({
   role: z.enum(AGENT_ROLES),
   harness: z.enum(AGENT_HARNESSES),
   harnessVersion: z.string().max(120).nullable(),
+  /**
+   * The model this agent's harness spawns with, derived from `settings.model`
+   * on every read — `null` means "the harness default" (explicitly answerable
+   * so a reader can tell silence from a stated model). Defaulting `null` on
+   * INPUT keeps an older payload parseable; the wire always carries the key.
+   */
+  model: z.string().max(AGENT_MODEL_MAX).nullable().default(null),
   notify: z.boolean(),
   settings: agentSettingsSchema,
   createdAt: z.string(),
@@ -375,8 +447,8 @@ export const agentSchema = z.object({
 });
 export type Agent = z.infer<typeof agentSchema>;
 
-/** The stored row: the same thing minus presence, which is never stored. */
-export const agentRowSchema = agentSchema;
+/** The stored row: the same thing minus presence and the derived model, which are never stored. */
+export const agentRowSchema = agentSchema.omit({ model: true });
 export type AgentRow = z.infer<typeof agentRowSchema>;
 
 /**
@@ -421,6 +493,7 @@ export const AGENT_WIRE_FIELDS = [
   "role",
   "harness",
   "harnessVersion",
+  "model",
   "notify",
   "settings",
   "notificationFilter",
@@ -439,16 +512,21 @@ export const AGENT_WIRE_FIELDS = [
  *  - **`notificationFilter`**, derived from `settings.notify.filter` on every
  *    read and `null` when the row stores none — never absent, never a
  *    substituted default (P3-2);
+ *  - **`model`**, derived from `settings.model` on every read — `null` when the
+ *    row stores none, never absent and never a substituted default, because
+ *    "use the harness default" is a VALUE the CLI and panel must be able to
+ *    tell from a stale copy;
  *  - **`live`**, passed IN. Presence is observed, never stored, and a builder
  *    that defaulted it to `false` would let a caller claim the board checked.
  */
-export function serializeAgentRow(row: Agent, live: boolean): AgentWithPresence {
+export function serializeAgentRow(row: AgentRow, live: boolean): AgentWithPresence {
   return {
     id: row.id,
     name: row.name,
     role: row.role,
     harness: row.harness,
     harnessVersion: row.harnessVersion ?? null,
+    model: agentModelFromSettings(row.settings),
     notify: row.notify,
     settings: row.settings ?? {},
     notificationFilter: notificationFilterFromSettings(row.settings),
@@ -513,6 +591,7 @@ export const createAgentSchema = z.object({
   role: z.enum(AGENT_ROLES).optional(),
   harness: z.enum(AGENT_HARNESSES).optional(),
   harnessVersion: z.string().max(120).nullable().optional(),
+  model: z.string().nullable().optional(),
   notify: z.boolean().optional(),
   settings: agentSettingsSchema.optional(),
 });
@@ -529,6 +608,7 @@ export const updateAgentSchema = z
     role: z.enum(AGENT_ROLES).optional(),
     harness: z.enum(AGENT_HARNESSES).optional(),
     harnessVersion: z.string().max(120).nullable().optional(),
+    model: z.string().nullable().optional(),
     notify: z.boolean().optional(),
     settings: agentSettingsSchema.optional(),
   })

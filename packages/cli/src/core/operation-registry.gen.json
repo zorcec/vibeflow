@@ -8,6 +8,7 @@
     "agents add": {
       "flags": [
         "--json",
+        "--model",
         "--notify",
         "--role"
       ],
@@ -59,6 +60,16 @@
       ],
       "positionals": []
     },
+    "agents model": {
+      "flags": [
+        "--clear",
+        "--json"
+      ],
+      "positionals": [
+        "[model]",
+        "<name>"
+      ]
+    },
     "agents promote": {
       "flags": [
         "--json"
@@ -86,7 +97,9 @@
         "--name",
         "--online",
         "--quiet",
-        "--role"
+        "--role",
+        "--worktree",
+        "--worktree-clean"
       ],
       "positionals": []
     },
@@ -284,6 +297,7 @@
     "tasks": {
       "flags": [
         "--add",
+        "--aggregate",
         "--all",
         "--apply",
         "--assignee",
@@ -320,6 +334,7 @@
         "--reindex-sort-keys",
         "--relates",
         "--report-file",
+        "--require-result-block",
         "--search",
         "--selector",
         "--set-attention",

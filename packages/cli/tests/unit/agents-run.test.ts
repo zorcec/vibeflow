@@ -33,6 +33,7 @@ import {
   setBoardBrief,
   clearBoardBrief,
   addAgent,
+  updateAgent,
 } from "../../src/core/agents/registry.js";
 import { createTask, updateTask } from "../../src/core/tasks.js";
 import {
@@ -232,6 +233,23 @@ describe("agents run — clean exit", () => {
     // The row survives a board that was not listening: registering an agent is
     // not the same act as attaching one.
     expect(listAgents(projectDir).map((a) => a.name)).toEqual(["Ada"]);
+  });
+});
+
+describe("agents run — the per-agent model reaches the adapter", () => {
+  it("passes settings.model when set, and omits it when absent or cleared", async () => {
+    const ada = addAgent(projectDir, { name: "Ada", model: "opencode-go/mimo-v2.6-flash" });
+    const withModel = await run({ name: "Ada" });
+    if (!withModel.ok) throw new Error("expected a started run");
+    expect(adapters[0]?.model).toBe("opencode-go/mimo-v2.6-flash");
+    withModel.stop();
+
+    updateAgent(projectDir, ada.id, { model: null });
+    adapters = [];
+    const cleared = await run({ name: "Ada" });
+    if (!cleared.ok) throw new Error("expected a started run");
+    expect(adapters[0]?.model).toBeUndefined();
+    cleared.stop();
   });
 });
 

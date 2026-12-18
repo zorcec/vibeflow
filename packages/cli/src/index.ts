@@ -113,6 +113,7 @@ import {
   removeAgent,
   setBoardBrief,
   clearBoardBrief,
+  updateAgent,
   BoardBriefError,
 } from "./core/agents/registry.js";
 import { unassignAgentTickets } from "./core/agents/assignments.js";
@@ -139,6 +140,7 @@ import {
   agentRefusalHint,
 } from "./core/agents/refusal-hint.js";
 import {
+  agentModelFromSettings,
   resolveFrontDoor,
   serializeAgentRow,
 } from "@vibeflow-tools/shared";
@@ -9586,7 +9588,7 @@ const agentsCommand = program
   // session runs. The badge is one view of that roster, not what the command is
   // for (ticket g0m65q4f79wpmvoj9dbooyte).
   .description(
-    "The board's agent registry — the rows the Team panel lists (add, remove, promote) — plus agent-side helpers",
+    "The board's agent registry — the rows the Team panel lists (add, model, remove, promote) — plus agent-side helpers",
   );
 
 // ── The local agent registry (ADR-0008; tickets w02s7o5d, kotpo37lb, bbhdhsx2,
@@ -9710,11 +9712,16 @@ agentsCommand
         // "Ada, pi 1.5.0" is actionable, "Ada" is not. It is a ROW fact (never
         // presence), and an unmeasured row prints `unknown`, never a number.
         const harness = `  · ${row.harness} ${harnessVersionLabel(row.harnessVersion)}`;
+        // Absent model prints NOTHING in the table — the JSON `model: null`
+        // states "harness default"; a table cell saying "default" for every
+        // unconfigured agent would be noise, not a value.
+        const model = agentModelFromSettings(row.settings);
+        const modelPart = model === null ? "" : `  · model ${model}`;
         const drift =
           harnessVersionDrift(row.harnessVersion, localHarnessVersion) === "drift"
             ? `  · drift: this machine runs ${row.harness} ${harnessVersionLabel(localHarnessVersion)}`
             : "";
-        console.log(`  ${dot} ${row.name}${role}${harness}${drift}${notify}`);
+        console.log(`  ${dot} ${row.name}${role}${harness}${modelPart}${drift}${notify}`);
       }
       console.log(
         front
@@ -9792,13 +9799,17 @@ agentsCommand
     // happens, which is how the two surfaces drifted apart unnoticed.
     "Whether the board wakes this agent (default: off for a worker, on for an orchestrator)",
   )
+  .option(
+    "--model <model>",
+    "Model spec this agent's harness spawns with (`--model <model>`; absent = the harness default)",
+  )
   .option("--json", "Emit machine-readable JSON instead of the human summary")
   .action(
     toolAction(
       "agents.add",
       async (
         _handle,
-        opts: { name: string; role?: string; notify?: string; json?: boolean },
+        opts: { name: string; role?: string; notify?: string; model?: string; json?: boolean },
       ) => {
         capture("command_run", { surface: "cli", command: "agents add" });
         const projectDir = resolve(".");
@@ -9818,6 +9829,7 @@ agentsCommand
             name: opts.name,
             ...(role ? { role: role as "worker" | "orchestrator" } : {}),
             ...(notify === undefined ? {} : { notify }),
+            ...(opts.model === undefined ? {} : { model: opts.model }),
           });
           if (opts.json) {
             // The wire shape, not the stored row: `agents add --json` and
@@ -9875,6 +9887,77 @@ agentsCommand
           console.log(JSON.stringify({ ...row, live: false }, null, 2));
         } else {
           console.log(`${row.name} is now the board's orchestrator.`);
+        }
+      },
+    ),
+  );
+
+agentsCommand
+  .command("model")
+  .description(
+    "Set (or --clear) an agent's model — the harness spawns with `--model <model>`; cleared means the harness default",
+  )
+  .argument("<name>", "The agent to configure (name or id)")
+  .argument(
+    "[model]",
+    "Model spec passed to the harness as `--model` (provider/id or id, optionally :<thinking>)",
+  )
+  .option("--clear", "Remove the model — this agent goes back to the harness default")
+  .option("--json", "Emit machine-readable JSON instead of the human summary")
+  .action(
+    toolAction(
+      "agents.model",
+      async (
+        _handle,
+        name: string,
+        model: string | undefined,
+        opts: { clear?: boolean; json?: boolean },
+      ) => {
+        capture("command_run", { surface: "cli", command: "agents model" });
+        const projectDir = resolve(".");
+        if (opts.clear === true && model !== undefined) {
+          refuseAgentUsage(
+            "Pass either a model or --clear, not both.",
+            "vibeflow agents model Ada opencode-go/mimo-v2.6-flash",
+            opts.json,
+          );
+          return;
+        }
+        if (opts.clear !== true && (model === undefined || model.trim() === "")) {
+          refuseAgentUsage(
+            "agents model needs a model, or --clear to go back to the harness default.",
+            "vibeflow agents model Ada opencode-go/mimo-v2.6-flash",
+            opts.json,
+          );
+          return;
+        }
+        const target = findAgentById(projectDir, name) ?? findAgentByName(projectDir, name);
+        if (!target) {
+          refuseAgentUsage(
+            `No agent "${name}" on this board.`,
+            "vibeflow agents list",
+            opts.json,
+          );
+          return;
+        }
+        try {
+          const row = updateAgent(projectDir, target.id, {
+            model: opts.clear === true ? null : model!,
+          });
+          const current = agentModelFromSettings(row.settings);
+          if (opts.json) {
+            console.log(JSON.stringify(serializeAgentRow(row, false), null, 2));
+          } else if (opts.clear === true) {
+            console.log(`Cleared ${row.name}'s model — it uses the harness default again.`);
+          } else {
+            console.log(`${row.name}'s model: ${current ?? "harness default"}`);
+          }
+        } catch (err) {
+          refuseAgentUsage(
+            (err as Error).message,
+            agentRefusalHint(agentRefusalCode(err)),
+            opts.json,
+          );
         }
       },
     ),
@@ -10343,10 +10426,15 @@ agentsCommand
           agent = registration.registration.name;
           registrationLine = registration.registration.line;
         }
+        // The per-agent model rides settings.model; absent means no `--model`
+        // flag (the harness default), exactly the behaviour before this field.
+        const chatRow = findAgentById(projectDir, agent) ?? findAgentByName(projectDir, agent);
+        const chatModel = agentModelFromSettings(chatRow?.settings);
         const adapter = createStreamAdapter({
           url,
           token,
           agent,
+          ...(chatModel !== null ? { model: chatModel } : {}),
           pid: process.pid,
           ...(inputMode === "off" ? { input: "off" as const } : {}),
           cwd: projectDir,

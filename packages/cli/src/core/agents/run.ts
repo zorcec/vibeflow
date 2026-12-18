@@ -35,7 +35,12 @@
  * deliberate override, and a dead holder's file is removed on read — a ghost can
  * never block a real attach.
  */
-import { AGENT_ERROR_CODES, type AgentErrorCode, type AgentRole } from "@vibeflow-tools/shared";
+import {
+  AGENT_ERROR_CODES,
+  agentModelFromSettings,
+  type AgentErrorCode,
+  type AgentRole,
+} from "@vibeflow-tools/shared";
 import {
   clearExtensionLock,
   readExtensionLock,
@@ -43,7 +48,7 @@ import {
   type ExtensionLock,
 } from "../../pi-extension/lock.js";
 import { readStreamConfig, type StreamConfig } from "../../pi-extension/target.js";
-import { readBoardBrief, AgentRegistryError } from "./registry.js";
+import { readBoardBrief, findAgentByName, AgentRegistryError } from "./registry.js";
 import { registerAttach, type RegisterAttachDeps } from "./register-attach.js";
 import { sessionBrief, type SessionBrief } from "./brief.js";
 import { agentRefusalHint } from "./refusal-hint.js";
@@ -424,10 +429,15 @@ export async function startAgentRun(
     }
   };
 
+  // The row's optional model (`settings.model`): absent ⇒ the adapter passes
+  // NO `--model` flag, i.e. the harness default this machine always used.
+  const agentRow = findAgentByName(options.projectDir, agent);
+  const model = agentModelFromSettings(agentRow?.settings);
   adapter = deps.createAdapter({
     url: options.url,
     token: options.token,
     agent,
+    ...(model !== null ? { model } : {}),
     pid,
     ...(options.input === "off" ? { input: "off" as const } : {}),
     cwd: options.projectDir,

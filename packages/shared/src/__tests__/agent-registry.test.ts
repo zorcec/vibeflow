@@ -3,6 +3,7 @@ import {
   AGENT_ERROR_CODES,
   AGENT_ERROR_STATUS,
   AGENT_HARNESSES,
+  AGENT_MODEL_MAX,
   AGENT_NAME_MAX,
   AGENT_ROLES,
   AGENT_WIRE_FIELDS,
@@ -10,8 +11,11 @@ import {
   attachRegistration,
   defaultNotifyForRole,
   agentErrorStatus,
+  agentModelError,
+  agentModelFromSettings,
   agentNameError,
   agentNameKey,
+  normalizeAgentModel,
   agentWithPresenceSchema,
   compareAgentsForList,
   liveAgentConflict,
@@ -79,6 +83,8 @@ describe("the stored row has no presence", () => {
     // The LOCAL team cap (ticket qns74pma): a named refusal with its own code,
     // so no surface has to parse a sentence to learn the team is full.
     expect(AGENT_ERROR_CODES).toContain("LOCAL_TEAM_FULL");
+    // The per-agent model validation refusal (ticket kgtbuivd15bds6rz4o2t1xdi).
+    expect(AGENT_ERROR_CODES).toContain("AGENT_MODEL_INVALID");
   });
 
   it("decides ONE status per refusal code (item 6)", () => {
@@ -94,12 +100,73 @@ describe("the stored row has no presence", () => {
       AGENT_ALREADY_LIVE: 409,
       ASSIGNED_TO_OTHER: 409,
       LOCAL_TEAM_FULL: 409,
+      AGENT_MODEL_INVALID: 422,
     });
     for (const code of AGENT_ERROR_CODES) {
       expect(agentErrorStatus(code), `${code} must have a status`).toBe(
         AGENT_ERROR_STATUS[code],
       );
     }
+  });
+});
+
+describe("the per-agent model — settings.model, derived onto the wire", () => {
+  it("accepts provider/id, plain ids and :<thinking>, trimming only the edges", () => {
+    for (const good of [
+      "opencode-go/mimo-v2.6-flash",
+      "mimo-v2.6-flash",
+      "opencode-go/deepseek-v4.1-flash:max",
+      "  provider/model  ",
+    ]) {
+      expect(agentModelError(good), good).toBeNull();
+    }
+    expect(normalizeAgentModel("  provider/model  ")).toBe("provider/model");
+  });
+
+  it("refuses empty, over-long, control characters and inner whitespace", () => {
+    expect(agentModelError("   ")).toMatch(/empty/);
+    expect(agentModelError("m".repeat(AGENT_MODEL_MAX + 1))).toMatch(/at most/);
+    expect(agentModelError("bad\u0000model")).toMatch(/control/);
+    expect(agentModelError("two tokens")).toMatch(/whitespace/);
+    expect(agentModelError("two\ttokens")).toMatch(/control|whitespace/);
+  });
+
+  it("reads settings.model, answering null when absent or blank", () => {
+    expect(agentModelFromSettings({ model: " provider/id " })).toBe("provider/id");
+    expect(agentModelFromSettings({})).toBeNull();
+    expect(agentModelFromSettings({ model: "   " })).toBeNull();
+    expect(agentModelFromSettings({ model: 42 })).toBeNull();
+    expect(agentModelFromSettings(null)).toBeNull();
+  });
+
+  it("serializes the model from settings on the wire, and absent is null not missing", () => {
+    const base = {
+      id: "ag_model",
+      name: "Ada",
+      role: "orchestrator" as const,
+      harness: "pi" as const,
+      harnessVersion: "1.5.0",
+      notify: true,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const withModel = serializeAgentRow(
+      { ...base, settings: { model: "opencode-go/mimo-v2.6-flash" } },
+      true,
+    );
+    expect(withModel.model).toBe("opencode-go/mimo-v2.6-flash");
+    expect(AGENT_WIRE_FIELDS).toContain("model");
+    const without = serializeAgentRow({ ...base, settings: {} }, false);
+    expect("model" in without).toBe(true);
+    expect(without.model).toBeNull();
+  });
+
+  it("create and update inputs accept model (string or null to clear)", () => {
+    expect(createAgentSchema.parse({ name: "Ada", model: "provider/id" }).model).toBe(
+      "provider/id",
+    );
+    expect(updateAgentSchema.parse({ model: null }).model).toBeNull();
+    expect(updateAgentSchema.parse({ model: "id" }).model).toBe("id");
   });
 });
 

@@ -106,6 +106,8 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "the start-and-forget ATTACH for one machine: it presents a registry name, holds the SAME chat/stream socket `agents chat` opens, and owns this project's one-attach lock and its own signal handling. An MCP caller has no terminal to attach and no process to keep alive, so the socket and the lock must belong to the agent's own CLI session — and it writes no task state",
     "agents add":
       "REGISTRY GOVERNANCE. Adding an agent decides who may work on this board — owner rule (P0-4): a human adds agents, an agent does not add agents. Exposing it would let any MCP client mint a peer that claims tickets, which is the one capability that must never be delegable",
+    "agents model":
+      "REGISTRY GOVERNANCE, like adding or promoting an agent: this writes `settings.model` on a board row, deciding which model that agent's harness spawns with. It is a field write on the agent registry, not a task operation — the orchestrator sets its own and its workers' models through the CLI/agent API, never through a new MCP verb (the three-verb decision stands)",
     "agents remove":
       "REGISTRY GOVERNANCE. Removal releases the agent's tickets back to the pool and is refused for a streaming agent, so it must be a human act with the stop-it-first refusal in front of it; an agent removing a peer (or itself when busy) is exactly the unilateral move the rule forbids",
     "agents promote":
@@ -204,6 +206,16 @@ export const intentionallyNotExposed: CliSurfaceClassification = {
       "removes the board's brief so new sessions inject nothing; a removal of authored configuration, human-only like the write it undoes",
     "agents brief --json":
       "rendering switch only — the brief is local configuration, so there is no MCP operation for machine output to mirror",
+    // ── agents model ──────────────────────────────────────────────────────
+    // The model is an optional per-agent override on the row (see the
+    // `agents model` command entry above): a registry field write, not a task
+    // operation, so none of its flags is an MCP input field.
+    "agents model --clear":
+      "removes the per-agent model override so the harness falls back to its own default; a registry field write, human/orchestrator-owned like `agents add`",
+    "agents model --json":
+      "rendering switch only — the model write is local registry configuration, not an MCP operation for machine output to mirror",
+    "agents add --model":
+      "sets the optional per-agent model override at create time (`settings.model` on the new row); part of the human-owned registry create act, not an MCP input",
     "agents list --json":
       "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
     // `--board` is a PROJECT POINTER, not a per-call scope (P4-2). A tool call

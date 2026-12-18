@@ -18,6 +18,7 @@ import type { AgentClaimRequestType } from "@vibeflow-tools/api-core";
 import {
   AGENT_HARNESSES,
   AGENT_ROLES,
+  agentModelFromSettings,
   parseAgentNotificationFilter,
   type AgentHarness,
   type AgentNotificationFilter,
@@ -1001,6 +1002,8 @@ export interface SaasAgentRow {
   role: AgentRole;
   harness: AgentHarness;
   harnessVersion: string | null;
+  /** Per-agent model override (`settings.model`); null = harness default. */
+  model: string | null;
   notify: boolean;
   settings: Record<string, unknown>;
   createdAt: string;
@@ -1094,6 +1097,12 @@ export async function fetchSaasAgents(
       // a broken row, not an anonymous agent — skip it rather than invent one.
       if (typeof r.id !== "string" || r.id === "") continue;
       if (typeof r.name !== "string" || r.name === "") continue;
+      const settings =
+        typeof r.settings === "object" &&
+        r.settings !== null &&
+        !Array.isArray(r.settings)
+          ? (r.settings as Record<string, unknown>)
+          : {};
       agents.push({
         id: r.id,
         name: r.name,
@@ -1108,13 +1117,14 @@ export async function fetchSaasAgents(
           : "pi",
         harnessVersion:
           typeof r.harnessVersion === "string" ? r.harnessVersion : null,
+        // Wire field when present; a board predating it still carries
+        // `settings.model`, read through the one shared reader.
+        model:
+          typeof r.model === "string"
+            ? r.model
+            : agentModelFromSettings(settings),
         notify: r.notify === true,
-        settings:
-          typeof r.settings === "object" &&
-          r.settings !== null &&
-          !Array.isArray(r.settings)
-            ? (r.settings as Record<string, unknown>)
-            : {},
+        settings,
         createdAt: typeof r.createdAt === "string" ? r.createdAt : "",
         updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : "",
         live: r.live === true,
@@ -1292,6 +1302,10 @@ async function agentWriteAnswer(
       error: { code: "BAD_RESPONSE", message: "The board answered no agent row", path },
     };
   }
+  const settings =
+    typeof body.settings === "object" && body.settings !== null && !Array.isArray(body.settings)
+      ? (body.settings as Record<string, unknown>)
+      : {};
   return {
     ok: true,
     data: {
@@ -1305,11 +1319,12 @@ async function agentWriteAnswer(
         : "pi",
       harnessVersion:
         typeof body.harnessVersion === "string" ? body.harnessVersion : null,
+      model:
+        typeof body.model === "string"
+          ? body.model
+          : agentModelFromSettings(settings),
       notify: body.notify === true,
-      settings:
-        typeof body.settings === "object" && body.settings !== null && !Array.isArray(body.settings)
-          ? (body.settings as Record<string, unknown>)
-          : {},
+      settings,
       createdAt: typeof body.createdAt === "string" ? body.createdAt : "",
       updatedAt: typeof body.updatedAt === "string" ? body.updatedAt : "",
       live: body.live === true,

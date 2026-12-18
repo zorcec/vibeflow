@@ -24,11 +24,27 @@ export type PiSpawn = (
   options: { cwd?: string; env?: NodeJS.ProcessEnv },
 ) => ChildProcessWithoutNullStreams;
 
+/**
+ * The argv for one fresh pi session. A model is an OPTIONAL override carried at
+ * `settings.model`: absent (or cleared) means NO `--model` flag, which is
+ * exactly the harness-default behaviour every agent had before (ticket
+ * kgtbuivd15bds6rz4o2t1xdi). The value is one token (`provider/id`, optionally
+ * `:<thinking>`) and pi accepts it as a single `--model` argument.
+ */
+export function piRpcArgs(model?: string | null): string[] {
+  const value = typeof model === "string" ? model.trim() : "";
+  return value === ""
+    ? ["--mode", "rpc", "--no-session"]
+    : ["--mode", "rpc", "--no-session", "--model", value];
+}
+
 export interface PiRpcSessionOptions {
   /** Agent that owns this session (for the frame's `meta`, never identity). */
   agent: string;
   /** The chat this session serves — a frame never leaves without it. */
   chatId: string;
+  /** Per-agent model override (`settings.model`); absent ⇒ harness default. */
+  model?: string | null;
   cwd?: string;
   /** Injected in tests; production uses `node:child_process`. */
   spawn?: PiSpawn;
@@ -133,7 +149,7 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
   // guarantees exist. `PiSpawn` states the narrower shape we actually use.
   const spawnImpl = options.spawn ?? (nodeSpawn as unknown as PiSpawn);
   const command = options.command ?? "pi";
-  const args = options.args ?? ["--mode", "rpc", "--no-session"];
+  const args = options.args ?? piRpcArgs(options.model);
   const child = spawnImpl(command, args, {
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
     env: options.env ?? process.env,

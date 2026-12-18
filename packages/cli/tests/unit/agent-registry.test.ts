@@ -289,3 +289,69 @@ describe("the local team cap — one orchestrator + one worker", () => {
     expect(listAgents(dir)).toHaveLength(2);
   });
 });
+
+/**
+ * THE PER-AGENT MODEL (ticket kgtbuivd15bds6rz4o2t1xdi): optional configuration
+ * at `settings.model`, never a column, and the wire reads it through the one
+ * shared builder. Validation is a NAMED refusal, not a generic write error.
+ */
+describe("per-agent model — settings.model", () => {
+  it("addAgent stores model in settings.model and preserves other settings", () => {
+    const dir = project();
+    const row = addAgent(dir, {
+      name: "Ada",
+      role: "orchestrator",
+      model: "  opencode-go/mimo-v2.6-flash  ",
+      settings: { notify: { filter: { type: ["task.comment"] } } },
+    });
+    expect(row.settings.model).toBe("opencode-go/mimo-v2.6-flash");
+    // Other settings keys survive the model write.
+    expect(row.settings.notify).toEqual({ filter: { type: ["task.comment"] } });
+    // Never a new row field / column: the stored row is unchanged otherwise.
+    expect(row).not.toHaveProperty("model");
+    // The wire derives it from settings on every read.
+    const onDisk = JSON.parse(readFileSync(agentsPath(dir), "utf8"));
+    expect(onDisk.agents[0].settings.model).toBe("opencode-go/mimo-v2.6-flash");
+  });
+
+  it("addAgent with model: null stores no model (harness default)", () => {
+    const dir = project();
+    const row = addAgent(dir, { name: "Bo", model: null });
+    expect(row.settings).toEqual({});
+    expect(String(readFileSync(agentsPath(dir), "utf8"))).not.toContain('"model"');
+  });
+
+  it("updateAgent sets and clears model without touching notify, role or other settings", () => {
+    const dir = project();
+    const row = addAgent(dir, {
+      name: "Bo",
+      notify: false,
+      settings: { notify: { filter: { status: "in-progress" } } },
+    });
+    const set = updateAgent(dir, row.id, { model: "provider/id:high" });
+    expect(set.settings.model).toBe("provider/id:high");
+    expect(set.role).toBe("worker");
+    expect(set.notify).toBe(false);
+    expect(set.settings.notify).toEqual({ filter: { status: "in-progress" } });
+
+    const cleared = updateAgent(dir, row.id, { model: null });
+    expect(cleared.settings).toEqual({ notify: { filter: { status: "in-progress" } } });
+    expect("model" in cleared.settings).toBe(false);
+    expect(cleared.role).toBe("worker");
+    expect(cleared.notify).toBe(false);
+  });
+
+  it("refuses an invalid model with AGENT_MODEL_INVALID and leaves the row alone", () => {
+    const dir = project();
+    const row = addAgent(dir, { name: "Ada", model: "provider/good" });
+    for (const bad of ["   ", "x".repeat(121), "bad\u0000model", "two tokens"]) {
+      expect(code(() => addAgent(project(), { name: "Bo", model: bad })), bad).toBe(
+        "AGENT_MODEL_INVALID",
+      );
+      expect(code(() => updateAgent(dir, row.id, { model: bad })), bad).toBe(
+        "AGENT_MODEL_INVALID",
+      );
+    }
+    expect(findAgentByName(dir, "Ada")?.settings.model).toBe("provider/good");
+  });
+});

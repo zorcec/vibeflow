@@ -37,13 +37,16 @@ import {
   AGENT_ERROR_CODES,
   agentNameError,
   agentNameKey,
+  agentModelError,
   compareAgentsForList,
   defaultNotifyForRole,
   LOCAL_TEAM_MAX_AGENTS,
+  normalizeAgentModel,
   normalizeAgentName,
   type AgentErrorCode,
   type AgentRole,
   type AgentRow,
+  type AgentSettings,
   type BoardBrief,
   type CreateAgentInput,
   type UpdateAgentInput,
@@ -172,6 +175,47 @@ function newAgentId(): string {
   return `ag_${Date.now().toString(36)}${counter.toString(36).padStart(2, "0")}`;
 }
 
+/**
+ * Apply (or clear) `settings.model` on a row's settings blob WITHOUT touching
+ * any other key — `settings.notify.filter` is the notification filter and a
+ * model write must not erase it, and `notify`/`role` are separate columns.
+ *
+ * `undefined` leaves the blob's own model alone (still validated/normalised if
+ * a caller handed one through `settings`); `null` deletes the key so an absent
+ * model means "the harness default" and is never stored as a placeholder.
+ */
+function settingsWithModel(
+  settings: AgentSettings | undefined,
+  model: string | null | undefined,
+): AgentSettings {
+  const next: AgentSettings = { ...(settings ?? {}) };
+  if (model === undefined) {
+    if (!Object.hasOwn(next, "model")) return next;
+    const raw = next.model;
+    if (raw === null || raw === undefined) {
+      delete next.model;
+      return next;
+    }
+    if (typeof raw !== "string") {
+      throw new AgentRegistryError("AGENT_MODEL_INVALID", "A model must be a string.");
+    }
+    const normalized = normalizeAgentModel(raw);
+    const problem = agentModelError(normalized);
+    if (problem) throw new AgentRegistryError("AGENT_MODEL_INVALID", problem);
+    next.model = normalized;
+    return next;
+  }
+  if (model === null) {
+    delete next.model;
+    return next;
+  }
+  const normalized = normalizeAgentModel(model);
+  const problem = agentModelError(normalized);
+  if (problem) throw new AgentRegistryError("AGENT_MODEL_INVALID", problem);
+  next.model = normalized;
+  return next;
+}
+
 function assertNameFree(agents: AgentRow[], name: string, exceptId?: string): void {
   const key = agentNameKey(name);
   const clash = agents.find((a) => a.id !== exceptId && agentNameKey(a.name) === key);
@@ -249,7 +293,9 @@ export function addAgent(projectDir: string, input: AddAgentOptions): AgentRow {
     // orchestrator woken (ticket d4ma9souslh44k6c7dy6wqh8 — the hosted route
     // already answered this way, so the local writer was the divergent one).
     notify: input.notify ?? defaultNotifyForRole(role),
-    settings: input.settings ?? {},
+    // `model` rides in the settings blob (`settings.model`); an explicit
+    // `model: null` stores nothing, so the harness default applies.
+    settings: settingsWithModel(input.settings, input.model),
     createdAt: at,
     updatedAt: at,
   };
@@ -296,7 +342,12 @@ export function updateAgent(
   if (patch.harness !== undefined) next.harness = patch.harness;
   if (patch.harnessVersion !== undefined) next.harnessVersion = patch.harnessVersion;
   if (patch.notify !== undefined) next.notify = patch.notify;
-  if (patch.settings !== undefined) next.settings = patch.settings;
+  if (patch.settings !== undefined || patch.model !== undefined) {
+    next.settings = settingsWithModel(
+      patch.settings !== undefined ? patch.settings : next.settings,
+      patch.model,
+    );
+  }
   next.updatedAt = (patch.now?.() ?? new Date()).toISOString();
 
   const agents = doc.agents.map((a) => (a.id === id ? next : a));

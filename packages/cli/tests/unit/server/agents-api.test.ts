@@ -311,3 +311,66 @@ describe("DELETE — releases tickets, and the removal says how many", () => {
     expect(out.status).toBe(404);
   });
 });
+
+describe("per-agent model on the local v0 route", () => {
+  it("POST accepts model and the GET row answers it on the wire", () => {
+    const dir = project();
+    const created = fakeRes();
+    createAgentRoutes(dir).postAgents(
+      req({ name: "Ada", model: "opencode-go/mimo-v2.6-flash" }),
+      created.res,
+    );
+    expect(created.out.status).toBe(201);
+    expect((created.out.body as { model: unknown }).model).toBe(
+      "opencode-go/mimo-v2.6-flash",
+    );
+    // Stored at settings.model, never a column.
+    expect(listAgents(dir)[0]?.settings.model).toBe("opencode-go/mimo-v2.6-flash");
+    expect(listAgents(dir)[0]).not.toHaveProperty("model");
+
+    const listed = fakeRes();
+    createAgentRoutes(dir).getAgents(req(), listed.res);
+    const parsed = listAgentsResponseSchema.parse(listed.out.body);
+    expect(parsed.agents[0]?.model).toBe("opencode-go/mimo-v2.6-flash");
+  });
+
+  it("PATCH sets and clears the model, preserving notify and the filter", () => {
+    const dir = project();
+    const ada = addAgent(dir, {
+      name: "Ada",
+      role: "orchestrator",
+      settings: { notify: { filter: { status: "in-progress" } } },
+    });
+    const set = fakeRes();
+    createAgentRoutes(dir).patchAgent(
+      req({ model: "provider/id:max" }, ada.id),
+      set.res,
+    );
+    expect((set.out.body as { model: unknown }).model).toBe("provider/id:max");
+    expect(listAgents(dir)[0]?.notify).toBe(true);
+    expect(listAgents(dir)[0]?.settings.notify).toEqual({
+      filter: { status: "in-progress" },
+    });
+
+    const cleared = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ model: null }, ada.id), cleared.res);
+    expect((cleared.out.body as { model: unknown }).model).toBeNull();
+    expect("model" in (listAgents(dir)[0]?.settings ?? {})).toBe(false);
+  });
+
+  it("a bad model is 422 AGENT_MODEL_INVALID through the shared status map", () => {
+    const dir = project();
+    const ada = addAgent(dir, { name: "Ada" });
+    for (const bad of ["  ", "two tokens", "bad\u0000model", "m".repeat(121)]) {
+      const { res, out } = fakeRes();
+      createAgentRoutes(dir).patchAgent(req({ model: bad }, ada.id), res);
+      expect(out.status).toBe(agentErrorStatus("AGENT_MODEL_INVALID"));
+      expect(out.status).toBe(422);
+      expect((out.body as { code: string }).code).toBe("AGENT_MODEL_INVALID");
+    }
+    const post = fakeRes();
+    createAgentRoutes(dir).postAgents(req({ name: "Bo", model: " " }), post.res);
+    expect(post.out.status).toBe(422);
+    expect((post.out.body as { code: string }).code).toBe("AGENT_MODEL_INVALID");
+  });
+});

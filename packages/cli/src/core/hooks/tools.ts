@@ -150,6 +150,10 @@ export const HOOK_TOOLS: readonly HookToolSpec[] = [
     after: readAfter(),
   },
   { tool: "agents.promote", surface: "cli", before: notGateable, after: readAfter() },
+  // A per-agent model lives in the same local registry file as the rows
+  // (`settings.model`) — board configuration, never a task-store write, so
+  // `.before` is refused like every other registry act and `.after` narrates it.
+  { tool: "agents.model", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.remove", surface: "cli", before: notGateable, after: readAfter() },
   { tool: "agents.front", surface: "cli", before: notGateable, after: readAfter() },
   // The board BRIEF (P5-1): authored instructions stored beside the board's

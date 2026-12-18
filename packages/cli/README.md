@@ -481,6 +481,7 @@ vibeflow agents add --name Ana                    # register a worker
 vibeflow agents add --name Boss --role orchestrator --notify on
 vibeflow agents promote Ada                       # front door (demotes the current
                                                   # orchestrator in the same write)
+vibeflow agents model Ada opencode-go/mimo-v2.6-flash  # per-agent model; --clear = harness default
 vibeflow agents delegate <task-id> --to Ana --brief "Only touch core/agents."
 vibeflow agents remove Ana                        # manual, inactive agents only
 vibeflow agents front                             # show the front door
