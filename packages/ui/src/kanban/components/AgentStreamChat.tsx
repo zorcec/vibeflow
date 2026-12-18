@@ -46,6 +46,13 @@ import {
 // merge); re-exported here because the panel's tests import it from this module.
 export { groupFrames };
 
+/**
+ * The width of the docked chat on the right edge of the board — ONE constant
+ * shared by the dock itself and every host that lays out panels beside it
+ * (ticket vu3fc89swv7ms0h52xf62hwk), so the two cannot drift apart.
+ */
+export const AGENT_CHAT_DOCK_WIDTH = 380;
+
 /** A frame as this panel renders it — the shared contract's shape, verbatim. */
 export type ChatFrame = StreamFrame;
 
@@ -381,7 +388,7 @@ export function AgentStreamChat({
         // of the panel growing past the viewport (ticket vu3fc89swv7ms0h52xf62hwk).
         height: "100%",
         minHeight: 0,
-        width: 380,
+        width: AGENT_CHAT_DOCK_WIDTH,
         maxWidth: "100vw",
         flexShrink: 0,
         borderLeft: "1px solid var(--t-border)",

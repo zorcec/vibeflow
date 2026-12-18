@@ -33,6 +33,8 @@ import { guardContext, type ErrorGuard } from "./error-guard";
 let PORT = 0;
 let BASE = "";
 const AGENT = "pi-pw-stream";
+/** A second live agent (the board's worker) for the switch-chat case. */
+const AGENT2 = "pw-worker-stream";
 /** The header button that opens the roster — the entry point these cases use. */
 const TEAM = "#btn-team-panel";
 const TEAM_PANEL = "#team-panel";
@@ -45,21 +47,27 @@ describe("click an agent → live chat", () => {
   let instance: BootedBoard;
   let guard: ErrorGuard;
   let agent: WebSocket;
+  let agent2: WebSocket;
+  let taskId = "";
   const agentMessages: Array<Record<string, unknown>> = [];
+  const agent2Messages: Array<Record<string, unknown>> = [];
 
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "stream-chat-pw-"));
-    createTask(tempDir, {
+    taskId = createTask(tempDir, {
       title: "Boarded task",
       description: "seeded by agent-stream-chat.test.ts",
       selector: "/",
       type: "Task",
       status: "todo",
-    });
+    }).id;
     // The chat target is a BOARD AGENT, not a feed follower: the Team panel is
     // the roster now, so what a human can click must be a registry row. This is
     // the same row `vibeflow agents chat --name ...` registers before attaching.
-    addAgent(tempDir, { name: AGENT, role: "worker" });
+    // AGENT is the orchestrator (the board's front door); AGENT2 is the worker —
+    // one orchestrator + one worker fills the local team (ADR-0009).
+    addAgent(tempDir, { name: AGENT, role: "orchestrator" });
+    addAgent(tempDir, { name: AGENT2, role: "worker" });
     instance = await bootBoard(undefined, { open: false, projectDir: tempDir });
     PORT = instance.port;
     BASE = `http://localhost:${PORT}`;
@@ -76,6 +84,22 @@ describe("click an agent → live chat", () => {
         agent: AGENT,
         harness: "pi",
         pid: 4242,
+      }),
+    );
+
+    agent2 = new WebSocket(`ws://localhost:${PORT}/api/stream/agent`);
+    agent2.on("message", (raw) =>
+      agent2Messages.push(JSON.parse(String(raw)) as Record<string, unknown>),
+    );
+    await new Promise((resolve) => agent2.once("open", resolve));
+    agent2.send(
+      JSON.stringify({
+        t: "hello",
+        v: 1,
+        token: "pw-token",
+        agent: AGENT2,
+        harness: "pi",
+        pid: 4243,
       }),
     );
 
@@ -110,6 +134,7 @@ describe("click an agent → live chat", () => {
 
   afterAll(async () => {
     agent?.close();
+    agent2?.close();
     await context?.close();
     await browser?.close();
     await instance?.close();
@@ -289,6 +314,132 @@ describe("click an agent → live chat", () => {
     await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
   }, 60_000);
 
+
+  it("keeps the task detail panel to the LEFT of an open chat dock", async () => {
+    // OWNER FEEDBACK (ticket vu3fc89swv7ms0h52xf62hwk): clicking a task while a
+    // chat was docked open painted the detail panel over the dock — the human
+    // saw the chat vanish. The dock stays where it is; the panel sits beside it.
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT}"]`);
+    await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+
+    await page.click(`[data-task-id="${taskId}"]`);
+    await page.waitForSelector("#detail-panel-container", { timeout: 10_000 });
+
+    const measured = await page.evaluate(() => {
+      const dock = document.querySelector("#agent-stream-panel");
+      const detail = document.querySelector("#detail-panel-container");
+      if (!(dock instanceof HTMLElement) || !(detail instanceof HTMLElement)) {
+        return null;
+      }
+      const dockRect = dock.getBoundingClientRect();
+      const detailRect = detail.getBoundingClientRect();
+      const detailStyle = getComputedStyle(detail);
+      return {
+        dock: {
+          left: dockRect.left,
+          right: dockRect.right,
+          width: dockRect.width,
+          height: dockRect.height,
+        },
+        detail: {
+          left: detailRect.left,
+          right: detailRect.right,
+          width: detailRect.width,
+          height: detailRect.height,
+          display: detailStyle.display,
+          visibility: detailStyle.visibility,
+        },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      };
+    });
+    expect(measured).not.toBeNull();
+    if (measured === null) return;
+
+    // The dock still owns the viewport's right edge...
+    expect(Math.abs(measured.dock.right - measured.viewport.width)).toBeLessThanOrEqual(1);
+    expect(measured.dock.width).toBeGreaterThan(0);
+    // ...and the task panel is visibly rendered to its left, never over it.
+    expect(measured.detail.display).not.toBe("none");
+    expect(measured.detail.visibility).not.toBe("hidden");
+    expect(measured.detail.width).toBeGreaterThan(0);
+    expect(measured.detail.height).toBeGreaterThan(0);
+    expect(measured.detail.right).toBeLessThanOrEqual(measured.dock.left + 0.5);
+
+    // Leave the board as we found it: close the task, then the chat.
+    await page.click("#dp-close");
+    await page.waitForSelector("#detail-panel-container", { state: "detached", timeout: 5000 });
+    await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+    await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
+  }, 60_000);
+
+  it("switching to another agent's chat closes the previous chat instead of leaking it", async () => {
+    // OWNER FEEDBACK (ticket vu3fc89swv7ms0h52xf62hwk): opening a second
+    // agent's chat replaced the state but dropped the first transport without
+    // closing it — the old session stayed alive on the board. A chat is a
+    // window: switching windows must close the one we left.
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT}"]`);
+    await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+    const firstChatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
+    expect(firstChatId).toMatch(/^chat_/);
+    await expect
+      .poll(
+        () => agentMessages.some((m) => m.t === "open" && m.chatId === firstChatId),
+        { timeout: 5000 },
+      )
+      .toBe(true);
+    // Opening AGENT's chat hides the front-door intercom (AGENT is the front door).
+    expect(await page.$("#agent-intercom")).toBeNull();
+
+    // Switch to the second agent from the Team panel.
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT2}"]`);
+    await page.waitForFunction(
+      (prev) => {
+        const panel = document.querySelector("#agent-stream-panel");
+        return panel instanceof HTMLElement && panel.getAttribute("data-chat-id") !== prev;
+      },
+      firstChatId,
+      { timeout: 10_000 },
+    );
+    const secondChatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
+    expect(secondChatId).toMatch(/^chat_/);
+    expect(secondChatId).not.toBe(firstChatId);
+    // The dock now shows the second agent.
+    expect(await page.getAttribute("#agent-stream-panel", "aria-label")).toBe(
+      `Chat with ${AGENT2}`,
+    );
+    // The OLD chat got its close: the board told the first agent the session ended.
+    await expect
+      .poll(
+        () =>
+          agentMessages.some(
+            (m) =>
+              m.t === "close" &&
+              m.chatId === firstChatId &&
+              m.reason === "viewer-gone",
+          ),
+        { timeout: 5000 },
+      )
+      .toBe(true);
+    // The second agent was told to open its own session.
+    await expect
+      .poll(
+        () => agent2Messages.some((m) => m.t === "open" && m.chatId === secondChatId),
+        { timeout: 5000 },
+      )
+      .toBe(true);
+    // Only the new chat is open, and the front door (AGENT) is one click away
+    // again because ITS chat is no longer the docked one.
+    expect(await page.locator("#agent-stream-panel").count()).toBe(1);
+    await page.waitForSelector("#agent-intercom", { timeout: 5000 });
+
+    // Leave the board as we found it.
+    await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+    await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
+  }, 60_000);
+
   it("a dead agent says it is offline, and clicking it is refused by name instead of opening an empty chat", async () => {
     // Withdraw the agent and wait for the BOARD to see the socket gone —
     // `live` is the socket-backed flag the panel renders, and a fixed sleep
@@ -320,7 +471,11 @@ describe("click an agent → live chat", () => {
     // not a filter (ADR-0008 item 6). What it must not do is promise a session
     // that no longer exists: the row reads "offline" and the click lands in the
     // board's own refusal, by name.
-    const row = page.locator(`${TEAM_PANEL} li`, { hasText: AGENT });
+    // Match the row by its OWN chat button (the name is a substring of the
+    // other agent's row, which offers to "replace" it).
+    const row = page
+      .locator(`${TEAM_PANEL} li`)
+      .filter({ has: page.locator(`[aria-label="Chat with ${AGENT}"]`) });
     await row.waitFor({ timeout: 10_000 });
     expect(await row.innerText()).toContain("offline");
 

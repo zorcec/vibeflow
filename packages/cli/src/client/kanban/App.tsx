@@ -44,6 +44,7 @@ import { WhatsNewModal } from "./WhatsNewModal.js";
 import { ThemeSwitcher, themeSwitcherTab } from "./components/ThemeSwitcher.js";
 import { DeleteConfirmDialog } from "@vibeflow-tools/ui/kanban";
 import {
+  AGENT_CHAT_DOCK_WIDTH,
   AgentIntercom,
   AgentStreamChat,
   openStreamChat,
@@ -1870,6 +1871,16 @@ function BoardApp() {
    * second session. A refusal (the agent is not streaming, the board is busy)
    * is surfaced next to the board — never as an empty panel.
    */
+  // One transport per open chat; closing the panel closes the stream (which is
+  // what ends the agent's session — the window, not a memory).
+  const chatTransport: ChatTransport | null = React.useMemo(
+    () =>
+      streamChat === null
+        ? null
+        : createLocalStreamTransport({ chatId: streamChat.chatId, since: streamChat.since }),
+    [streamChat],
+  );
+
   /** Open the 1-1 chat for a NAMED agent — the one entry point the Team panel's
    *  chat button and the front-door chip share, so the two cannot diverge. */
   const openAgentChatFor = React.useCallback(
@@ -1883,6 +1894,11 @@ function BoardApp() {
         );
         return;
       }
+      // A chat is a window and closing it ends the session. Replacing the
+      // state drops the old transport from the memo, so close it FIRST — an
+      // abandoned socket would keep that agent's session alive
+      // (ticket vu3fc89swv7ms0h52xf62hwk).
+      chatTransport?.close();
       // The roster floats over the right edge — exactly where the chat docks
       // now — so opening a chat dismisses it instead of covering the chat
       // (ticket vu3fc89swv7ms0h52xf62hwk). A refused open leaves it open.
@@ -1894,17 +1910,7 @@ function BoardApp() {
         ...(res.input !== undefined ? { input: res.input } : {}),
       });
     },
-    [streamChat],
-  );
-
-  // One transport per open chat; closing the panel closes the stream (which is
-  // what ends the agent's session — the window, not a memory).
-  const chatTransport: ChatTransport | null = React.useMemo(
-    () =>
-      streamChat === null
-        ? null
-        : createLocalStreamTransport({ chatId: streamChat.chatId, since: streamChat.since }),
-    [streamChat],
+    [streamChat, chatTransport],
   );
   // The board's front door (ADR-0008 item 5) — one shared hook, no polling, and
   // null whenever the board has not chosen one. A board with no front door
@@ -2043,6 +2049,12 @@ function BoardApp() {
             style={{
               width: panelFullscreen ? undefined : Math.min(panelWidth, viewportWidth),
               maxWidth: "100vw",
+              // With a chat docked open on the right, the overlay panel sits to
+              // its LEFT instead of painting over it (ticket
+              // vu3fc89swv7ms0h52xf62hwk). Fullscreen keeps covering the board.
+              ...(streamChat !== null && !panelFullscreen
+                ? { right: AGENT_CHAT_DOCK_WIDTH }
+                : {}),
               zIndex: panelFullscreen ? 40 : isResizingPanel ? 30 : 10,
             }}
             className={

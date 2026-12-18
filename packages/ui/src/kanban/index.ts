@@ -155,7 +155,7 @@ export type {
   FrontDoorAgent,
   AgentFrontDoorChipProps,
 } from "./components/AgentFrontDoorChip";
-export { AgentStreamChat } from "./components/AgentStreamChat";
+export { AgentStreamChat, AGENT_CHAT_DOCK_WIDTH } from "./components/AgentStreamChat";
 export type { ChatFrame, ChatTransport, AgentStreamChatProps } from "./components/AgentStreamChat";
 // "Queued N tickets" panel chrome (P2-2, hpgyflru9hi11qvlin9g3nx6): ONE rule
 // both boards count with, plus the copy that stays silent at zero.
