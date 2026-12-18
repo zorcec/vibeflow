@@ -123,6 +123,10 @@ export type {
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
 export { AgentFrontDoorChip } from "./components/AgentFrontDoorChip";
+// The persistent intercom launcher for the board's front door (ticket
+// vu3fc89swv7ms0h52xf62hwk): fixed bottom-right, hides while that chat is open.
+export { AgentIntercom } from "./components/AgentIntercom";
+export type { AgentIntercomProps } from "./components/AgentIntercom";
 // The Team panel and its data hook (ADR-0009, ADR-0008 item 6; ticket qns74pma).
 // ONE component for both boards: the props are plain data + callbacks, and the
 // only per-host difference is the optional footer `adSlot` the local board

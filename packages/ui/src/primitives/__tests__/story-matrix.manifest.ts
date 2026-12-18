@@ -383,6 +383,15 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     ],
   },
     {
+    component: "AgentIntercom",
+    storyFile: "stories/kanban/agent-intercom.stories.tsx",
+    title: "Design System/Kanban/AgentIntercom",
+    stories: [
+      { name: "FrontDoor", covers: "fixed bottom-right launcher opens the front-door agent's chat on click, axe clean" },
+      { name: "NoFrontDoor", covers: "no front door renders nothing (never invents an agent), axe clean" },
+    ],
+  },
+  {
     component: "AgentStreamChat",
     storyFile: "stories/kanban/agent-stream-chat.stories.tsx",
     title: "Design System/Kanban/AgentStreamChat",

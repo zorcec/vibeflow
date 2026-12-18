@@ -177,10 +177,19 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
       expect(await page.locator(WATCHING).count()).toBe(0);
       expect(await page.locator(PICKERS).count()).toBe(0);
 
+      // The persistent intercom launcher (ticket vu3fc89swv7ms0h52xf62hwk):
+      // always visible on a board with a front door, bottom-right.
+      const intercom = page.locator("[data-agent-intercom]");
+      await intercom.waitFor({ timeout: 10_000 });
+      expect(await intercom.innerText()).toContain("Ada");
+      expect(await intercom.getAttribute("aria-label")).toContain("Ada");
+
       await chip.click();
       await page.waitForSelector(PANEL, { timeout: 15_000 });
       expect(await page.locator(PANEL).getAttribute("aria-label")).toBe("Chat with Ada");
       expect(posts).toEqual([`http://localhost:${PORT_ORCHESTRATOR}/api/stream/agents/Ada/chats`]);
+      // The dock itself is the open chat — the launcher steps aside.
+      expect(await page.locator("[data-agent-intercom]").count()).toBe(0);
     } finally {
       await page.close();
     }
@@ -218,6 +227,8 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
       // chip" is an observation about the board, not about a slow paint.
       expect(await page.locator(CHIP).count()).toBe(0);
       expect(await page.locator(WATCHING).count()).toBe(0);
+      // No front door ⇒ no intercom launcher either (never invent an agent).
+      expect(await page.locator("[data-agent-intercom]").count()).toBe(0);
 
       // The roster is still one click away — the TEAM button, which exists on
       // every board and cannot be mistaken for "the agent that owns this board".

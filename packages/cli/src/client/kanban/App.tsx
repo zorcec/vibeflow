@@ -44,6 +44,7 @@ import { WhatsNewModal } from "./WhatsNewModal.js";
 import { ThemeSwitcher, themeSwitcherTab } from "./components/ThemeSwitcher.js";
 import { DeleteConfirmDialog } from "@vibeflow-tools/ui/kanban";
 import {
+  AgentIntercom,
   AgentStreamChat,
   openStreamChat,
   queuedTicketCount,
@@ -2322,6 +2323,15 @@ function BoardApp() {
           else await deleteTaskById(id);
           setPanelState((p) => ({ ...p, open: false }));
         }}
+      />
+
+      {/* The board's front-door intercom (ticket vu3fc89swv7ms0h52xf62hwk):
+          always one click away, hidden while that agent's chat is docked open.
+          No front door ⇒ renders nothing. */}
+      <AgentIntercom
+        agent={frontDoor}
+        open={frontDoor !== null && streamChat?.agent === frontDoor.name}
+        onOpen={(agent) => void openAgentChatFor(agent.name)}
       />
 
       {chatRefusal !== null && (
