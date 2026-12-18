@@ -4,6 +4,7 @@
 - Date: 2026-11-06
 - Supersedes: ADR-0006
 - Governed: `packages/cli/src/core/hooks/`
+- Reviewed: 2026-12-18 (the per-agent model added the `agents model` subcommand — a subcommand of the existing `agents` TOOL, so hooks stay keyed by tool: `agents.model` joins `HOOK_TOOLS` with `.before` refused (board configuration, not a task-store write) and `.after` narrating it. No new hook granule or phase; item 1 unchanged, ticket kgtbuivd15bds6rz4o2t1xdi)
 - Reviewed: 2026-12-13
 - Decided by: owner (ticket d552207737ba3ee1a22ad6476789fc, Hooks v2)
 

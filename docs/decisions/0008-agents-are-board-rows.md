@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-12
 - Governed: `packages/shared/src/agent-registry.ts`, `packages/cli/src/core/agents/registry.ts`
+- Reviewed: 2026-12-18 (per-agent model re-read: `settings.model` on the existing row, never a column; on the wire as `model: string | null` from `serializeAgentRow`; validated once in shared as `AGENT_MODEL_INVALID`. Item 6, decision unchanged, ticket kgtbuivd15bds6rz4o2t1xdi)
 - Reviewed: 2026-12-13 (item 6 now covers the WIRE, not just the shape: the row's field SET and ORDER are enumerated once (`AGENT_WIRE_FIELDS`, answered by one `serializeAgentRow` for list/create/patch), the status for every refusal code is decided once (`AGENT_ERROR_STATUS`, so an unusable name is `422 AGENT_NAME_INVALID` and 409 is left to real collisions), and the row ORDER is stated (`compareAgentsForList`: front door first, then name case-insensitively) — a parity probe had found five differences, all on the local side; item 6, decision unchanged, ticket broce76v)
 - Reviewed: 2026-12-13 (the row's `settings.notify.filter` is now ON THE WIRE as `notificationFilter`, derived on both surfaces from the same shared reader and `null` when the row stores none — a follower's precedence cannot tell "the board said nothing" from "the board said the default" if a default is substituted here; item 6, decision unchanged, ticket o9mauj2m0wi5u9q2ib6uicgn)
 - Reviewed: 2026-12-13 (the BOARD IDENTITY a command acts as is resolved by ONE rule with two

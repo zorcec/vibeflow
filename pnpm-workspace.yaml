@@ -64,6 +64,11 @@ overrides:
   # release; forcing the 7.x line under tailwind 3 is a major bump,
   # verified by the cli build (tailwind CSS compile) below.
   "postcss-selector-parser": "7.1.6"
+  # vite below 7.3.8 carries GHSA-p4f5-76q4-ffq7 (pnpm-audit) / CVE-2026-140097
+  # (Trivy) — critical, the dev server permits remote code execution. It
+  # reaches us dev-only via vitest 3.2.7 (7.3.6 here); 7.3.8 is the patched
+  # release and a one-patch bump inside the same 7.x line vitest expects.
+  "vite": "^7.3.8"
   # NOT pinned here: vitest and @vitest/mocker below 4.1.11 are moderate,
   # dev-only, and reachable only through @stryker-mutator/vitest-runner.
   # vitest is a PEER dependency of that runner (">=2.0.0"), so a scoped override
