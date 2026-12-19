@@ -50,6 +50,16 @@ CLI_DIR="$ROOT/packages/cli"
 # A later `pnpm` must also never inherit a half-consumed stdin.
 PUSH_INFO="$(cat)"
 
+# Feature catalog pins name public browser tests (docs/features in the private
+# sibling, ADR-0023). When that sibling is checked out beside this repo, run its
+# gate so a renamed or deleted public test is refused HERE, before the push.
+if [ -f "$ROOT/../vibeflow-private/scripts/check-features.mjs" ]; then
+  if ! node "$ROOT/../vibeflow-private/scripts/check-features.mjs"; then
+    echo "✗ feature catalog check failed — a public browser test named by a pin was renamed or removed." >&2
+    exit 1
+  fi
+fi
+
 # Check every ref's outgoing commits before any optional suite skips. The hook
 # sets `set -e` but not `pipefail`, so the piped identity gate is guarded
 # with `if !` — a bare pipe would swallow its failure and weaken the gate.
