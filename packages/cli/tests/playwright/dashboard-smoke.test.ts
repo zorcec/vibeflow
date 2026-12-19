@@ -117,6 +117,34 @@ describe("Dashboard smoke tests", () => {
     expect(visible).toBe(true);
   });
 
+  it("lane container fills the viewport height (bottom == viewport bottom)", async () => {
+    // Owner bug freexczpmuqzcvzxdtgimm2o: the kanban lane container must be
+    // 100% of the viewport below the header — no bottom gutter, no clipping.
+    const geom = await page.evaluate(() => {
+      const board = document.querySelector("#kanban-board") as HTMLElement | null;
+      const cols = [...document.querySelectorAll(".board-column")] as HTMLElement[];
+      return {
+        innerHeight: window.innerHeight,
+        boardBottom: board?.getBoundingClientRect().bottom ?? null,
+        laneBottoms: cols.map((c) => c.getBoundingClientRect().bottom),
+        laneCount: cols.length,
+        pageScrollHeight: document.documentElement.scrollHeight,
+      };
+    });
+    expect(geom.laneCount).toBeGreaterThan(0);
+    expect(
+      Math.abs((geom.boardBottom ?? -1) - geom.innerHeight),
+      `board bottom ${geom.boardBottom}px != viewport bottom ${geom.innerHeight}px`,
+    ).toBeLessThanOrEqual(2);
+    for (const bottom of geom.laneBottoms) {
+      expect(
+        Math.abs(bottom - geom.innerHeight),
+        `lane bottom ${bottom}px != viewport bottom ${geom.innerHeight}px`,
+      ).toBeLessThanOrEqual(2);
+    }
+    expect(geom.pageScrollHeight).toBeLessThanOrEqual(geom.innerHeight + 1);
+  });
+
   it("has no 404 responses for page assets", async () => {
     expect(notFoundUrls).toEqual([]);
   });

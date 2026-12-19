@@ -1070,8 +1070,16 @@ export function KanbanBoard({
         // hidden y, wide 320px lane floor).
         className="flex-1 flex"
         style={{
-          padding: "16px 20px",
+          // No bottom padding: the lane columns must reach the bottom edge of
+          // the viewport (owner bug freexczpmuqzcvzxdtgimm2o — "the kanban
+          // lane container seems to be cut off in the bottom, it should be
+          // 100% of the viewport"). The 16px top/side gutter stays; a bottom
+          // gutter left a dead strip below the lanes that read as clipped.
+          padding: "16px 20px 0",
           gap: 16,
+          // min-height: 0 + flex-1 keep the board bounded by its flex parent
+          // so a tall lane scrolls internally instead of growing the page.
+          minHeight: 0,
           // Reserve the panel's width so the board's box is exactly the visible
           // band — see `rightInset`. Undefined (not 0) so the wide case where no
           // inset is needed renders byte-identically to before.

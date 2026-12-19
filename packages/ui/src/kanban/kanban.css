@@ -184,6 +184,11 @@ body.h-screen {
 #kanban-board {
  display: flex;
  flex-wrap: nowrap;
+ /* Bounded by its flex parent (flex-1 in both hosts): min-height:0 stops a
+   tall lane's content from voting on the board's min-content height, so the
+   board is always exactly the viewport height minus the header above it and
+   the lanes own the vertical scroll. Owner bug freexczpmuqzcvzxdtgimm2o. */
+ min-height: 0;
  overflow-x: auto;
  overflow-y: hidden;
  scrollbar-width: none;
