@@ -1,20 +1,19 @@
 // @vitest-environment jsdom
 /**
- * The Team panel (ADR-0009; ticket plzvokfpxhgr5md8k260n3ef).
+ * The Team panel (ADR-0008 item 6; ADR-0009; tickets plzvokfpxhgr5md8k260n3ef,
+ * zbkc70peszl0dmts6ur0htwo).
  *
- * Two kinds of assertion, both from the browser proof that was missing when the
- * panel landed:
+ * Owner decision (2026-12-19): the panel is MINIMAL — agents as compact rows in
+ * a narrow panel, not cards. The assertions cover:
  *
  *  - BEHAVIOUR the human drives: a successful Add clears the box, a REFUSED Add
  *    keeps what was typed (the fix is usually one character of that same name),
  *    and the board's named refusal (`AGENT_NAME_TAKEN`) is shown verbatim rather
- *    than replaced by "something went wrong".
- *  - LAYOUT the browser measured: with four actions plus "Promote · replaces
- *    <name>" on the row, the only shrinkable child used to be the name block, so
- *    the NAME — the identifier the panel exists to show — rendered as "A.". The
- *    row wraps now, and the actions live in one non-shrinking group. jsdom has no
- *    layout engine, so this pins the CSS contract that the wrap depends on; the
- *    rendering itself was verified in a real browser (screenshot in the ticket).
+ *    than replaced by "something went wrong";
+ *  - LAYOUT the browser measured: the row is one compact hairline-separated
+ *    line (no card box), all icon actions live in one non-shrinking group, and
+ *    the panel stays 320px wide. jsdom has no layout engine, so this pins the
+ *    CSS contract; the rendering itself is verified in a real browser.
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -78,27 +77,20 @@ function renderPanel(over: Overrides = {}) {
   return props;
 }
 
-/** The row that owns `name` — matched on the name span, never on whole-row text. */
+/** The row that owns `name` — keyed by the row's own data attribute, never by row text. */
 function rowFor(name: string): HTMLElement {
-  // The row's first child is the presence dot (an empty span); the NAME lives in
-  // the identity block, the row's second child.
   const row = screen
     .getAllByRole("listitem")
-    .find((li) => li.children[1]?.querySelector("span")?.textContent === name);
+    .find((li) => li.getAttribute("data-agent-row") === name);
   if (!row) throw new Error(`no row for ${name}`);
   return row as HTMLElement;
 }
 
 describe("TeamPanel — what the panel shows", () => {
-  it("states BOTH halves of the identity rule (a row's name, and a live session's)", () => {
-    // COPY, deliberately: the refusal itself is the board's (proven over real
-    // sockets in `stream-agent-identity.test.ts`). What a human needs before they
-    // ever hit it is that a name is not just a unique ROW — a name that is
-    // already streaming cannot be taken over by a second machine (S12.2).
+  it("states the identity rule in one short line", () => {
     renderPanel();
-    expect(screen.getByText(/unique per board, case-insensitively/)).toBeTruthy();
-    expect(screen.getByText(/cannot be taken over by a second machine/)).toBeTruthy();
-    expect(screen.getByText(/refused by name until that session stops/)).toBeTruthy();
+    expect(screen.getByText(/unique per board/i)).toBeTruthy();
+    expect(screen.getByText(/cannot be taken over while streaming/i)).toBeTruthy();
   });
 
   it("renders one row per agent, with the name visible as text", () => {
@@ -117,14 +109,10 @@ describe("TeamPanel — what the panel shows", () => {
 
   it("names whose front door a promotion replaces", () => {
     renderPanel();
-    // The accessible name CONTAINS the visible phrase and adds the agent in
-    // parentheses — axe's label-content-name-mismatch rule (caught when the
-    // panel moved into the shared UI) requires the visible text to be part of
-    // the name, and the visible text alone does not say WHICH agent it promotes.
     const promote = within(rowFor("ProbeWorker")).getByRole("button", {
-      name: "Promote · replaces Ada (ProbeWorker)",
+      name: "Promote ProbeWorker (replaces Ada)",
     });
-    expect(promote.textContent).toContain("Promote · replaces Ada");
+    expect(promote.getAttribute("title")).toContain("Ada becomes a worker");
   });
 
   it("disables Remove on a streaming agent and says why", () => {
@@ -137,6 +125,14 @@ describe("TeamPanel — what the panel shows", () => {
       name: "Remove ProbeWorker",
     });
     expect((idleRemove as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows each agent's presence and keeps harness/meta in the row tooltip", () => {
+    renderPanel();
+    expect(within(rowFor("ProbeWorker")).getByText("offline")).toBeDefined();
+    expect(within(rowFor("ProbeIdle")).getByText("online")).toBeDefined();
+    expect(rowFor("Ada").getAttribute("title")).toContain("wakes on work");
+    expect(rowFor("ProbeWorker").getAttribute("title")).toContain("not woken");
   });
 
   it("shows the board's named refusal verbatim, not a generic failure", () => {
@@ -190,37 +186,40 @@ describe("TeamPanel — the add form keeps or clears the typed name", () => {
   });
 });
 
-describe("TeamPanel — the row cannot squeeze the agent name away", () => {
-  it("wraps the row instead of shrinking the identity block", () => {
+describe("TeamPanel — minimal rows, not cards", () => {
+  it("is a small panel with compact hairline-separated rows", () => {
     renderPanel();
-    const row = rowFor("ProbeWorker");
-    expect(row.style.flexWrap).toBe("wrap");
+    const panel = screen.getByRole("dialog", { name: "Team" });
+    expect(panel.style.width).toBe("320px");
+    expect(panel.style.padding).toBe("10px");
 
-    const nameSpan = within(row).getByText("ProbeWorker");
-    // The identity block owns the name; it keeps a flexible BASIS (so it holds
-    // width) instead of being the one child that absorbs the overflow.
-    const identity = nameSpan.parentElement?.parentElement as HTMLElement;
-    expect(identity.style.flex).toBe("1 1 160px");
+    const row = rowFor("ProbeWorker");
+    // One line: hairline under it, no card box / background.
+    expect(row.style.padding).toBe("5px 2px");
+    expect(row.style.borderBottom).toContain("1px solid");
+    expect(row.style.borderRadius).toBe("");
+    expect(row.style.background).toBe("transparent");
   });
 
-  it("keeps every action in one non-shrinking group", () => {
+  it("keeps every action in one non-shrinking icon group and never squeezes the name", () => {
     renderPanel();
     const row = rowFor("ProbeWorker");
-    // chat, promote, remove are buttons; the notify toggle is the switch.
+    // chat, notify (switch), promote, remove.
     const actions = [
       ...within(row).getAllByRole("button"),
       within(row).getByRole("switch"),
     ];
     expect(actions).toHaveLength(4);
-    // One container holds all of them, it never shrinks, and it wraps as a unit.
     const group = actions[0]?.parentElement as HTMLElement;
     for (const action of actions) {
       expect(action.parentElement).toBe(group);
     }
     expect(group.style.flexShrink).toBe("0");
-    expect(group.style.flexWrap).toBe("wrap");
-    // The row's own children are exactly: dot, identity block, actions group.
-    expect(row.children).toHaveLength(3);
+
+    // The identifier is the only shrinkable child, with ellipsis overflow.
+    const nameSpan = within(row).getByText("ProbeWorker");
+    expect(nameSpan.style.minWidth).toBe("0px");
+    expect(nameSpan.style.textOverflow).toBe("ellipsis");
   });
 });
 
@@ -243,8 +242,10 @@ describe("TeamPanel — live sessions that have no row", () => {
     const section = screen.getByRole("group", { name: "Live sessions" });
     expect(within(section).getByText("pi-1479")).toBeDefined();
     expect(within(section).getByText("unregistered session")).toBeDefined();
-    expect(within(section).getByText(/pi-extension/)).toBeDefined();
-    expect(within(section).getByText(/pid 1479/)).toBeDefined();
+    // Harness/pid live in the row tooltip, not a second verbose line.
+    const sessionRow = section.querySelector('[data-live-session="pi-1479"]') as HTMLElement;
+    expect(sessionRow.getAttribute("title")).toContain("pi-extension");
+    expect(sessionRow.getAttribute("title")).toContain("pid 1479");
 
     await user.click(within(section).getByRole("button", { name: "Chat with pi-1479" }));
     expect(props.onOpenChat).toHaveBeenCalledWith("pi-1479");
@@ -276,7 +277,8 @@ describe("TeamPanel — live sessions that have no row", () => {
     expect(within(section).queryByRole("switch")).toBeNull();
     expect(within(section).queryByText(/notify/i)).toBeNull();
     // Harness/pid are omitted, never invented, when the board reports none.
-    expect(within(section).queryByText(/pid/)).toBeNull();
+    const sessionRow = section.querySelector('[data-live-session="pi-1500"]') as HTMLElement;
+    expect(sessionRow.getAttribute("title")).toBeNull();
   });
 });
 

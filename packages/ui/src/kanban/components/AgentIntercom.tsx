@@ -11,6 +11,11 @@
  * THIS agent's chat is already open (the launcher hides rather than duplicating
  * the dock), and an absent front door renders NOTHING — the launcher never
  * invents an agent (ADR-0008 item 5, same rule as the header chip).
+ *
+ * Owner decision (2026-12-19, ticket zbkc70peszl0dmts6ur0htwo): the chat badge
+ * shows ONLY while the orchestrator is connected. An offline row or a seed-only
+ * front door (presence unknown) renders nothing — clicking a dead intercom only
+ * produced a refusal.
  */
 import React from "react";
 import { MessageSquare } from "lucide-react";
@@ -25,19 +30,12 @@ export interface AgentIntercomProps {
   onOpen: (agent: FrontDoorAgent) => void;
 }
 
-function presenceLabel(agent: FrontDoorAgent): string {
-  if (agent.live === true) return "online";
-  if (agent.live === false) return "offline";
-  return "presence unknown";
-}
-
 export function AgentIntercom({
   agent,
   open = false,
   onOpen,
 }: AgentIntercomProps): React.ReactElement | null {
-  if (agent === null || agent === undefined || open) return null;
-  const presence = presenceLabel(agent);
+  if (agent === null || agent === undefined || open || agent.live !== true) return null;
   return (
     <button
       type="button"
@@ -45,7 +43,7 @@ export function AgentIntercom({
       data-agent-intercom=""
       data-agent-name={agent.name}
       aria-label={`Open intercom chat with ${agent.name}`}
-      title={`${agent.name} · ${presence}`}
+      title={`${agent.name} · online`}
       onClick={() => onOpen(agent)}
       style={{
         position: "fixed",

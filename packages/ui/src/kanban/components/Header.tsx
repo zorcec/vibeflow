@@ -22,13 +22,15 @@ interface Props {
   onSettings: () => void;
   extraActions?: React.ReactNode;
   /**
-   * The board's front door (ADR-0008 item 5). When present the header shows ONE
-   * chip for that agent; when absent it shows NO agent affordance at all — the
-   * roster lives in the Team panel (ticket g0m65q4f79wpmvoj9dbooyte removed the
-   * Watching badge that used to stand in for it, because it was a second,
-   * thinner view of the same agents).
+   * The board's front door (ADR-0008 item 5). When present AND connected the
+   * header shows ONE chat badge for that agent (owner decision 2026-12-19,
+   * ticket zbkc70peszl0dmts6ur0htwo); when absent — or when the orchestrator is
+   * not connected — it shows NO agent affordance at all. The roster lives in
+   * the Team panel (ticket g0m65q4f79wpmvoj9dbooyte removed the Watching badge
+   * that used to stand in for it, because it was a second, thinner view of the
+   * same agents).
    *
-   * The chip renders what it is given and never derives a role from presence.
+   * The badge renders what it is given and never derives a role from presence.
    */
   frontDoor?: FrontDoorAgent;
   /** Open the front door's chat. The host owns the panel; the header owns the door. */
@@ -416,8 +418,9 @@ export function Header({
       <div className="kb-header-actions flex items-center gap-2 flex-shrink-0">
         {/* The front door is a DECISION, so it is rendered from a prop and not
             inferred from who happens to be streaming. A board with no front door
-            renders NOTHING here: the roster is the Team panel's job, and the
-            board never invents an agent to put in the header. */}
+            — or a front door that is not connected — renders NOTHING here: the
+            roster is the Team panel's job, and the board never invents an agent
+            to put in the header. */}
         {frontDoor ? (
           <AgentFrontDoorChip
             agent={frontDoor}

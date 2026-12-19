@@ -44,6 +44,17 @@ describe("AgentIntercom", () => {
     expect(onOpen).toHaveBeenCalledWith(agent);
   });
 
+  it("renders nothing while the front door is not connected", () => {
+    const offline = render(
+      <AgentIntercom agent={{ id: "a1", name: "Orca", live: false }} onOpen={vi.fn()} />,
+    );
+    expect(offline.container.querySelector("[data-agent-intercom]")).toBeNull();
+    offline.unmount();
+
+    const unknown = render(<AgentIntercom agent={{ name: "Orca" }} onOpen={vi.fn()} />);
+    expect(unknown.container.querySelector("[data-agent-intercom]")).toBeNull();
+  });
+
   it("hides while that agent's chat is already open", () => {
     const view = render(
       <AgentIntercom agent={{ id: "a1", name: "Orca", live: true }} open onOpen={vi.fn()} />,

@@ -6,8 +6,10 @@ import { themeDecorator } from "../../.storybook/ThemeDecorator";
 
 /**
  * The front-door intercom launcher (ticket vu3fc89swv7ms0h52xf62hwk): a fixed
- * bottom-right button that keeps the board's front door one click away.
- * Clicking opens THAT agent's chat; a board with no front door renders nothing.
+ * bottom-right chat badge that keeps the board's front door one click away.
+ * Clicking opens THAT agent's chat; a board with no front door — or one that is
+ * not connected (owner decision 2026-12-19, ticket zbkc70peszl0dmts6ur0htwo) —
+ * renders nothing.
  */
 const meta: Meta<typeof AgentIntercom> = {
   title: "Design System/Kanban/AgentIntercom",
@@ -36,6 +38,15 @@ export const FrontDoor: Story = {
 
 export const NoFrontDoor: Story = {
   args: { agent: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expectNoA11yViolations(canvasElement);
+  },
+};
+
+export const NotConnected: Story = {
+  args: { agent: { id: "a1", name: "Orca", live: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button")).toBeNull();

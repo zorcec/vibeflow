@@ -3,10 +3,12 @@
  * The front door in the shared header (ADR-0008 item 5; tickets wanmh9ms, fq9kifuh).
  *
  * The contract is structural, not visual:
- *   - a board WITH a front door renders ONE chip for that agent;
- *   - a board WITHOUT one renders NO agent affordance at all — no second, thinner
- *     roster (ticket g0m65q4f79wpmvoj9dbooyte deleted the Watching badge: the Team
- *     panel is the roster now);
+ *   - a board WITH a CONNECTED front door renders ONE chat badge for it;
+ *   - a board without one — or whose orchestrator is offline / presence unknown —
+ *     renders NO agent affordance at all (owner decision 2026-12-19, ticket
+ *     zbkc70peszl0dmts6ur0htwo);
+ *   - no second, thinner roster (ticket g0m65q4f79wpmvoj9dbooyte deleted the
+ *     Watching badge: the Team panel is the roster now);
  *   - the header never invents an agent to put in that gap.
  */
 import React from "react";
@@ -49,10 +51,24 @@ function renderHeader(props: {
 }
 
 describe("Header front door", () => {
-  it("renders one chip for the chosen agent", () => {
+  it("renders one chat badge for the connected front door", () => {
     const view = renderHeader({ frontDoor: { id: "a1", name: "Ada", live: true } });
     expect(view.container.querySelectorAll("[data-front-door]").length).toBe(1);
     expect(screen.getByText("Ada")).toBeInTheDocument();
+    // No handler passed here, so the badge's accessible name is just the agent's.
+    expect(screen.getByRole("button", { name: "Ada" })).toBeInTheDocument();
+  });
+
+  it("hides the chat badge while the front door is not connected", () => {
+    const offline = renderHeader({
+      frontDoor: { id: "a1", name: "Ada", live: false },
+    });
+    expect(offline.container.querySelector("[data-front-door]")).toBeNull();
+    offline.unmount();
+
+    // Absent live is "presence unknown" (a seed-only front door) — not connected.
+    const unknown = renderHeader({ frontDoor: { name: "Bo" } });
+    expect(unknown.container.querySelector("[data-front-door]")).toBeNull();
   });
 
   it("renders no agent affordance at all when no front door was chosen", () => {

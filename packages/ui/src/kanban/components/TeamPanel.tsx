@@ -1,16 +1,25 @@
 "use client";
 
 /**
- * The Team panel (ADR-0009; tickets plzvokfp, mdih5iqhx) — ONE component for
- * BOTH boards (ADR-0008 item 6; ticket qns74pma).
+ * The Team panel (ADR-0008 item 6; ADR-0009; tickets plzvokfp, mdih5iqhx,
+ * qns74pma, zbkc70peszl0dmts6ur0htwo) — ONE component for BOTH boards.
  *
- * It lives in the design system, beside the header chip, because a local board
- * and a hosted board show the same roster of the same wire rows over the same
+ * It lives in the design system beside the header chip because a local board and
+ * a hosted board show the same roster of the same wire rows over the same
  * endpoint (`/api/v0/agents`); a second copy is how the two quietly diverge. The
  * only thing a host decides differently is the footer slot
  * ({@link TeamPanelProps.adSlot}) — the local board advertises the online board
  * there, the hosted one passes nothing — and the endpoint its live sessions are
  * read from ({@link TeamPanelProps.sessions}).
+ *
+ * OWNER DECISION (2026-12-19, ticket zbkc70peszl0dmts6ur0htwo): the panel is
+ * MINIMAL — agents as compact rows in a narrow panel, not cards. One single-line
+ * row per agent carries only what the panel needs: presence, name, role (the
+ * orchestrator is marked "front door"), presence label, and the four compact
+ * icon actions (chat, notify, promote, remove). Harness/meta detail moved to
+ * tooltips instead of a second verbose line; the long explanatory paragraph is
+ * one short line. The actions themselves and every refusal stay exactly as the
+ * board defines them.
  *
  * Presentational by design: it renders what `useAgents` read and calls back for
  * every act. The rules it must NOT enforce itself are the ones the board already
@@ -18,17 +27,13 @@
  * a UI that refuses first would hide the refusal a CLI or a second tab still
  * gets. So the panel OFFERS, the board REFUSES, and the refusal is shown verbatim.
  *
- * Five things it makes visible instead of discovering them as errors:
- *  1. the NAME is the identifier — the add form says so before you type, and the
- *     footer says a name that is already STREAMING cannot be taken over by a
- *     second machine (the socket refuses the newcomer, `AGENT_ALREADY_LIVE`);
- *  2. promotion REPLACES the current front door, and the button names whose it
- *     is ("Promote · replaces Ada");
+ * Things it makes visible instead of discovering them as errors:
+ *  1. the NAME is the identifier — the hint says names are unique per board and
+ *     a streaming name cannot be taken over by a second machine;
+ *  2. promotion REPLACES the current front door (the action's tooltip names
+ *     whose front door it replaces);
  *  3. a streaming agent is not removable — the row says "stop it first";
- *  4. every act has ONE copyable CLI command, because the panel is a convenience
- *     and the command is the durable path (a hosted board and a laptop board
- *     accept the same operation; only the endpoint differs);
- *  5. a LIVE SESSION with no row is listed as such, with the same chat entry a
+ *  4. a LIVE SESSION with no row is listed as such, with the same chat entry a
  *     row has — the one job the deleted Watching badge still had (ticket
  *     o7o4oj8sn3djgfr0j3wavbuq). It is shown, never written: a session is a
  *     socket, and presence stays computed (ADR-0008 item 2).
@@ -36,7 +41,8 @@
 
 import * as React from "react";
 import {
-  Bot,
+  Bell,
+  BellOff,
   Check,
   Copy,
   MessageSquare,
@@ -98,14 +104,14 @@ function CopyCommand({ command }: { command: string }): React.ReactElement {
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 6,
-        marginTop: 6,
-        padding: "5px 8px",
-        borderRadius: 6,
+        gap: 4,
+        marginTop: 4,
+        padding: "4px 6px",
+        borderRadius: 5,
         background: "var(--t-bg-subtle, rgba(0,0,0,0.03))",
         border: "1px solid var(--t-border)",
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-        fontSize: 11,
+        fontSize: 10.5,
         color: "var(--t-text-muted)",
         overflowX: "auto",
       }}
@@ -136,69 +142,73 @@ function CopyCommand({ command }: { command: string }): React.ReactElement {
 }
 
 /**
- * The row wraps instead of squeezing its identity block.
- *
- * WHY (browser measurement, ticket plzvokfpxhgr5md8k260n3ef): the four actions
- * (chat, notify, promote, remove) are ~262px wide, and promotion's own label
- * ("Promote · replaces <name>") pushes that past the panel. With `flex-wrap:
- * nowrap` the ONLY shrinkable child was the name block (`flex: 1; min-width:
- * 0`), so the name — the identifier this panel exists to show — collapsed to
- * ~12px and rendered as "A." and "P.". Server-render assertions cannot see
- * that: the text was in the HTML, it was just ellipsised to nothing.
- * Wrapping keeps the name at its natural width and moves the actions to their
- * own line when they do not fit.
+ * A compact row, not a card (owner decision 2026-12-19, ticket
+ * zbkc70peszl0dmts6ur0htwo): "agents as rows, take small space". Agents are
+ * separated by a hairline instead of each carrying a bordered card, and the row
+ * is a single line — the name keeps `min-width: 0` + ellipsis while the action
+ * group never shrinks, so four tiny icons (~90px) cannot crush the identifier
+ * the old card layout once collapsed to "A." (ticket plzvokfpxhgr5md8k260n3ef).
  */
 const rowStyle: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
-  flexWrap: "wrap",
-  gap: 8,
-  rowGap: 8,
-  padding: "9px 10px",
-  borderRadius: 8,
-  border: "1px solid var(--t-border)",
-  background: "var(--t-card)",
-};
-
-/** Name + meta: a flexible basis, never a zero-width column. */
-const identityStyle: React.CSSProperties = {
-  flex: "1 1 160px",
-  minWidth: 0,
+  gap: 6,
+  padding: "5px 2px",
+  borderBottom: "1px solid var(--t-border)",
+  background: "transparent",
 };
 
 /** The identifier itself: ellipsised, never wrapped — it is what we are showing. */
 const nameStyle: React.CSSProperties = {
+  flex: "1 1 auto",
+  minWidth: 0,
   fontWeight: 600,
+  fontSize: 12,
   color: "var(--t-text)",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
 };
 
-/** All four actions in ONE non-shrinking group, so they wrap as a unit. */
+/** Role is carried as a tiny label, not a pill with an icon. */
+const roleTagStyle: React.CSSProperties = {
+  flexShrink: 0,
+  fontSize: 10,
+  color: "var(--t-agent)",
+  whiteSpace: "nowrap",
+};
+
+/** Presence stays readable text (and the dot plays the same tune). */
+const presenceTextStyle: React.CSSProperties = {
+  flexShrink: 0,
+  fontSize: 10,
+  color: "var(--t-text-faint)",
+  whiteSpace: "nowrap",
+};
+
+/** All row actions in ONE non-shrinking icon group. */
 const actionsStyle: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
-  flexWrap: "wrap",
-  justifyContent: "flex-end",
-  gap: 6,
+  gap: 2,
   marginLeft: "auto",
   flexShrink: 0,
 };
 
+/** A 22px icon button — small, quiet, and still a full-size hit target per row. */
 const actionStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 4,
-  padding: "4px 7px",
-  borderRadius: 6,
-  border: "1px solid var(--t-border)",
+  justifyContent: "center",
+  width: 22,
+  height: 22,
+  padding: 0,
+  borderRadius: 5,
+  border: "1px solid transparent",
   background: "transparent",
   color: "var(--t-text-muted)",
   fontSize: 11,
   cursor: "pointer",
-  // "Promote · replaces Ada" is one phrase; a mid-phrase break reads as noise.
-  whiteSpace: "nowrap",
 };
 
 /**
@@ -227,6 +237,14 @@ function refusalCode(value: unknown): string {
     if (typeof inner === "string" && inner.trim() !== "") return inner;
   }
   return "REFUSED";
+}
+
+/** Tooltip for a live session: harness/pid live here, not in a second row line. */
+function sessionTitle(session: LiveSession): string | undefined {
+  const parts: string[] = [];
+  if (session.harness !== undefined) parts.push(session.harness);
+  if (session.pid !== undefined) parts.push(`pid ${session.pid}`);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
 export function TeamPanel(props: TeamPanelProps): React.ReactElement {
@@ -273,19 +291,19 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
       aria-label="Team"
       style={{
         position: "fixed",
-        top: 64,
+        top: 60,
         right: 16,
-        width: 400,
-        maxHeight: "calc(100vh - 96px)",
+        width: 320,
+        maxHeight: "calc(100vh - 88px)",
         overflowY: "auto",
         zIndex: 60,
-        padding: 14,
-        borderRadius: 12,
+        padding: 10,
+        borderRadius: 10,
         border: "1px solid var(--t-border-strong)",
         background: "var(--t-card)",
         boxShadow: "var(--t-shadow-lg)",
         color: "var(--t-text-body)",
-        fontSize: 12.5,
+        fontSize: 12,
       }}
     >
       <header
@@ -293,13 +311,12 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: 10,
+          marginBottom: 6,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <Bot size={14} aria-hidden="true" />
-          <strong style={{ fontSize: 13, color: "var(--t-text)" }}>Team</strong>
-          <span style={{ color: "var(--t-text-faint)", fontSize: 11 }}>
+          <strong style={{ fontSize: 12.5, color: "var(--t-text)" }}>Team</strong>
+          <span style={{ color: "var(--t-text-faint)", fontSize: 10.5 }}>
             {props.agents.length} agent{props.agents.length === 1 ? "" : "s"}
           </span>
         </div>
@@ -309,7 +326,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
           onClick={props.onClose}
           style={{ ...actionStyle, border: "none" }}
         >
-          <X size={14} />
+          <X size={13} />
         </button>
       </header>
 
@@ -317,13 +334,13 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
         <div
           role="alert"
           style={{
-            marginBottom: 10,
-            padding: "7px 9px",
-            borderRadius: 7,
+            marginBottom: 8,
+            padding: "6px 8px",
+            borderRadius: 6,
             border: "1px solid color-mix(in srgb, var(--t-danger, #c0392b) 35%, transparent)",
             background: "color-mix(in srgb, var(--t-danger, #c0392b) 8%, transparent)",
             color: "var(--t-text-body)",
-            fontSize: 11.5,
+            fontSize: 11,
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -333,7 +350,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                 // key on. The sentence beside it is the only thing that renders
                 // as prose (ticket lt8fmsxxhpgnitsvdavrxfme).
                 data-code={refusalCode(props.refusal.code)}
-                style={{ fontSize: 10.5, color: "var(--t-text-faint)" }}
+                style={{ fontSize: 10, color: "var(--t-text-faint)" }}
               >
                 {refusalCode(props.refusal.code)}
               </code>
@@ -344,7 +361,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
               type="button"
               aria-label="Dismiss refusal"
               onClick={props.onClearRefusal}
-              style={{ ...actionStyle, border: "none", alignSelf: "flex-start" }}
+              style={{ ...actionStyle, border: "none", alignSelf: "flex-start", flexShrink: 0 }}
             >
               <X size={12} />
             </button>
@@ -353,62 +370,52 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
       )}
 
       {props.loading && props.agents.length === 0 ? (
-        <p style={{ color: "var(--t-text-faint)", fontSize: 11.5 }}>Reading the board…</p>
+        <p style={{ margin: 0, color: "var(--t-text-faint)", fontSize: 11 }}>Reading the board…</p>
       ) : props.agents.length === 0 ? (
-        <div style={{ marginBottom: 10 }}>
-          <p style={{ margin: "0 0 4px", color: "var(--t-text-muted)" }}>
-            No agents yet. The board keeps working without them — an agent is who
-            you hand work to, not who owns the board.
+        <div style={{ marginBottom: 6 }}>
+          <p style={{ margin: "0 0 3px", color: "var(--t-text-muted)", fontSize: 11.5 }}>
+            No agents yet.
           </p>
           <CopyCommand command="vibeflow agents add --name <name>" />
         </div>
       ) : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {props.agents.map((agent) => {
             const isOrchestrator = agent.role === "orchestrator";
             return (
-              <li key={agent.id} style={rowStyle}>
+              <li
+                key={agent.id}
+                data-agent-row={agent.name}
+                title={
+                  agent.harness !== undefined
+                    ? `${agent.harness}${agent.harnessVersion ? ` ${agent.harnessVersion}` : ""} · ${
+                        agent.notify ? "wakes on work" : "not woken"
+                      }`
+                    : undefined
+                }
+                style={rowStyle}
+              >
                 <span
                   aria-hidden="true"
                   title={agent.live ? "online" : "offline"}
                   style={{
-                    width: 7,
-                    height: 7,
+                    width: 6,
+                    height: 6,
                     borderRadius: 99,
                     background: dotColor(agent.live),
                     flexShrink: 0,
                   }}
                 />
-                <div style={identityStyle}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <span style={nameStyle}>
-                      {agent.name}
-                    </span>
-                    {isOrchestrator && (
-                      <span
-                        title="This agent owns the board's front door"
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 3,
-                          fontSize: 10,
-                          padding: "1px 5px",
-                          borderRadius: 99,
-                          border: "1px solid color-mix(in srgb, var(--t-agent) 30%, transparent)",
-                          color: "var(--t-agent)",
-                        }}
-                      >
-                        <Shield size={9} aria-hidden="true" /> front door
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 10.5, color: "var(--t-text-faint)" }}>
-                    {agent.harness}
-                    {agent.harnessVersion ? ` ${agent.harnessVersion}` : ""} ·{" "}
-                    {agent.live ? "online" : "offline"} ·{" "}
-                    {agent.notify ? "wakes on work" : "not woken"}
-                  </div>
-                </div>
+                <span style={nameStyle}>{agent.name}</span>
+                {isOrchestrator && (
+                  <span
+                    title="This agent owns the board's front door"
+                    style={roleTagStyle}
+                  >
+                    front door
+                  </span>
+                )}
+                <span style={presenceTextStyle}>{agent.live ? "online" : "offline"}</span>
 
                 <div style={actionsStyle}>
                   <button
@@ -442,7 +449,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                       color: agent.notify ? "var(--t-agent)" : "var(--t-text-faint)",
                     }}
                   >
-                    {agent.notify ? "notify on" : "notify off"}
+                    {agent.notify ? <Bell size={12} /> : <BellOff size={12} />}
                   </button>
 
                   {!isOrchestrator && (
@@ -454,23 +461,17 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                           ? `Promote ${agent.name} to the front door — ${props.orchestrator} becomes a worker`
                           : `Promote ${agent.name} to the front door`
                       }
-                      // The accessible name must CONTAIN the visible text
-                      // (axe label-content-name-mismatch, serious — caught by the
-                      // stories' a11y gate once this panel became shared UI). The
-                      // visible label is "Promote · replaces Ada", so the agent's
-                      // name goes in parentheses instead of replacing that phrase.
                       aria-label={
                         props.orchestrator
-                          ? `Promote · replaces ${props.orchestrator} (${agent.name})`
-                          : `Promote (${agent.name})`
+                          ? `Promote ${agent.name} (replaces ${props.orchestrator})`
+                          : `Promote ${agent.name}`
                       }
                       onClick={() =>
                         void run(`promote:${agent.id}`, () => props.onPromote(agent.id))
                       }
                       style={actionStyle}
                     >
-                      Promote
-                      {props.orchestrator ? ` · replaces ${props.orchestrator}` : ""}
+                      <Shield size={12} />
                     </button>
                   )}
 
@@ -524,70 +525,42 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
           role="group"
           aria-label="Live sessions"
           data-section="live-sessions"
-          style={{ marginTop: 10 }}
+          style={{ marginTop: 8 }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-            <span style={{ fontWeight: 600, color: "var(--t-text)" }}>Live sessions</span>
-            <span style={{ color: "var(--t-text-faint)", fontSize: 11 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+            <span style={{ fontWeight: 600, fontSize: 11.5, color: "var(--t-text)" }}>
+              Live sessions
+            </span>
+            <span style={{ color: "var(--t-text-faint)", fontSize: 10.5 }}>
               {liveSessions.length} unregistered
             </span>
           </div>
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {liveSessions.map((session) => (
-              <li key={session.name} style={rowStyle}>
+              <li
+                key={session.name}
+                data-live-session={session.name}
+                title={sessionTitle(session)}
+                style={rowStyle}
+              >
                 <span
                   aria-hidden="true"
                   title="online"
                   style={{
-                    width: 7,
-                    height: 7,
+                    width: 6,
+                    height: 6,
                     borderRadius: 99,
                     background: dotColor(true),
                     flexShrink: 0,
                   }}
                 />
-                <div style={identityStyle}>
-                  <span style={nameStyle}>{session.name}</span>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      gap: 4,
-                      marginTop: 2,
-                      fontSize: 10.5,
-                      color: "var(--t-text-faint)",
-                    }}
-                  >
-                    {session.harness !== undefined && (
-                      <span>
-                        {session.harness}
-                        {session.pid !== undefined ? ` · pid ${session.pid}` : ""}
-                      </span>
-                    )}
-                    {session.harness === undefined && session.pid !== undefined && (
-                      <span>pid {session.pid}</span>
-                    )}
-                    {/* The LABEL the ticket asks for: a human must be able to tell
-                        this entry from an agent the board actually knows, or the
-                        roster silently means two different things again. */}
-                    <span
-                      title="A live socket with no row on this board — it registers nothing by design"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        fontSize: 10,
-                        padding: "1px 5px",
-                        borderRadius: 99,
-                        border: "1px solid var(--t-border)",
-                        color: "var(--t-text-muted)",
-                      }}
-                    >
-                      unregistered session
-                    </span>
-                  </div>
-                </div>
-
+                <span style={nameStyle}>{session.name}</span>
+                <span
+                  title="A live socket with no row on this board — it registers nothing by design"
+                  style={{ ...presenceTextStyle, color: "var(--t-text-muted)" }}
+                >
+                  unregistered session
+                </span>
                 <div style={actionsStyle}>
                   <button
                     type="button"
@@ -606,7 +579,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
       )}
 
       <form
-        style={{ marginTop: 12, display: "flex", gap: 6 }}
+        style={{ marginTop: 8, display: "flex", gap: 4 }}
         onSubmit={(event) => {
           event.preventDefault();
           const trimmed = name.trim();
@@ -622,12 +595,13 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
           maxLength={64}
           style={{
             flex: 1,
-            padding: "6px 8px",
-            borderRadius: 7,
+            minWidth: 0,
+            padding: "4px 7px",
+            borderRadius: 6,
             border: "1px solid var(--t-border)",
             background: "var(--t-bg, transparent)",
             color: "var(--t-text)",
-            fontSize: 12,
+            fontSize: 11.5,
           }}
         />
         <button
@@ -635,6 +609,8 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
           disabled={busy !== null || name.trim() === ""}
           style={{
             ...actionStyle,
+            width: "auto",
+            padding: "4px 9px",
             border: "1px solid color-mix(in srgb, var(--t-agent) 30%, transparent)",
             color: "var(--t-agent)",
           }}
@@ -645,18 +621,14 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
 
       <p
         style={{
-          margin: "8px 0 0",
-          fontSize: 10.5,
-          lineHeight: 1.5,
+          margin: "6px 0 0",
+          fontSize: 10,
+          lineHeight: 1.45,
           color: "var(--t-text-faint)",
         }}
       >
-        A name is unique per board, case-insensitively — two “Ana”s would make chat
-        and delegation ambiguous, so the board refuses the second one. A name that
-        is already streaming cannot be taken over by a second machine either: the
-        newcomer is refused by name until that session stops. Promotion replaces
-        the front door and demotes the incumbent in the same act; it never deletes
-        them and never touches their tickets.
+        Names are unique per board (case-insensitively) and cannot be taken over
+        while streaming.
       </p>
       <CopyCommand command="vibeflow agents list" />
       {props.adSlot}

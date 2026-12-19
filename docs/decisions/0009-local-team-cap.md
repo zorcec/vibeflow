@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-13
 - Governed: `packages/cli/src/core/agents/registry.ts`
+- Reviewed: 2026-12-19 (the Team panel renders compact single-line rows instead of cards; the local cap decision is unchanged — still one orchestrator + one worker in the registry writer and never in the panel; ticket zbkc70peszl0dmts6ur0htwo)
 - Reviewed: 2026-12-18 (the per-agent model rides the existing row's `settings` blob — `addAgent` gained an optional model, the cap is untouched: still one orchestrator + one worker, `LOCAL_TEAM_FULL` unchanged. Decision unchanged, ticket kgtbuivd15bds6rz4o2t1xdi)
 - Reviewed: 2026-12-13
 - Decided by: owner (ticket qns74pma)

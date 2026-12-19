@@ -151,9 +151,10 @@ export const LiveSessions: Story = {
     const section = canvas.getByRole("group", { name: "Live sessions" });
     await expect(within(section).getByText("pi-1479")).toBeInTheDocument();
     await expect(within(section).getByText("unregistered session")).toBeInTheDocument();
-    // Harness/pid are shown when the board reports them — never invented.
-    await expect(within(section).getByText(/pi-extension/)).toBeInTheDocument();
-    await expect(within(section).getByText(/pid 1479/)).toBeInTheDocument();
+    // Harness/pid live in the row tooltip — shown when reported, never invented.
+    const sessionRow = section.querySelector('[data-live-session="pi-1479"]') as HTMLElement;
+    await expect(sessionRow.getAttribute("title")).toContain("pi-extension");
+    await expect(sessionRow.getAttribute("title")).toContain("pid 1479");
     // ONE NAME, ONE ENTRY: both spellings of Bo have a row, so the section holds
     // the ONE unregistered session and nothing else.
     await expect(within(section).getAllByRole("listitem")).toHaveLength(1);

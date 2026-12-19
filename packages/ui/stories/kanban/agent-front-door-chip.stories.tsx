@@ -1,22 +1,26 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { expectNoA11yViolations } from "../a11y";
 import { AgentFrontDoorChip } from "../../src";
 import { themeDecorator } from "../../.storybook/ThemeDecorator";
 
 /**
- * The board's front door (ADR-0008 item 5): ONE agent, its presence, and a click
- * that opens that agent's chat.
+ * The board's front door as the CHAT badge (owner decision 2026-12-19, ticket
+ * zbkc70peszl0dmts6ur0htwo): a chat glyph and the agent's name, no status dot,
+ * shown ONLY while the orchestrator is connected.
  *
- * The three presence stories are the point of the component: `live` is
- * TRI-STATE. Unknown is not offline — a header that read an unloaded presence as
- * "offline" would flip a live agent to dead on every slow first paint.
+ * `Offline` and `PresenceUnknown` are the point: a front door that is not
+ * connected renders nothing — a seed-only front door has no row behind it, so
+ * its presence is unknown and it is NOT shown as connected.
  */
 const meta: Meta<typeof AgentFrontDoorChip> = {
   title: "Design System/Kanban/AgentFrontDoorChip",
   component: AgentFrontDoorChip,
   decorators: [themeDecorator],
-  args: { agent: { id: "a1", name: "Ada", role: "orchestrator", live: true } },
+  args: {
+    agent: { id: "a1", name: "Ada", role: "orchestrator", live: true },
+    onOpen: fn(),
+  },
 };
 
 export default meta;
@@ -25,7 +29,9 @@ type Story = StoryObj<typeof AgentFrontDoorChip>;
 export const Online: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button")).toHaveAccessibleName(/Ada, orchestrator, online/);
+    const button = canvas.getByRole("button", { name: "Open chat with Ada" });
+    await expect(button).toHaveAttribute("data-front-door");
+    await expect(button).not.toHaveAttribute("title", /online|offline/);
     await expectNoA11yViolations(canvasElement);
   },
 };
@@ -34,7 +40,9 @@ export const Offline: Story = {
   args: { agent: { id: "a1", name: "Ada", role: "orchestrator", live: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button")).toHaveAccessibleName(/Ada, orchestrator, offline/);
+    // Not connected → no badge at all.
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expectNoA11yViolations(canvasElement);
   },
 };
 
@@ -42,8 +50,8 @@ export const PresenceUnknown: Story = {
   args: { agent: { id: "a1", name: "Ada" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // Unknown must NEVER read as offline.
-    await expect(canvas.getByRole("button")).toHaveAccessibleName(/presence unknown/);
+    // Unknown presence is not connected either.
+    await expect(canvas.queryByRole("button")).toBeNull();
     await expectNoA11yViolations(canvasElement);
   },
 };
@@ -52,8 +60,9 @@ export const SeedOnlyNoRole: Story = {
   args: { agent: { name: "Bo", live: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // A front door seeded from config has no row and therefore no role: the chip
-    // must not invent one.
-    await expect(canvas.getByRole("button")).not.toHaveAccessibleName(/orchestrator|worker/);
+    // A front door seeded from config (but connected) has no row and therefore
+    // no role: the badge must not invent one.
+    const button = canvas.getByRole("button", { name: "Open chat with Bo" });
+    await expect(button).not.toHaveAccessibleName(/orchestrator|worker/);
   },
 };

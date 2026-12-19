@@ -9,19 +9,24 @@
  *
  * Three hermetic boards, one browser, the same click:
  *
- *   1. an ORCHESTRATOR row (+ a live socket) → one chip, the chat opens on that
- *      agent, exactly one `POST …/chats` naming it, and NO picker in the path;
- *   2. only the `frontAgent` SEED (an empty registry) → the same, on the seed;
- *   3. NEITHER → no chip at all, NO chat request: the board never opens a chat by
- *      itself and never guesses a target. The roster is one click away in the
- *      TEAM panel — that is the entry point now, and it is the one board 3
- *      asserts on (the header's Watching badge it used to open was deleted,
+ *   1. a CONNECTED ORCHESTRATOR row (+ a live socket) → one chat badge, the chat
+ *      opens on that agent, exactly one `POST …/chats` naming it, and NO picker
+ *      in the path;
+ *   2. only the `frontAgent` SEED (an empty registry, nothing connected) → NO
+ *      chat badge at all. Owner decision 2026-12-19 (ticket
+ *      zbkc70peszl0dmts6ur0htwo): the chat badge is shown only while the
+ *      orchestrator is connected, without the dot — a seed has no presence, so
+ *      nothing is rendered and nothing is invented;
+ *   3. NEITHER → no badge at all, NO chat request: the board never opens a chat
+ *      by itself and never guesses a target. The roster is one click away in the
+ *      TEAM panel — that is the entry point now, and it is the one boards 2 and 3
+ *      assert on (the header's Watching badge it used to open was deleted,
  *      ticket g0m65q4f79wpmvoj9dbooyte), so "nobody was invented" and "no chat
  *      opened" are observed against the surface that replaced it.
  *
  * ADR-0008 item 5 — "the front door is a decision, not an inference" — is the
  * rule under test. The forbidden implementation is "first live agent wins":
- * board 3 is where that would show up as a chat opening on somebody.
+ * boards 2 and 3 are where that would show up as a chat opening on somebody.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { chromium } from "playwright";
@@ -41,7 +46,7 @@ const PORT_ORCHESTRATOR = 4161;
 const PORT_SEED = 4162;
 const PORT_NONE = 4163;
 
-/** The chip the header renders for a decided front door. */
+/** The chat badge the header renders for a CONNECTED front door. */
 const CHIP = "[data-front-door]";
 /**
  * The badge the header used to render when the board had not decided. It is
@@ -90,36 +95,26 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
   };
 
   beforeAll(async () => {
-    // 1. The DECISION: an orchestrator row.
-    orchestrator = await boot(PORT_ORCHESTRATOR, (dir) => {
-      addAgent(dir, { name: "Ada", role: "orchestrator" });
-    });
     // 2. The SEED: an empty registry that names a front door.
     seeded = await boot(PORT_SEED, (dir) => {
       writeConfig(dir, { ...readConfig(dir), frontAgent: "Bo" });
     });
     // 3. Nothing decided — nobody is the front door.
     undecided = await boot(PORT_NONE);
-
-    // A real agent socket, so the chip's click has somewhere to land (an
-    // offline front door is a refusal, which board 2 covers on purpose).
+    // 1. The DECISION: an orchestrator row + a real agent socket, so the chat
+    // badge shows (owner decision 2026-12-19: connected only) and its click has
+    // somewhere to land. Booted LAST because the local server keeps ONE
+    // process-wide stream store for presence (`stream-socket.ts` `activeStore`);
+    // three simultaneous servers in one test process would otherwise make this
+    // board read the last-booted board's roster and report Ada offline.
+    orchestrator = await boot(PORT_ORCHESTRATOR, (dir) => {
+      addAgent(dir, { name: "Ada", role: "orchestrator" });
+    });
     live.push(await attachLiveAgent(PORT_ORCHESTRATOR, "Ada"));
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    guard = guardContext(context, {
-      // Board 2's seed names an agent that has no session yet: the board
-      // answers its chat POST 404 and the app renders the refusal beside the
-      // board. That is the HONEST outcome under test, not a page fault.
-      allowedFailedRequests: {
-        seededChatRefusal: {
-          status: 404,
-          urlPattern: /\/api\/stream\/agents\/Bo\/chats$/,
-          reason:
-            "a seed-only front door has no session; the 404 is the refusal the spec asserts",
-        },
-      },
-    });
+    guard = guardContext(context);
   }, 60_000);
 
   afterEach(() => {
@@ -172,6 +167,9 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
       expect(await chip.count()).toBe(1);
       expect((await chip.innerText()).trim()).toBe("Ada");
       expect(await chip.getAttribute("aria-label")).toContain("Open chat with Ada");
+      // The chat badge has NO presence dot (owner: "without the dot"): the only
+      // glyph in it is the chat icon.
+      expect(await chip.locator("svg").count()).toBe(1);
       // Two "who is my agent" affordances in one header is the ambiguity this
       // feature removes, so the picker-shaped badge is GONE.
       expect(await page.locator(WATCHING).count()).toBe(0);
@@ -195,26 +193,26 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     }
   }, 60_000);
 
-  it("a board with only the seed opens the chat on the SEED — no picker", async () => {
+  it("an unconnected seed shows no chat badge, and clicking nothing invents no chat", async () => {
     const { page, posts } = await open(seeded);
     try {
-      const chip = page.locator(CHIP);
-      await chip.waitFor({ timeout: 10_000 });
-      expect(await chip.count()).toBe(1);
-      expect((await chip.innerText()).trim()).toBe("Bo");
-      // A seed has no ROW behind it, so nothing observed its presence: the
-      // chip says so instead of claiming offline (or online).
-      expect(await chip.getAttribute("aria-label")).toContain("presence unknown");
+      // A seed has NO ROW behind it, so nothing observed its presence — it is
+      // not connected, and the chat badge is shown only while the orchestrator
+      // is connected (owner decision 2026-12-19, ticket zbkc70peszl0dmts6ur0htwo).
+      expect(await page.locator(CHIP).count()).toBe(0);
+      expect(await page.locator("[data-agent-intercom]").count()).toBe(0);
       expect(await page.locator(WATCHING).count()).toBe(0);
       expect(await page.locator(PICKERS).count()).toBe(0);
-
-      await chip.click();
-      // The seed has no session: the chat is refused BY NAME — the refusal is
-      // shown beside the board and the target is NOT re-picked at whoever
-      // happens to be streaming instead.
-      await page.locator("#agent-stream-refusal").waitFor({ timeout: 15_000 });
-      expect(posts).toEqual([`http://localhost:${PORT_SEED}/api/stream/agents/Bo/chats`]);
+      expect(posts).toEqual([]);
       expect(await page.locator(PANEL).count()).toBe(0);
+
+      // The roster is still one click away, and it does not pretend Bo is a row.
+      const team = page.locator(TEAM);
+      await team.waitFor({ timeout: 10_000 });
+      await team.click();
+      const panel = page.locator("#team-panel");
+      await panel.waitFor({ timeout: 10_000 });
+      expect(await panel.innerText()).toContain("No agents yet");
     } finally {
       await page.close();
     }
