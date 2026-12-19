@@ -34,7 +34,7 @@
  */
 
 import { z } from "zod";
-import { STREAM_AGENT_STATUSES, type StreamAgentStatus } from "./stream-protocol.js";
+import { STREAM_AGENT_STATUSES, type StreamAgentStatus } from "./stream-protocol";
 
 /** Closed set. A role that is none of these is not an agent. */
 export const AGENT_ROLES = ["orchestrator", "worker"] as const;
