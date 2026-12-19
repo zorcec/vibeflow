@@ -23,6 +23,7 @@ import {
 } from "@vibeflow-tools/shared";
 import type { StreamFrameInput } from "../stream-store.js";
 import { startPiRpcSession, type PiRpcSession, type PiSpawn } from "./pi-rpc.js";
+import type { ChatMcpConfigOptions } from "./chat-mcp.js";
 import {
   createSubscriberIdentity,
   registerNotificationSubscriber,
@@ -60,6 +61,8 @@ export interface StreamAdapterOptions {
   cwd?: string;
   /** Environment for the child process (tests point PATH at a scripted pi). */
   env?: NodeJS.ProcessEnv;
+  /** Test seams for the auto-registered vibeflow MCP config. */
+  mcpConfig?: Partial<ChatMcpConfigOptions>;
   heartbeatMs?: number;
   /**
    * The Watching roster (owner, 2026-12-07: one command, not two). An agent
@@ -241,6 +244,7 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       ...(options.model != null ? { model: options.model } : {}),
       ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
       ...(options.env !== undefined ? { env: options.env } : {}),
+      ...(options.mcpConfig !== undefined ? { mcpConfig: options.mcpConfig } : {}),
       ...(options.spawn !== undefined ? { spawn: options.spawn } : {}),
       onFrames: (frames) => enqueue(chatId, frames),
       onExit: (reason, detail) => {

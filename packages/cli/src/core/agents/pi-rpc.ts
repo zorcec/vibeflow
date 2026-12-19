@@ -17,6 +17,7 @@
  */
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { StreamFrameInput } from "../stream-store.js";
+import { writeChatMcpConfig, type ChatMcpConfigOptions } from "./chat-mcp.js";
 
 export type PiSpawn = (
   command: string,
@@ -30,12 +31,25 @@ export type PiSpawn = (
  * exactly the harness-default behaviour every agent had before (ticket
  * kgtbuivd15bds6rz4o2t1xdi). The value is one token (`provider/id`, optionally
  * `:<thinking>`) and pi accepts it as a single `--model` argument.
+ *
+ * Every fresh session also carries `--mcp-config <generated>` so the vibeflow
+ * MCP server (and the user's global MCP servers) are always registered — the
+ * chat harness must not fall back to bash because `vibeflow_*` tools are
+ * missing (owner request, 2026-12-19).
  */
-export function piRpcArgs(model?: string | null): string[] {
+export function piRpcArgs(
+  model?: string | null,
+  opts?: { mcpConfigPath?: string },
+): string[] {
   const value = typeof model === "string" ? model.trim() : "";
-  return value === ""
-    ? ["--mode", "rpc", "--no-session"]
-    : ["--mode", "rpc", "--no-session", "--model", value];
+  const args =
+    value === ""
+      ? ["--mode", "rpc", "--no-session"]
+      : ["--mode", "rpc", "--no-session", "--model", value];
+  if (typeof opts?.mcpConfigPath === "string" && opts.mcpConfigPath !== "") {
+    args.push("--mcp-config", opts.mcpConfigPath);
+  }
+  return args;
 }
 
 export interface PiRpcSessionOptions {
@@ -51,6 +65,8 @@ export interface PiRpcSessionOptions {
   command?: string;
   args?: string[];
   env?: NodeJS.ProcessEnv;
+  /** Test seams for the auto-registered vibeflow MCP config (project dir, HOME, paths). */
+  mcpConfig?: Partial<ChatMcpConfigOptions>;
   /** Called for every mapped frame, in arrival order. */
   onFrames: (frames: StreamFrameInput[]) => void;
   /** Called once when the child exits (the adapter closes the chat). */
@@ -159,11 +175,48 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
   // guarantees exist. `PiSpawn` states the narrower shape we actually use.
   const spawnImpl = options.spawn ?? (nodeSpawn as unknown as PiSpawn);
   const command = options.command ?? "pi";
-  const args = options.args ?? piRpcArgs(options.model);
-  const child = spawnImpl(command, args, {
-    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-    env: options.env ?? process.env,
-  });
+  let args: string[];
+  let cleanupMcp: (() => void) | null = null;
+  if (options.args !== undefined) {
+    args = options.args;
+  } else {
+    const mcp = writeChatMcpConfig({
+      projectDir: options.mcpConfig?.projectDir ?? options.cwd ?? process.cwd(),
+      ...(options.mcpConfig?.cliEntry !== undefined
+        ? { cliEntry: options.mcpConfig.cliEntry }
+        : {}),
+      ...(options.mcpConfig?.nodeBinary !== undefined
+        ? { nodeBinary: options.mcpConfig.nodeBinary }
+        : {}),
+      ...(options.mcpConfig?.globalPiMcpPath !== undefined
+        ? { globalPiMcpPath: options.mcpConfig.globalPiMcpPath }
+        : {}),
+      ...(options.mcpConfig?.adapterMcpPath !== undefined
+        ? { adapterMcpPath: options.mcpConfig.adapterMcpPath }
+        : {}),
+      homeDir: options.mcpConfig?.homeDir ?? options.env?.HOME,
+      ...(options.mcpConfig?.tmpRoot !== undefined
+        ? { tmpRoot: options.mcpConfig.tmpRoot }
+        : {}),
+    });
+    cleanupMcp = mcp.cleanup;
+    args = piRpcArgs(options.model, { mcpConfigPath: mcp.filePath });
+  }
+  const cleanup = (): void => {
+    const fn = cleanupMcp;
+    cleanupMcp = null;
+    fn?.();
+  };
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = spawnImpl(command, args, {
+      ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+      env: options.env ?? process.env,
+    });
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
 
   let alive = true;
   let stdout = "";
@@ -198,11 +251,13 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
   child.on("error", (err) => {
     if (!alive) return;
     alive = false;
+    cleanup();
     options.onExit("error", err.message);
   });
   child.on("exit", () => {
     if (!alive) return;
     alive = false;
+    cleanup();
     options.onExit("exit");
   });
 
@@ -216,6 +271,7 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
     kill() {
       if (!alive) return;
       alive = false;
+      cleanup();
       try {
         child.kill("SIGTERM");
       } catch {
