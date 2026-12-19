@@ -40,6 +40,11 @@ export const Ready: Story = {
         await expect(
             canvas.getByText("Six: dark, light, high contrast, rose pine dawn, dracula, gruvbox."),
         ).toBeVisible();
+        // The paperclip is a real labelled control backed by a hidden image picker.
+        await expect(canvas.getByRole("button", { name: "Attach images" })).toBeVisible();
+        const picker = canvasElement.querySelector('[data-testid="chat-attach-input"]');
+        await expect(picker).toHaveAttribute("type", "file");
+        await expect(picker).toHaveAttribute("accept", "image/*");
         await userEvent.type(
             canvas.getByTestId("chat-input"),
             "try dracula",

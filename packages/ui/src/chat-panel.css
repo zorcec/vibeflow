@@ -494,6 +494,26 @@
   color: var(--vibeflow-text-muted, var(--t-text-muted));
   padding: 6px 2px;
   flex: none;
+  display: block;
+  margin: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.vf-chat-clip:hover,
+.vf-chat-clip:focus-visible {
+  color: var(--vibeflow-text-primary, var(--t-text));
+}
+.vf-chat-clip:focus-visible {
+  outline: 2px solid var(--vibeflow-accent-border, var(--t-accent-soft-border));
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.vf-chat-clip:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .vf-chat-input-row textarea {
   flex: 1;

@@ -546,6 +546,55 @@ describe("click an agent → live chat", () => {
     await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
   }, 60_000);
 
+  it("the composer's paperclip opens a file chooser and a picked image becomes a preview chip", async () => {
+    // Bug q8q8c36: the paperclip was a decorative <span> and clicking it did
+    // nothing. The real button opens the hidden image picker, and the chosen
+    // file lands in the same preview-chip pipeline the paste path uses.
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT}"]`);
+    await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+
+    const attach = page.locator('#agent-stream-panel button[aria-label="Attach images"]');
+    await attach.waitFor({ timeout: 5000 });
+    // The decorative span is gone; the control is keyboard-focusable.
+    expect(await page.locator("#agent-stream-panel span.vf-chat-clip").count()).toBe(0);
+    await attach.focus();
+    expect(
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+    ).toBe("Attach images");
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser", { timeout: 5000 }),
+      attach.click(),
+    ]);
+    expect(chooser.isMultiple()).toBe(true);
+
+    await chooser.setFiles({
+      name: "picked.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lK3Q6wAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    });
+    const chip = '#agent-stream-panel [data-testid="chat-previews"] .vf-chat-preview img';
+    await page.waitForSelector(chip, { timeout: 5000 });
+    expect(await page.getAttribute(chip, "alt")).toBe("picked.png");
+    // The input value was reset, so the same file can be picked again.
+    expect(await page.inputValue('[data-testid="chat-attach-input"]')).toBe("");
+
+    // Leave the composer clean for the later cases.
+    await page.click(
+      '#agent-stream-panel [data-testid="chat-previews"] button[aria-label="Remove picked.png"]',
+    );
+    await page.waitForSelector('#agent-stream-panel [data-testid="chat-previews"]', {
+      state: "detached",
+      timeout: 5000,
+    });
+    await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+    await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
+  }, 60_000);
+
   it("a dead agent says it is offline, and clicking it is refused by name instead of opening an empty chat", async () => {
     // Withdraw the agent and wait for the BOARD to see the socket gone —
     // `live` is the socket-backed flag the panel renders, and a fixed sleep

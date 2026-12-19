@@ -709,6 +709,7 @@ export function ChatPanel({
   const [draft, setDraft] = React.useState("");
   const [images, setImages] = React.useState<PastedImage[]>([]);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
   const busy = status === "busy";
   const inputDisabled = disabled === true || status === "connecting";
   const degraded =
@@ -768,6 +769,24 @@ export function ChatPanel({
     setImages([]);
   };
 
+  /**
+   * ONE image-intake path for both clipboard paste and the file chooser, so a
+   * picked file becomes exactly the chip a pasted one does (and the same
+   * `File`s ride `onSend`). Non-images are dropped here rather than drawn as a
+   * broken thumbnail.
+   */
+  const queueImages = (files: File[]) => {
+    if (files.length === 0) return;
+    setImages((prev) => [
+      ...prev,
+      ...files.map((file, i) => ({
+        id: `${Date.now()}-${i}-${file.name}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+      })),
+    ]);
+  };
+
   const onPaste = (e: React.ClipboardEvent) => {
     const files: File[] = [];
     const items = e.clipboardData ? Array.from(e.clipboardData.items) : [];
@@ -779,14 +798,18 @@ export function ChatPanel({
     }
     if (files.length === 0) return;
     e.preventDefault();
-    setImages((prev) => [
-      ...prev,
-      ...files.map((file, i) => ({
-        id: `${Date.now()}-${i}-${file.name}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-      })),
-    ]);
+    queueImages(files);
+  };
+
+  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const files = Array.from(input.files ?? []).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    // Clear the picker's value so choosing the SAME file again still fires
+    // `change` (browsers suppress it when the selection is unchanged).
+    input.value = "";
+    queueImages(files);
   };
 
   return (
@@ -935,9 +958,26 @@ export function ChatPanel({
       </div>
 
       <div className="vf-chat-input-row">
-        <span className="vf-chat-clip" aria-hidden="true" title="Paste images to attach them">
-          <Paperclip size={14} />
-        </span>
+        <button
+          type="button"
+          className="vf-chat-clip"
+          aria-label="Attach images"
+          title="Attach images"
+          data-testid="chat-attach"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={inputDisabled || locked}
+        >
+          <Paperclip size={14} aria-hidden="true" />
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*"
+          data-testid="chat-attach-input"
+          style={{ display: "none" }}
+          onChange={onFileChange}
+        />
         <textarea
           data-testid="chat-input"
           id={inputId}
@@ -948,7 +988,7 @@ export function ChatPanel({
               ? "Chat closed"
               : degraded
                 ? "Chat unavailable"
-                : "Ask the agent… (paste images to attach)"
+                : "Ask the agent… (paste or attach images)"
           }
           // The board's e2e pins this accessible name (dag86qw8bk9wp0owwesd2s1i).
           aria-label="Message the agent"

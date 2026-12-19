@@ -468,6 +468,86 @@ describe("ChatPanel", () => {
     expect(screen.getByTestId("chat-send")).toBeDisabled();
   });
 
+  it("renders the paperclip as a real Attach images button backed by a hidden file input", () => {
+    // Bug q8q8c36: the paperclip was a decorative aria-hidden <span> with no
+    // click handler, so clicking it did nothing. It is a real control now.
+    const { container } = renderPanel(baseProps());
+    const attach = screen.getByRole("button", { name: "Attach images" });
+    expect(attach.tagName).toBe("BUTTON");
+    expect(attach).toHaveAttribute("type", "button");
+    expect(attach).toHaveAttribute("title", "Attach images");
+    expect(container.querySelector("span.vf-chat-clip")).toBeNull();
+    // Keyboard-focusable: not the old aria-hidden decoration.
+    attach.focus();
+    expect(document.activeElement).toBe(attach);
+
+    const fileInput = screen.getByTestId("chat-attach-input") as HTMLInputElement;
+    expect(fileInput.tagName).toBe("INPUT");
+    expect(fileInput).toHaveAttribute("type", "file");
+    expect(fileInput).toHaveAttribute("accept", "image/*");
+    expect(fileInput.multiple).toBe(true);
+    expect(fileInput.style.display).toBe("none");
+  });
+
+  it("clicking the paperclip forwards to the hidden file picker", () => {
+    renderPanel(baseProps());
+    const fileInput = screen.getByTestId("chat-attach-input") as HTMLInputElement;
+    const click = vi.spyOn(fileInput, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Attach images" }));
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+
+  it("picked files become image chips, ride the send payload, ignore non-images and reset the picker", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValueOnce(1000).mockReturnValueOnce(2000);
+    const onSend = vi.fn();
+    renderPanel(baseProps({ onSend }));
+    const fileInput = screen.getByTestId("chat-attach-input") as HTMLInputElement;
+    expect(screen.queryByTestId("chat-previews")).toBeNull();
+
+    const picked = new File(["x"], "picked.png", { type: "image/png" });
+    const notImage = new File(["x"], "notes.txt", { type: "text/plain" });
+    fireEvent.change(fileInput, { target: { files: [picked, notImage] } });
+    // Reset after every read, so choosing the SAME file again fires change again.
+    expect(fileInput.value).toBe("");
+    expect(
+      screen.getByTestId("chat-previews").querySelectorAll(".vf-chat-preview"),
+    ).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "picked.png" })).toBeInTheDocument();
+
+    // Re-picking the same file fires the handler again (second chip).
+    fireEvent.change(fileInput, { target: { files: [picked] } });
+    expect(
+      screen.getByTestId("chat-previews").querySelectorAll(".vf-chat-preview"),
+    ).toHaveLength(2);
+    now.mockRestore();
+
+    // Leave one attachment and send with no text: the File rides onSend with
+    // the same preview shape a pasted image produces.
+    fireEvent.click(screen.getAllByRole("button", { name: /remove picked\.png/i })[1]!);
+    expect(
+      screen.getByTestId("chat-previews").querySelectorAll(".vf-chat-preview"),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend.mock.calls[0]?.[0]).toBe("");
+    expect(onSend.mock.calls[0]?.[1]).toEqual([picked]);
+    expect(onSend.mock.calls[0]?.[2]).toEqual([
+      expect.objectContaining({ url: "blob:preview", alt: "picked.png", mimeType: "image/png" }),
+    ]);
+    expect(screen.queryByTestId("chat-previews")).toBeNull();
+  });
+
+  it("locks the attach button with the composer when disabled or closed", () => {
+    const { rerender } = renderPanel(baseProps({ disabled: true }));
+    expect(screen.getByRole("button", { name: "Attach images" })).toBeDisabled();
+    rerender(<ChatPanel {...baseProps({ status: "closed", statusMessage: "closed" })} />);
+    expect(screen.getByRole("button", { name: "Attach images" })).toBeDisabled();
+  });
+
   it("collects pasted images into previews and sends them as Files", async () => {
     // jsdom has no object URLs at all — define the pair the panel uses.
     URL.createObjectURL = vi.fn(() => "blob:preview");
