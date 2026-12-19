@@ -1920,7 +1920,7 @@ function BoardApp() {
   // The panel's data: the SAME endpoint the front-door chip reads, with no
   // headers (the local server has no auth) — so the header's count, the chip
   // and the roster in the panel can never disagree.
-  const agentsApi = useAgents({ endpoint: "/api/v0/agents" });
+  const agentsApi = useAgents({ endpoint: "/api/v0/agents", enabled: teamOpen });
   // The board's LIVE SESSIONS — sockets the registry has no row for (ticket
   // o7o4oj8sn3djgfr0j3wavbuq). Read from the roster the deleted Watching badge
   // used, and ONLY while the panel is open: a closed panel makes no request, so

@@ -83,6 +83,17 @@ export function readTeamRefusal(body: unknown, status: number): TeamRefusal {
 export interface UseAgentsOptions {
   endpoint: string;
   headers?: Record<string, string>;
+  /**
+   * `false` while the Team panel is closed — a closed panel reads NOTHING.
+   * Defaults to `true`, so a host that does not care keeps the old behaviour.
+   *
+   * The board deliberately runs no always-on poll: the stage idle spec pins an
+   * untouched board to zero requests, and the accepted design says the
+   * heartbeat only runs while an agent is attached. A roster read (and the
+   * gentle refresh while the panel is open) is therefore gated on the panel
+   * being open, mirroring `useLiveSessions({ enabled: teamOpen })`.
+   */
+  enabled?: boolean;
 }
 
 export interface UseAgentsResult {
@@ -101,7 +112,11 @@ export interface UseAgentsResult {
   setModel: (agentId: string, model: string | null) => Promise<boolean>;
 }
 
-export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsResult {
+export function useAgents({
+  endpoint,
+  headers,
+  enabled = true,
+}: UseAgentsOptions): UseAgentsResult {
   const [agents, setAgents] = React.useState<TeamAgent[]>([]);
   const [orchestrator, setOrchestrator] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -169,15 +184,24 @@ export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsRes
   }, [request]);
 
   React.useEffect(() => {
+    if (!enabled) {
+      // Closed panel: read nothing and poll nothing. The idle board must make
+      // ZERO requests (stage-board-idle spec); the header chip has its own
+      // mount+focus read and never runs a timer either.
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     void refresh();
     // Presence flips while the panel is open (a killed harness turns
-    // unavailable). Poll the same roster gently; state is replaced only when
-    // the answer differs, so no per-heartbeat re-renders.
+    // unavailable). Refresh the same roster gently ONLY while the panel is
+    // open; state is replaced only when the answer differs, so no per-heartbeat
+    // re-renders.
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "hidden") void refresh();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, enabled]);
 
   /**
    * Run one mutation and re-read. Returns whether it succeeded so the panel can
