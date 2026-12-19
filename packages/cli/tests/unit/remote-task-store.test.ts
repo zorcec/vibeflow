@@ -40,6 +40,10 @@ import {
   RemoteWriteNotRoutedError,
   toLocalTask,
 } from "../../src/core/remote-task-store.js";
+import {
+  taskReadNotices,
+  type TaskReadFinding,
+} from "../../src/core/task-record-read.js";
 
 const PROJECT = mkdtempSync(join(tmpdir(), "remote-store-"));
 
@@ -1041,5 +1045,99 @@ describe("online tag parity — server tags reach the shared filter", () => {
     expect(online.find((t) => t.id === "t-alpha")?.tags).toEqual([
       "frontend",
     ]);
+  });
+});
+
+describe("online repair notices (ticket o69uccezsw25q29au7q7c7ia)", () => {
+  /** Exactly the v0 view shape: the server serializes `links: []` when none. */
+  const serverRow = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    externalId: id,
+    title: `remote ${id}`,
+    description: `body of ${id}`,
+    type: "Task",
+    priority: "Medium",
+    status: "todo",
+    agent: null,
+    model: null,
+    selector: "/",
+    cssSelector: null,
+    file: null,
+    line: null,
+    col: null,
+    component: null,
+    url: null,
+    reportBack: false,
+    commits: null,
+    author: "server-author",
+    annotatedElementText: null,
+    tags: [],
+    links: [],
+    branchName: null,
+    verified: null,
+    needsAttention: false,
+    attentionReasonId: null,
+    createOrigin: "cli",
+    assigneeOrigin: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...extra,
+  });
+
+  it("server-shaped rows with links: [] produce zero repair findings and no notice", async () => {
+    stubBoard({
+      pages: [
+        { items: [serverRow("o-1"), serverRow("o-2")], nextCursor: null },
+      ],
+    });
+    const reads: TaskReadFinding[] = [];
+    const rows = await remoteTaskStore.listTasks(PROJECT, reads);
+    expect(rows.map((t) => t.id)).toEqual(["o-1", "o-2"]);
+    expect(rows.every((t) => !("links" in t))).toBe(true);
+    expect(reads).toEqual([]);
+    expect(taskReadNotices(reads)).toEqual([]);
+  });
+
+  it("compatibility repairs on online rows stay silent even when the record needs one", async () => {
+    // Missing status is a `status-to-todo` repair in the shared reader;
+    // for an online row it must be applied silently, never as a notice.
+    stubBoard({
+      pages: [
+        { items: [serverRow("o-repair", { status: undefined, links: [] })], nextCursor: null },
+      ],
+    });
+    const reads: TaskReadFinding[] = [];
+    const rows = await remoteTaskStore.listTasks(PROJECT, reads);
+    expect(rows.map((t) => t.id)).toEqual(["o-repair"]);
+    expect(rows[0]?.status).toBe("todo");
+    expect(reads).toEqual([]);
+    expect(taskReadNotices(reads)).toEqual([]);
+  });
+
+  it("online quarantine still warns board-specifically, without local normalize advice", async () => {
+    stubBoard({
+      pages: [
+        {
+          items: [
+            serverRow("o-good"),
+            serverRow("o-bad", { description: "x".repeat(20_001) }),
+          ],
+          nextCursor: null,
+        },
+      ],
+    });
+    const reads: TaskReadFinding[] = [];
+    const rows = await remoteTaskStore.listTasks(PROJECT, reads);
+    expect(rows.map((t) => t.id)).toEqual(["o-good"]);
+    expect(reads.map((r) => ({ id: r.id, quarantined: r.quarantined, origin: r.origin, findings: r.findings.length }))).toEqual([
+      { id: "o-bad", quarantined: true, origin: "online", findings: 0 },
+    ]);
+    const notices = taskReadNotices(reads);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.code).toBe("TASK_RECORD_QUARANTINED");
+    expect(notices[0]!.message).toContain("1 task record(s) quarantined on the online board");
+    expect(notices[0]!.message).toContain("o-bad");
+    expect(notices[0]!.message).not.toContain("disk unchanged");
+    expect(notices[0]!.message).not.toContain("Run tasks --normalize");
   });
 });

@@ -427,7 +427,13 @@ function saasRowToRecordCandidate(row: SaasTask): Record<string, unknown> {
   }
   if (typeof row.createdAt === "string") candidate.created = row.createdAt;
   if (typeof row.updatedAt === "string") candidate.updated = row.updatedAt;
-  if (Array.isArray(row.links)) candidate.links = row.links;
+  // Server rows always serialize `links: []` when a task has no edges
+  // (serializeV0Task). An empty array is absent in the canonical record;
+  // projecting it would turn every online row into a `drop-empty-links`
+  // compatibility repair (ticket o69uccezsw25q29au7q7c7ia).
+  if (Array.isArray(row.links) && row.links.length > 0) {
+    candidate.links = row.links;
+  }
   if (Array.isArray(row.comments)) {
     // One projection (ticket 20c68ebb6db1ff68): `body` and `text`
     // spellings both land in record `text`; a row carrying neither keeps
@@ -450,7 +456,15 @@ function saasRowToRecordCandidate(row: SaasTask): Record<string, unknown> {
   return candidate;
 }
 
-/** One board row through the shared record schema, with its notice payload. */
+/**
+ * One board row through the shared record schema, with its notice payload.
+ *
+ * A valid online row reports NO compatibility-repair findings: the server
+ * owns those bytes and local `tasks --normalize` cannot rewrite them, so a
+ * `TASK_RECORD_REPAIRED` notice here would be a dead-end that recurs on
+ * every listing (ticket o69uccezsw25q29au7q7c7ia). Genuine quarantine
+ * still reports its issues.
+ */
 function inspectSaasTaskRecord(row: SaasTask): {
   ok: boolean;
   finding: TaskReadFinding;
@@ -463,8 +477,9 @@ function inspectSaasTaskRecord(row: SaasTask): {
     finding: {
       id,
       quarantined: read.record === null,
-      findings: read.findings,
+      findings: [],
       issues: read.issues,
+      origin: "online",
     },
   };
 }
@@ -472,10 +487,10 @@ function inspectSaasTaskRecord(row: SaasTask): {
 /**
  * Validate a board snapshot the way the local listing does: quarantined
  * rows are excluded and reported through `reads` (the same
- * `TASK_RECORD_QUARANTINED` / `TASK_RECORD_REPAIRED` notices the CLI
- * renders), repaired rows are kept. Mirrors the local convention — a
- * finding is recorded exactly when the row is quarantined or carries
- * in-memory repairs.
+ * `TASK_RECORD_QUARANTINED` notice the CLI renders; online rows never
+ * emit `TASK_RECORD_REPAIRED`, ticket o69uccezsw25q29au7q7c7ia), repaired
+ * rows are kept silently. Mirrors the local convention — a read finding
+ * is recorded when the row is quarantined.
  */
 function validateSaasRows(
   rows: SaasTask[],
@@ -510,7 +525,6 @@ function validateSaasRows(
       });
       continue;
     }
-    if (inspection.finding.findings.length > 0) reads?.push(inspection.finding);
     tasks.push(mapped);
   }
   return { tasks, quarantined };

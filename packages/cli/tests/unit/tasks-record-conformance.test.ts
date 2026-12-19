@@ -242,6 +242,65 @@ describe("read repair versus quarantine", () => {
     ).toBe(true);
   });
 
+  it("online repair findings stay silent and online quarantine names the board without local advice", () => {
+    const reads: TaskReadFinding[] = [
+      {
+        id: "local-repair",
+        quarantined: false,
+        findings: [{ rule: "drop-empty-links", field: "links", before: [], after: "absent" }],
+        issues: [],
+        origin: "local",
+      },
+      {
+        id: "online-repair",
+        quarantined: false,
+        findings: [{ rule: "drop-empty-links", field: "links", before: [], after: "absent" }],
+        issues: [],
+        origin: "online",
+      },
+      {
+        id: "online-bad",
+        quarantined: true,
+        findings: [],
+        issues: [{ path: "description", code: "too_big", message: "String must contain at most 20000 character(s)" }],
+        origin: "online",
+      },
+    ];
+    const notices = taskReadNotices(reads);
+    expect(notices).toEqual([
+      {
+        code: "TASK_RECORD_REPAIRED",
+        message: "1 task record(s) repaired in memory (disk unchanged): local-repair. Run tasks --normalize for repair details.",
+      },
+      {
+        code: "TASK_RECORD_QUARANTINED",
+        message: expect.stringContaining("1 task record(s) quarantined on the online board"),
+      },
+    ]);
+    const quarantine = notices.find((n) => n.code === "TASK_RECORD_QUARANTINED")!;
+    expect(quarantine.message).toContain("online-bad");
+    expect(quarantine.message).not.toContain("disk unchanged");
+    expect(quarantine.message).not.toContain("Run tasks --normalize");
+    expect(JSON.stringify(notices)).not.toContain("online-repair");
+  });
+
+  it("local drift notice names exactly the locally fixable ids and --normalize plans the same set", () => {
+    write({ ...base, id: "clean-local" }, "clean-local");
+    write({ ...base, id: "repair-one", links: [] }, "repair-one");
+    write({ ...base, id: "repair-two", type: "[object Object]" }, "repair-two");
+    const reads: TaskReadFinding[] = [];
+    const listed = listTasks(dir, reads).map((task) => task.id);
+    expect(listed.sort()).toEqual(["clean-local", "repair-one", "repair-two"]);
+    const notices = taskReadNotices(reads);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toEqual({
+      code: "TASK_RECORD_REPAIRED",
+      message: "2 task record(s) repaired in memory (disk unchanged): repair-one, repair-two. Run tasks --normalize for repair details.",
+    });
+    expect(notices[0]!.message).not.toContain("clean-local");
+    expect(planTaskStoreNormalize(dir).changes.map((change) => change.id)).toEqual(["repair-one", "repair-two"]);
+  });
+
   it("missing title/created are rejected without inventing required data", () => {
     for (const raw of [{ id: "task", title: "t" }, { id: "task", status: "todo", created: base.created }]) {
       const path = write(raw);

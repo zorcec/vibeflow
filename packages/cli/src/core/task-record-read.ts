@@ -167,14 +167,55 @@ export function repairUnknownRootKeys(input: unknown): {
 }
 
 export interface TaskStoreNotice { code: string; message: string }
-export interface TaskReadFinding { id: string; quarantined: boolean; findings: TaskRecordFinding[]; issues: RecordIssue[] }
+export interface TaskReadFinding {
+  id: string;
+  quarantined: boolean;
+  findings: TaskRecordFinding[];
+  issues: RecordIssue[];
+  /**
+   * Where the record lives. Online rows are server-owned projections:
+   * compatibility repairs there are silent (no `TASK_RECORD_REPAIRED`) and
+   * local `tasks --normalize` cannot rewrite them (ticket
+   * o69uccezsw25q29au7q7c7ia). Absent means a local store record.
+   */
+  origin?: "local" | "online";
+}
 
 export function taskReadNotices(reads: TaskReadFinding[]): TaskStoreNotice[] {
-  return [false, true].flatMap((quarantined) => {
-    const ids = [...new Set(reads.filter((read) => read.quarantined === quarantined && (quarantined || read.findings.length > 0)).map((read) => read.id))].sort();
-    return ids.length === 0 ? [] : [{
-      code: quarantined ? "TASK_RECORD_QUARANTINED" : "TASK_RECORD_REPAIRED",
-      message: `${ids.length} task record(s) ${quarantined ? "quarantined (excluded from listing/merge/push)" : "repaired in memory (disk unchanged)"}: ${ids.join(", ")}.${quarantined ? ` Not auto-repairable: ${ids.map((id) => `${id}: ${reads.find((read) => read.id === id && read.quarantined)?.issues.map((issue) => `${issue.path || "<root>"}: ${issue.message}`).join("; ")}`).join(" | ")}.` : ""} Run tasks --normalize for repair details.`,
-    }];
-  });
+  const notices: TaskStoreNotice[] = [];
+  // Compatibility repairs are reported only for the local store — the one
+  // place `tasks --normalize` can actually persist the repair. Online rows
+  // never produce a repair notice (their findings are silent by design),
+  // so every id named here is genuinely fixable by `--normalize`.
+  const repairedIds = [...new Set(
+    reads
+      .filter((read) => !read.quarantined && read.origin !== "online" && read.findings.length > 0)
+      .map((read) => read.id),
+  )].sort();
+  if (repairedIds.length > 0) {
+    notices.push({
+      code: "TASK_RECORD_REPAIRED",
+      message: `${repairedIds.length} task record(s) repaired in memory (disk unchanged): ${repairedIds.join(", ")}. Run tasks --normalize for repair details.`,
+    });
+  }
+  const pushQuarantine = (origin: "local" | "online"): void => {
+    const matching = reads.filter(
+      (read) => read.quarantined && (origin === "online" ? read.origin === "online" : read.origin !== "online"),
+    );
+    const ids = [...new Set(matching.map((read) => read.id))].sort();
+    if (ids.length === 0) return;
+    const reasons = ids.map((id) => `${id}: ${reads.find((read) => read.id === id && read.quarantined)?.issues.map((issue) => `${issue.path || "<root>"}: ${issue.message}`).join("; ")}`).join(" | ");
+    // Online quarantine: say which board owns the record and omit the local
+    // `--normalize` advice — that command only inspects local files.
+    // Local quarantine keeps the existing repair-details pointer.
+    notices.push({
+      code: "TASK_RECORD_QUARANTINED",
+      message: origin === "online"
+        ? `${ids.length} task record(s) quarantined on the online board (excluded from listing/merge/push): ${ids.join(", ")}. Not auto-repairable: ${reasons}.`
+        : `${ids.length} task record(s) quarantined (excluded from listing/merge/push): ${ids.join(", ")}. Not auto-repairable: ${reasons}. Run tasks --normalize for repair details.`,
+    });
+  };
+  pushQuarantine("local");
+  pushQuarantine("online");
+  return notices;
 }

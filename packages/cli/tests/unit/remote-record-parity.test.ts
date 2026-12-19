@@ -53,6 +53,9 @@ function v0Task(id: string, extra: Record<string, unknown> = {}) {
     status: "todo",
     priority: null,
     type: null,
+    // Real v0 serialization always sends `links` (empty when no edges),
+    // the server-shaped fixture for the online repair-notice regression.
+    links: [],
     boardId: "board-1",
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -224,6 +227,13 @@ describe("38f085df: MCP and CLI-online serve the same validated board", () => {
     expect(quarantine).toBeDefined();
     expect(quarantine?.message).toContain("par-bad-long");
     expect(quarantine?.message).toContain("par-bad-status");
+    // Online rows with server-shaped `links: []` must never emit the
+    // in-memory repair notice (ticket o69uccezsw25q29au7q7c7ia), and the
+    // quarantine warning names the online board instead of local --normalize.
+    expect(steps.some((s) => typeof s === "object" && s !== null && "code" in s && (s as { code: string }).code === "TASK_RECORD_REPAIRED")).toBe(false);
+    expect(quarantine?.message).toContain("online board");
+    expect(quarantine?.message).not.toContain("Run tasks --normalize");
+    expect(quarantine?.message).not.toContain("disk unchanged");
   });
 
   it("child-inclusive scope agrees too, with the child resolved to its root", async () => {
