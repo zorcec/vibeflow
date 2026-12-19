@@ -808,6 +808,11 @@ describe("ChatPanel — delivery ticks on a user message (ticket n25g60ursjbm10d
       );
       // Only the user row gets ticks.
       expect(screen.getAllByTestId("chat-receipt")).toHaveLength(1);
+      // Inline with the message (ticket ngf3nazorjj7zyyz2vw1xam9): the ticks
+      // live inside the message text box (estamp-style), NOT in a separate
+      // footer row beneath it.
+      expect(receipt.closest(".vf-chat-text")).not.toBeNull();
+      expect(receipt.parentElement?.className).toBe("vf-chat-text");
       unmount();
     }
   });

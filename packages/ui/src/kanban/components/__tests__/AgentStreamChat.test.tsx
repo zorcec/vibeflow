@@ -82,9 +82,13 @@ function frame(seq: number, text: string, kind: ChatFrame["kind"] = "message"): 
  * as the agent's bubble.
  */
 function transcriptTexts(): Array<string | null> {
-  return [...document.querySelectorAll(".vf-chat-text, .vf-chat-system")].map(
-    (el) => el.textContent,
-  );
+  return [...document.querySelectorAll(".vf-chat-text, .vf-chat-system")].map((el) => {
+    // The delivery receipt is now inline INSIDE the last .vf-chat-text
+    // (ticket ngf3nazorjj7zyyz2vw1xam9); it annotates the line, it is not text.
+    const clone = el.cloneNode(true) as Element;
+    clone.querySelectorAll('[data-testid="chat-receipt"]').forEach((n) => n.remove());
+    return clone.textContent;
+  });
 }
 
 afterEach(() => {

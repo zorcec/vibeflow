@@ -241,6 +241,10 @@ export const DeliveryTicks: Story = {
       "aria-label",
       "Message status: read",
     );
+    // Inline with the message (ticket ngf3nazorjj7zyyz2vw1xam9): every tick
+    // sits inside the user line's `.vf-chat-text` box, never a footer row.
+    const receipts = [...canvasElement.querySelectorAll('[data-testid="chat-receipt"]')];
+    await expect(receipts.every((el) => el.closest(".vf-chat-text") !== null)).toBe(true);
     await expectNoA11yViolations(canvasElement);
   },
 };

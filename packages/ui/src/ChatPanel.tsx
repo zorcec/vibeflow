@@ -625,23 +625,37 @@ function PartsTranscript({
                 {block.reasonings.map((part) => (
                   <Reasoning key={part.id} part={part} />
                 ))}
-                {block.texts.map((segment, index) => (
-                  <div
-                    key={`${block.key}-text-${index}`}
-                    className="vf-chat-text"
-                    data-testid={segment.streaming ? "chat-streaming" : undefined}
-                  >
-                    {renderChatMarkdown(segment.text)}
-                    {segment.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
-                  </div>
-                ))}
+                {block.texts.map((segment, index) => {
+                  // Inline receipt (ticket ngf3nazorjj7zyyz2vw1xam9): the ticks
+                  // trail the last text line inside `.vf-chat-text` — estamp,
+                  // not a footer row — so the status adds zero bubble height.
+                  const inlineReceipt =
+                    index === block.texts.length - 1 &&
+                    block.role === "user" &&
+                    block.status !== undefined ? (
+                      <Receipt status={block.status} />
+                    ) : null;
+                  return (
+                    <div
+                      key={`${block.key}-text-${index}`}
+                      className="vf-chat-text"
+                      data-testid={segment.streaming ? "chat-streaming" : undefined}
+                    >
+                      {renderChatMarkdown(segment.text)}
+                      {segment.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
+                      {inlineReceipt}
+                    </div>
+                  );
+                })}
                 {block.images.length > 0 && <MessageImages images={block.images} />}
                 {block.calls.length > 0 && (
                   <ToolRun calls={block.calls} states={block.states} />
                 )}
-                {block.role === "user" && block.status !== undefined && (
-                  <Receipt status={block.status} />
-                )}
+                {/* Image-only user line: no text to trail, so the inline
+                    receipt still renders (with no separate footer row). */}
+                {block.role === "user" &&
+                  block.status !== undefined &&
+                  block.texts.length === 0 && <Receipt status={block.status} />}
               </div>
             </div>
           );

@@ -100,6 +100,27 @@ describe("chat-panel.css is the panel's whole style surface", () => {
     expect(reduced).toContain("animation: none");
   });
 
+  it("renders the delivery receipt inline with the message, not as a footer row", () => {
+    const css = source("chat-panel.css");
+    const receipt = css.slice(css.indexOf(".vf-chat-receipt {"));
+    const block = receipt.slice(0, receipt.indexOf("}"));
+    // Ticket ngf3nazorjj7zyyz2vw1xam9: inline trailing element, zero added height.
+    expect(block).toContain("display: inline-flex");
+    expect(block).not.toContain("margin-top");
+    // The hover word floats out of flow so it never re-wraps the message.
+    const status = css.slice(css.indexOf(".vf-chat-receipt-status {"));
+    const statusBlock = status.slice(0, status.indexOf("}"));
+    expect(statusBlock).toContain("position: absolute");
+  });
+
+  it("keeps the user bubble accent-tinted via tokens, with a --t-* fallback", () => {
+    const css = source("chat-panel.css");
+    const bubble = css.slice(css.indexOf(".vf-chat-msg-user .vf-chat-bubble"));
+    const block = bubble.slice(0, bubble.indexOf("}"));
+    expect(block).toContain("--vibeflow-chat-user-bubble");
+    expect(block).toContain("color-mix(in srgb, var(--t-accent) 30%, var(--t-surface))");
+  });
+
   it("is exported as a package entry point so a consumer can import it", () => {
     const pkg = JSON.parse(readFileSync(join(here, "..", "..", "package.json"), "utf8")) as {
       exports?: Record<string, string>;

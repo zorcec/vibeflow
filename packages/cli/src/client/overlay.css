@@ -2237,6 +2237,15 @@
   --vibeflow-chat-chip: #334155;
   /* Read-state tick of a user message (ticket n25g60ursjbm10dhoxy9bsgb). */
   --vibeflow-chat-read: #3b82f6;
+  /* User-message bubble (ticket ngf3nazorjj7zyyz2vw1xam9): an accent-tinted
+     DARK fill instead of the near-invisible 8% accent-soft wash — the owner
+     called the old bubble too light. The overlay is forced dark, so the raw
+     matches the dark board's `color-mix(--t-accent 30%, --t-surface)`
+     fallback (#2563eb over #080f1e = #11285b, 11.5:1 against --t-text
+     #e2e8f0); the light board mixes the same ratio to #b1c3ef (10.1:1
+     against #0f172a), so both themes keep body-text contrast well past AA. */
+  --vibeflow-chat-user-bubble: #11285b;
+  --vibeflow-chat-user-bubble-border: rgba(59, 130, 246, 0.45);
 }
 
 .vf-chat-panel {
@@ -2345,8 +2354,18 @@
   overflow-wrap: anywhere;
 }
 .vf-chat-msg-user .vf-chat-bubble {
-  background: var(--vibeflow-accent-soft, var(--t-accent-soft));
-  border: 1px solid var(--vibeflow-accent-border, var(--t-accent-soft-border));
+  /* Ticket ngf3nazorjj7zyyz2vw1xam9: 30% board accent over the panel surface
+     (tokens only) — darker than the old accent-soft tint in dark theme and
+     legible against dark text in light theme. */
+  background: var(
+    --vibeflow-chat-user-bubble,
+    color-mix(in srgb, var(--t-accent) 30%, var(--t-surface))
+  );
+  border: 1px solid
+    var(
+      --vibeflow-chat-user-bubble-border,
+      color-mix(in srgb, var(--t-accent) 55%, transparent)
+    );
 }
 .vf-chat-text {
   margin: 0;
@@ -2674,16 +2693,22 @@
    WhatsApp-style ticks — one for sent, two for delivered, two in the accent
    blue for read — plus an on-hover toolbar carrying the status word. Every
    colour is a token (--vibeflow-chat-*, falling back to --t-*): read uses
-   the board accent, the rest muted. */
+   the board accent, the rest muted.
+   Inline since ticket ngf3nazorjj7zyyz2vw1xam9: the receipt is an inline
+   element rendered at the end of the message text (estamp-style trailing the
+   last line) instead of its own footer row, so it adds NO bubble height. */
 .vf-chat-receipt {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 4px;
+  gap: 3px;
+  margin-left: 5px;
+  vertical-align: -2px;
   font-size: 10px;
   line-height: 1;
   color: var(--vibeflow-text-muted, var(--t-text-muted));
+  white-space: nowrap;
+  user-select: none;
 }
 .vf-chat-receipt-ticks {
   display: inline-flex;
@@ -2692,7 +2717,12 @@
 .vf-chat-receipt[data-status="read"] .vf-chat-receipt-ticks {
   color: var(--vibeflow-chat-read, var(--t-accent));
 }
+/* Out of flow so the hover word never re-wraps the message; it floats just
+   above the ticks and fades in on row hover / focus-within. */
 .vf-chat-receipt-status {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 3px);
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
@@ -2702,6 +2732,7 @@
   color: var(--vibeflow-text-secondary, var(--t-text-body));
   white-space: nowrap;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 120ms ease;
 }
 .vf-chat-msg:hover .vf-chat-receipt-status,
