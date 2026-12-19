@@ -32,6 +32,11 @@ export const Online: Story = {
     const button = canvas.getByRole("button", { name: "Open chat with Ada" });
     await expect(button).toHaveAttribute("data-front-door");
     await expect(button).not.toHaveAttribute("title", /online|offline/);
+    // Styled like the other header actions (ticket u5klse9cwx5dfu411kxvmkxo):
+    // ghost Button, h-7 rounded-lg, kb-action-btn.
+    await expect(button).toHaveClass(/\bh-7\b/);
+    await expect(button).toHaveClass(/\brounded-lg\b/);
+    await expect(button).toHaveClass(/\bkb-action-btn\b/);
     await expectNoA11yViolations(canvasElement);
   },
 };

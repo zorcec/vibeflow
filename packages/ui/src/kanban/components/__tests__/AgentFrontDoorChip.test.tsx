@@ -68,3 +68,23 @@ describe("clicking opens THAT agent", () => {
     expect(screen.getByRole("button").getAttribute("aria-label")).toBe("Ada");
   });
 });
+
+describe("the chat badge looks like the other header buttons", () => {
+  it("renders through the ghost Button primitive with the header action classes", () => {
+    render(
+      <AgentFrontDoorChip agent={{ id: "a1", name: "Ada", live: true }} onOpen={vi.fn()} />,
+    );
+    const button = screen.getByRole("button", { name: "Open chat with Ada" });
+    // Same contract as HeaderActionButton (ticket u5klse9cwx5dfu411kxvmkxo):
+    // ghost Button, h-7 rounded-lg, kb-action-btn colours, header padding.
+    for (const cls of ["h-7", "rounded-lg", "kb-action-btn", "gap-1.5", "px-3"]) {
+      expect(button.className).toContain(cls);
+    }
+    // Ghost variant: transparent border/background utilities from the primitive.
+    expect(button.className).toContain("border-transparent");
+    expect(button.className).toContain("bg-transparent");
+    // The old bespoke pill shape is gone.
+    expect(button.style.borderRadius).toBe("");
+    expect(button.getAttribute("style")).toBeNull();
+  });
+});

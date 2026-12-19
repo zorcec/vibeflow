@@ -14,10 +14,17 @@
  * to pass a `frontDoor` at all) and never guesses a role or an agent. Presence
  * is still never stored; `live` is the prop the board computed at read time.
  *
- * Presentational only: no fetching, no state, inline styles with `var(--t-*)`.
+ * Presentational only: no fetching, no state.
+ *
+ * Styling (owner decision 2026-12-19, ticket u5klse9cwx5dfu411kxvmkxo): the
+ * badge is the SAME ghost `Button` the other header actions use
+ * (`HeaderActionButton`: `h-7 rounded-lg`, `kb-action-btn` colours, `text-xs`
+ * font-medium), so it reads as a peer of "Team N"/"Members N" in the header
+ * row instead of a pill of its own.
  */
 import React from "react";
 import { MessageSquare } from "lucide-react";
+import { Button } from "../../primitives";
 
 export interface FrontDoorAgent {
   /** Row id when the host has it; a seed-only front door has none. */
@@ -46,29 +53,18 @@ export function AgentFrontDoorChip({
   const interactive = typeof onOpen === "function";
 
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       aria-label={interactive ? `Open chat with ${agent.name}` : agent.name}
       title={agent.role ? `${agent.name} · ${agent.role} · chat` : `${agent.name} · chat`}
       data-front-door=""
       onClick={interactive ? () => onOpen?.(agent) : undefined}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        padding: "5px 10px",
-        borderRadius: 999,
-        border: "1px solid color-mix(in srgb, var(--t-agent) 35%, transparent)",
-        background: "var(--t-surface, var(--t-bg))",
-        color: "var(--t-text)",
-        fontSize: 12,
-        fontWeight: 600,
-        whiteSpace: "nowrap",
-        cursor: interactive ? "pointer" : "default",
-      }}
+      className="h-7 rounded-lg kb-action-btn gap-1.5 px-3"
     >
-      <MessageSquare size={13} aria-hidden="true" />
+      <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
       <span>{agent.name}</span>
-    </button>
+    </Button>
   );
 }

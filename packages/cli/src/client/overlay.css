@@ -2814,3 +2814,16 @@
   cursor: default;
 }
 /* __CHAT_PANEL_RULES_END__ */
+
+/* ── Pointer cursor for every enabled button (ticket u5klse9cwx5dfu411kxvmkxo) ──
+   The overlay renders inside a shadow root where Tailwind's preflight sets
+   `button { cursor: default }`. Enabled buttons get the pointer; disabled ones
+   keep a non-pointer cursor. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: default;
+}

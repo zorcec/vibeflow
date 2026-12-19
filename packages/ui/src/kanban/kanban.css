@@ -2546,3 +2546,17 @@ body.proto-resizing-panel {
     display: none;
   }
 }
+
+/* ── Pointer cursor for every enabled button (ticket u5klse9cwx5dfu411kxvmkxo) ──
+   Tailwind v4's preflight sets `button { cursor: default }`, so an enabled
+   button reads as dead text on hover. Every enabled button (and ARIA button)
+   gets the pointer; a disabled one keeps a non-pointer cursor. Appended
+   unlayered so it outranks preflight's base layer. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: default;
+}
