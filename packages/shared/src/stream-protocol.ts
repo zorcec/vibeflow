@@ -146,6 +146,15 @@ export const STREAM_AGENT_TTL_MS = 90_000;
 
 export interface StreamToolRef {
   name: string;
+  /**
+   * The harness's own call id (pi's `toolCallId`), present on BOTH the
+   * `running` start frame and the `ok`/`error` end frame of one execution
+   * (ticket p45tsuaq4udb9fhc8wi00ldz). Optional and additive: a harness that
+   * does not send one still streams, and the viewer falls back to pairing the
+   * frames by tool name — but without an id the transcript cannot tell two
+   * parallel calls of the same tool apart.
+   */
+  callId?: string;
   status: StreamToolStatus;
   detail?: string;
 }
@@ -311,6 +320,7 @@ const frameText = z.string().max(STREAM_TEXT_MAX);
 
 export const streamToolRefSchema = z.object({
   name: z.string().min(1).max(120),
+  callId: z.string().min(1).max(120).optional(),
   status: z.enum(STREAM_TOOL_STATUSES),
   detail: frameText.optional(),
 });

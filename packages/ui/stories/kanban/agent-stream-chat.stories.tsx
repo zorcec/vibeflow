@@ -14,7 +14,10 @@ import { themeDecorator } from "../../.storybook/ThemeDecorator";
  * - `Live` proves a fresh stream starts honest ("nothing is sent to the agent
  *   until now") and that typed input reaches the transport.
  * - `ToolRun` pins the `tool` frame rendering: a running run is the thinking
- *   pulse, a settled run is one barely visible toggle that opens the card.
+ *   pulse, and repeating calls of one tool collapse into one counter line.
+ * - `ToolRunSettled` pins the lifecycle pairing (ticket p45tsuaq4udb9fhc8wi00ldz):
+ *   a tool's `running` start and `ok` end frames sharing a `callId` are ONE
+ *   settled call — one barely visible toggle that opens into a done card.
  * - `ClosedByAgent` pins the terminal state: input disabled, the reason shown,
  *   and no "live" badge that would claim a session that no longer exists.
  */
@@ -95,8 +98,18 @@ export const ToolRun: Story = {
     chatId: "chat_story_tool",
     transport: scriptedTransport([
       frame(1, "Looking at the failing suite.", "message"),
-      frame(2, "", "tool", "agent", { name: "bash", status: "running" }),
-      frame(3, "", "tool", "agent", { name: "bash", status: "ok" }),
+      // TWO parallel calls of the SAME tool, both still running: one run,
+      // named by its size, pulsing until both settle.
+      frame(2, "", "tool", "agent", {
+        name: "bash",
+        callId: "call_1",
+        status: "running",
+      }),
+      frame(3, "", "tool", "agent", {
+        name: "bash",
+        callId: "call_2",
+        status: "running",
+      }),
       frame(4, "Two tests failed; both pinned the removed behaviour.", "message"),
     ]),
     onClose: () => {},
@@ -125,6 +138,50 @@ export const ToolRun: Story = {
     await userEvent.click(runs[0].querySelector("button") as Element);
     const rows = canvasElement.querySelectorAll('[data-testid="chat-tool-card"]');
     await expect(rows).toHaveLength(2);
+    await expectNoA11yViolations(canvasElement);
+  },
+};
+
+export const ToolRunSettled: Story = {
+  args: {
+    // A fresh agent name: the transcript cache is per agent, and `ToolRun`
+    // just wrote bash ×2 into the shared browser storage for `pi-1479`.
+    agent: "pi-1479-tools", 
+    chatId: "chat_story_tool_settled",
+    transport: scriptedTransport([
+      frame(1, "Reading the file.", "message"),
+      // The real pi shape: start (`running`) + end (`ok`) for ONE call id.
+      frame(2, "", "tool", "agent", {
+        name: "bash",
+        callId: "call_9",
+        status: "running",
+      }),
+      frame(3, "", "tool", "agent", {
+        name: "bash",
+        callId: "call_9",
+        status: "ok",
+      }),
+    ]),
+    onClose: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Start and end settle into ONE call — no doubled counter, no lingering
+    // running pulse (ticket p45tsuaq4udb9fhc8wi00ldz).
+    const runs = canvasElement.querySelectorAll('[data-testid="chat-tool-run"]');
+    await expect(runs).toHaveLength(1);
+    await expect(canvas.getByText("bash")).toBeInTheDocument();
+    await expect(canvas.queryByText(/bash ×2/i)).toBeNull();
+    await expect(runs[0].getAttribute("data-running")).toBe("false");
+    await expect(runs[0].getAttribute("data-state")).toBe("output");
+    await expect(
+      canvasElement.querySelectorAll('[data-testid="chat-tool-run"] .vf-chat-thinking-dot'),
+    ).toHaveLength(0);
+    await userEvent.click(runs[0].querySelector("button") as Element);
+    const rows = canvasElement.querySelectorAll('[data-testid="chat-tool-card"]');
+    await expect(rows).toHaveLength(1);
+    await expect(rows[0].getAttribute("data-done")).toBe("true");
+    await expect(rows[0].textContent).toContain("done");
     await expectNoA11yViolations(canvasElement);
   },
 };

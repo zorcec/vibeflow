@@ -33,8 +33,13 @@ export function toolFrame(
   name: string,
   status: "running" | "ok" | "error",
   detail?: string,
+  callId?: string,
 ): FrameDraft {
-  return { kind: "tool", role: "agent", tool: { name, status, detail } };
+  return {
+    kind: "tool",
+    role: "agent",
+    tool: { name, status, detail, ...(callId ? { callId } : {}) },
+  };
 }
 
 /**
@@ -136,7 +141,9 @@ export function nextDelta(
 
 /** A tool call starting; the name is the only thing the viewer needs this early. */
 export function callFrame(event: ToolCallEvent): FrameDraft {
-  return toolFrame(event.toolName, "running");
+  // The call id rides on start AND result so the viewer pairs the two frames
+  // into one call (ticket p45tsuaq4udb9fhc8wi00ldz).
+  return toolFrame(event.toolName, "running", undefined, event.toolCallId);
 }
 
 /**
@@ -152,7 +159,7 @@ export function resultFrame(event: ToolCallEvent): FrameDraft {
     failed && typeof event.result === "object" && event.result !== null
       ? String((event.result as { error?: unknown }).error ?? "")
       : undefined;
-  return toolFrame(event.toolName, failed ? "error" : "ok", detail || undefined);
+  return toolFrame(event.toolName, failed ? "error" : "ok", detail || undefined, event.toolCallId);
 }
 
 /** The session went quiet: the viewer stops waiting for the next token. */

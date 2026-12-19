@@ -10,7 +10,11 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { ChatPanel, type ChatPanelProps, type ChatToolCall } from "../ChatPanel";
-import type { ChatPart } from "../kanban/components/shared/chatParts";
+import {
+  framesToParts,
+  type ChatPart,
+} from "../kanban/components/shared/chatParts";
+import type { ChatFrame } from "../kanban/components/AgentStreamChat";
 
 afterEach(cleanup);
 
@@ -189,6 +193,33 @@ describe("ChatPanel", () => {
     expect(failed).toHaveAttribute("data-state", "error");
     expect(failed).toHaveAttribute("data-failed", "true");
     expect(failed).toHaveTextContent("failed");
+  });
+
+  it("renders a paired, finished tool from PARTS as settled — one done card, no pulse (ticket p45tsuaq4udb9fhc8wi00ldz)", () => {
+    const at = "2026-12-19T10:00:00.000Z";
+    const toolFrame = (seq: number, status: "running" | "ok"): ChatFrame => ({
+      seq,
+      at,
+      kind: "tool",
+      role: "agent",
+      tool: { name: "bash", callId: "call_1", status },
+    });
+    const parts = framesToParts(
+      [toolFrame(1, "running"), toolFrame(2, "ok")],
+      { waiting: false, closedReason: null, approvals: [] },
+    );
+    renderPanel(baseProps({ parts }));
+    const run = screen.getByTestId("chat-tool-run");
+    expect(run).toHaveAttribute("data-running", "false");
+    expect(run).toHaveAttribute("data-state", "output");
+    expect(run.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+    expect(run).toHaveTextContent("bash");
+    expect(run.textContent).not.toContain("×2");
+    fireEvent.click(run.querySelector("button")!);
+    const cards = screen.getAllByTestId("chat-tool-card");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveAttribute("data-done", "true");
+    expect(cards[0]).toHaveTextContent("done");
   });
 
   it("renders from PARTS when the host hands them over — and ignores the legacy props", () => {

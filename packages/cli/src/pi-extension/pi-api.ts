@@ -114,6 +114,8 @@ export interface MessageUpdateEvent {
 }
 
 export interface ToolCallEvent {
+  /** pi's own id for the call, shared by `tool_call` and `tool_result`. */
+  toolCallId?: string;
   toolName: string;
   args?: unknown;
   result?: unknown;

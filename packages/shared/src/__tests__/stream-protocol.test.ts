@@ -106,6 +106,59 @@ describe("stream protocol contract", () => {
     ).toBe(false);
   });
 
+  it("carries an optional tool callId through the agent batch (ticket p45tsuaq4udb9fhc8wi00ldz)", () => {
+    // The start and end frames of ONE tool execution share the harness's
+    // callId; the viewer pairs them so a finished tool stops rendering as
+    // "running". Additive: a frame without it still validates.
+    const withId = parseStreamFramesBatch({
+      t: "frames",
+      chatId: "chat_1",
+      frames: [
+        {
+          kind: "tool",
+          role: "agent",
+          tool: { name: "bash", callId: "call_1", status: "running" },
+        },
+        {
+          kind: "tool",
+          role: "agent",
+          tool: { name: "bash", callId: "call_1", status: "ok" },
+        },
+      ],
+    });
+    expect(withId.ok).toBe(true);
+    if (!withId.ok || withId.value === undefined) return;
+    expect(withId.value.frames[0]?.tool).toEqual({
+      name: "bash",
+      callId: "call_1",
+      status: "running",
+    });
+    expect(withId.value.frames[1]?.tool?.callId).toBe("call_1");
+    // Legacy frames without a callId stay valid.
+    expect(
+      parseStreamFramesBatch({
+        t: "frames",
+        chatId: "chat_1",
+        frames: [{ kind: "tool", role: "agent", tool: { name: "bash", status: "ok" } }],
+      }).ok,
+    ).toBe(true);
+    // Empty and over-long ids are refused, not trimmed.
+    expect(
+      streamFrameInputSchema.safeParse({
+        kind: "tool",
+        role: "agent",
+        tool: { name: "bash", callId: "", status: "running" },
+      }).success,
+    ).toBe(false);
+    expect(
+      streamFrameInputSchema.safeParse({
+        kind: "tool",
+        role: "agent",
+        tool: { name: "bash", callId: "x".repeat(121), status: "running" },
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts an agent ack for delivered/read only", () => {
     const delivered = parseStreamAck({
       t: "ack",

@@ -231,6 +231,87 @@ describe("click an agent → live chat", () => {
       .toBe(true);
   }, 60_000);
 
+  it("settles finished tool calls — no lingering running row on parallel calls (ticket p45tsuaq4udb9fhc8wi00ldz)", async () => {
+    // AGENT2 has no cached transcript yet, so the tool run is the ONLY one in
+    // the dock and its counts are unambiguous.
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT2}"]`);
+    await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+    const chatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
+    expect(chatId).toMatch(/^chat_/);
+    const tool = (name: string, callId: string, status: "running" | "ok") => ({
+      kind: "tool",
+      role: "agent",
+      tool: { name, callId, status },
+    });
+
+    try {
+      // Two parallel ctx_execute calls plus a bash: both frames of each
+      // execution are the real pi shape (start `running`, end `ok`) sharing
+      // one harness callId.
+      agent2.send(
+        JSON.stringify({
+          t: "frames",
+          chatId,
+          frames: [
+            tool("ctx_execute", "call_1", "running"),
+            tool("ctx_execute", "call_2", "running"),
+            tool("bash", "call_3", "running"),
+          ],
+        }),
+      );
+      const run = page.locator('[data-testid="chat-tool-run"]').last();
+      await page.waitForFunction(
+        () => {
+          const runs = document.querySelectorAll('[data-testid="chat-tool-run"]');
+          return runs[runs.length - 1]?.getAttribute("data-running") === "true";
+        },
+        undefined,
+        { timeout: 8000 },
+      );
+      // A genuine in-flight call must still pulse.
+      expect(await run.locator(".vf-chat-thinking-dot").count()).toBe(3);
+
+      // The finished ones settle: the run stops pulsing, no row says "running",
+      // and each finished call is ONE done card (not a start/end pair per call).
+      agent2.send(
+        JSON.stringify({
+          t: "frames",
+          chatId,
+          frames: [
+            tool("ctx_execute", "call_1", "ok"),
+            tool("bash", "call_3", "ok"),
+            tool("ctx_execute", "call_2", "ok"),
+          ],
+        }),
+      );
+      await page.waitForFunction(
+        () => {
+          const runs = document.querySelectorAll('[data-testid="chat-tool-run"]');
+          return runs[runs.length - 1]?.getAttribute("data-running") === "false";
+        },
+        undefined,
+        { timeout: 8000 },
+      );
+      expect(await run.getAttribute("data-state")).toBe("output");
+      // 2 ctx_execute + 1 bash — the doubled count was the bug's visible tell.
+      const label = (await run.textContent()) ?? "";
+      expect(label).toContain("ctx_execute ×2 · bash");
+      expect(label).not.toContain("ctx_execute ×4");
+      expect(label).not.toContain("bash ×2");
+      await run.locator("button").click();
+      const cards = run.locator('[data-testid="chat-tool-card"]');
+      await cards.first().waitFor({ timeout: 8000 });
+      expect(await cards.count()).toBe(3);
+      const cardTexts = await cards.allTextContents();
+      expect(cardTexts.every((text) => text.includes("done"))).toBe(true);
+      expect(cardTexts.some((text) => text.includes("running"))).toBe(false);
+    } finally {
+      await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+      await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
+    }
+  }, 60_000);
+
   it("docks on the right, never exceeds its board row, and scrolls a long transcript", async () => {
     // OWNER FEEDBACK (ticket vu3fc89swv7ms0h52xf62hwk): a long chat used to
     // grow past the viewport, get clipped with no scrollbar, and sit under the

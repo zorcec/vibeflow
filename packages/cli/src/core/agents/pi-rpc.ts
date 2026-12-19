@@ -122,11 +122,27 @@ export function mapPiRecord(
   }
   if (type === "tool_execution_start") {
     const name = typeof record.toolName === "string" ? record.toolName : "tool";
-    return [{ kind: "tool", role: "agent", tool: { name, status: "running" } }];
+    // pi carries the call's own id on BOTH lifecycle records; the viewer pairs
+    // the end frame to this start by it (ticket p45tsuaq4udb9fhc8wi00ldz).
+    const callId =
+      typeof record.toolCallId === "string" && record.toolCallId.length > 0
+        ? record.toolCallId
+        : undefined;
+    return [
+      {
+        kind: "tool",
+        role: "agent",
+        tool: { name, status: "running", ...(callId !== undefined ? { callId } : {}) },
+      },
+    ];
   }
   if (type === "tool_execution_end") {
     const name = typeof record.toolName === "string" ? record.toolName : "tool";
     const failed = record.isError === true;
+    const callId =
+      typeof record.toolCallId === "string" && record.toolCallId.length > 0
+        ? record.toolCallId
+        : undefined;
     const detail =
       failed && typeof record.result === "object" && record.result !== null
         ? JSON.stringify(record.result).slice(0, 400)
@@ -135,7 +151,12 @@ export function mapPiRecord(
       {
         kind: "tool",
         role: "agent",
-        tool: { name, status: failed ? "error" : "ok", ...(detail ? { detail } : {}) },
+        tool: {
+          name,
+          status: failed ? "error" : "ok",
+          ...(callId !== undefined ? { callId } : {}),
+          ...(detail ? { detail } : {}),
+        },
       },
     ];
   }

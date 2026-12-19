@@ -132,20 +132,117 @@ describe("framesToParts — text", () => {
 });
 
 describe("framesToParts — tools and the AI Elements state vocabulary", () => {
-  it("derives running / output / error from the frame", () => {
-    const parts = framesToParts(
+  const tool = (
+    seq: number,
+    name: string,
+    status: "running" | "ok" | "error",
+    extra: { callId?: string; detail?: string } = {},
+  ) => frame(seq, "tool", { tool: { name, status, ...extra } });
+  const toolParts = (parts: ChatPart[]) =>
+    parts.flatMap((part) => (part.kind === "tool" ? [part] : []));
+
+  it("derives running / output / error from the lifecycle frames", () => {
+    const running = framesToParts([tool(1, "bash", "running", { callId: "c1" })], base());
+    expect(toolParts(running).map(stateOf)).toEqual(["running"]);
+    expect(toolParts(running)[0]?.call.done).toBe(false);
+
+    const ok = framesToParts(
       [
-        frame(1, "tool", { tool: { name: "bash", status: "running" } }),
-        frame(2, "tool", { tool: { name: "bash", status: "ok" } }),
-        frame(3, "tool", { tool: { name: "bash", status: "error" } }),
+        tool(1, "bash", "running", { callId: "c1" }),
+        tool(2, "bash", "ok", { callId: "c1" }),
       ],
       base(),
     );
-    expect(parts.filter((part) => part.kind === "tool").map(stateOf)).toEqual([
-      "running",
-      "output",
-      "error",
-    ]);
+    expect(toolParts(ok).map(stateOf)).toEqual(["output"]);
+    expect(toolParts(ok)[0]?.call.done).toBe(true);
+
+    const failed = framesToParts(
+      [
+        tool(1, "bash", "running", { callId: "c1" }),
+        tool(2, "bash", "error", { callId: "c1" }),
+      ],
+      base(),
+    );
+    expect(toolParts(failed).map(stateOf)).toEqual(["error"]);
+    expect(toolParts(failed)[0]?.call.isError).toBe(true);
+  });
+
+  it("pairs a finished tool with its start frame by callId into ONE call (ticket p45tsuaq4udb9fhc8wi00ldz)", () => {
+    // The screenshot bug: pi emits a `running` frame on tool_execution_start
+    // and an `ok` frame on tool_execution_end; rendered as two rows the start
+    // stayed "running" forever and every finished tool showed up twice.
+    const parts = framesToParts(
+      [
+        tool(1, "ctx_execute", "running", { callId: "call_1" }),
+        tool(2, "bash", "running", { callId: "call_2" }),
+        tool(3, "ctx_execute", "ok", { callId: "call_1" }),
+        tool(4, "bash", "ok", { callId: "call_2" }),
+      ],
+      base(),
+    );
+    const calls = toolParts(parts);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((part) => part.call.toolCallId)).toEqual(["call_1", "call_2"]);
+    expect(calls.map((part) => part.call.done)).toEqual([true, true]);
+    expect(calls.map(stateOf)).toEqual(["output", "output"]);
+  });
+
+  it("resolves parallel calls of the SAME tool by callId when they finish out of order", () => {
+    const parts = framesToParts(
+      [
+        tool(1, "bash", "running", { callId: "a" }),
+        tool(2, "bash", "running", { callId: "b" }),
+        tool(3, "bash", "error", { callId: "b", detail: "b failed" }),
+        tool(4, "bash", "ok", { callId: "a" }),
+      ],
+      base(),
+    );
+    const calls = toolParts(parts);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.call).toMatchObject({ toolCallId: "a", done: true, isError: false });
+    expect(calls[1]?.call).toMatchObject({ toolCallId: "b", done: true, isError: true });
+    expect(calls[1]?.call.args).toBe("b failed");
+    expect(calls.map(stateOf)).toEqual(["output", "error"]);
+  });
+
+  it("pairs legacy frames with no callId by tool name (old harness, replay)", () => {
+    const parts = framesToParts(
+      [
+        tool(1, "bash", "running"),
+        tool(2, "bash", "running"),
+        tool(3, "bash", "ok"),
+        tool(4, "bash", "ok"),
+      ],
+      base(),
+    );
+    const calls = toolParts(parts);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((part) => part.call.done)).toEqual([true, true]);
+    expect(calls.map(stateOf)).toEqual(["output", "output"]);
+  });
+
+  it("keeps an orphan end frame as a settled call (ring replay trimmed its start)", () => {
+    const parts = framesToParts([tool(1, "bash", "ok")], base());
+    const calls = toolParts(parts);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.call.done).toBe(true);
+    expect(calls[0]?.state).toBe("output");
+  });
+
+  it("a genuine running call stays running until its end frame lands", () => {
+    const before = framesToParts([tool(1, "bash", "running", { callId: "c1" })], base());
+    expect(toolParts(before).map(stateOf)).toEqual(["running"]);
+    expect(toolParts(before)[0]?.call.done).toBe(false);
+
+    const after = framesToParts(
+      [
+        tool(1, "bash", "running", { callId: "c1" }),
+        delta(2, "still working"),
+        tool(3, "bash", "ok", { callId: "c1" }),
+      ],
+      base(),
+    );
+    expect(toolParts(after).map(stateOf)).toEqual(["output"]);
   });
 
   it("stamps the MOST RECENT call of a name with its pending approval", () => {

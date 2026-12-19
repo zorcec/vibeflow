@@ -23,9 +23,15 @@
  *   · `message`/`user` frames become `text` parts (assistant/user), settled;
  *     a frame that carries `meta.images` carries them onto the part (the
  *     thumbnails a pasted attachment renders as), malformed entries dropped.
- *   · a `tool` frame becomes a `tool` part whose state derives from the frame:
- *     `running` → `running`, `ok` → `output`, `error` → `error` — then the
- *     approvals refine it: the MOST RECENT tool part matching a pending
+ *   · a tool execution is TWO frames — `running` on start, `ok`/`error` on
+ *     end — and ONE `tool` part (ticket p45tsuaq4udb9fhc8wi00ldz): the end
+ *     frame settles the start frame's part in place (`running` → `output` /
+ *     `error`) instead of appending a second row that left the start frame
+ *     "running" forever. Frames pair by the harness `callId` when present,
+ *     falling back to the oldest still-running call of the same tool name for
+ *     harnesses that send none; an end frame whose start is outside the
+ *     replayed window renders as a settled call, never as a running one.
+ *     Approvals refine it: the MOST RECENT tool part matching a pending
  *     approval's `toolName` → `approval-requested`; matching a DENIED approval
  *     → `denied` (a denial is the terminal answer, so it wins over pending).
  *   · a `status "thinking"` frame (pi's `thinking_delta` phase marker) becomes
@@ -248,13 +254,21 @@ function statusPart(frame: ChatFrame): ChatPart {
   };
 }
 
-function toolPart(frame: ChatFrame): Extract<ChatPart, { kind: "tool" }> | null {
-  const tool = frame.tool;
-  // A tool frame without a payload has no call to show — the old messages
-  // path drew an empty bubble for it; there is nothing honest to render.
-  if (tool === undefined) return null;
+type ToolPart = Extract<ChatPart, { kind: "tool" }>;
+
+/** The harness call id when it sends one, else the frame's own seq identity. */
+function callIdOf(frame: ChatFrame): string {
+  const callId = frame.tool?.callId;
+  return callId !== undefined && callId.length > 0 ? callId : `frame-${frame.seq}`;
+}
+
+function toolStateOf(status: "running" | "ok" | "error"): ToolState {
+  return status === "running" ? "running" : status === "ok" ? "output" : "error";
+}
+
+function toolPart(frame: ChatFrame, tool: NonNullable<ChatFrame["tool"]>): ToolPart {
   const call: ChatToolCall = {
-    toolCallId: `frame-${frame.seq}`,
+    toolCallId: callIdOf(frame),
     toolName: tool.name,
     // `detail` is the only payload a tool frame carries — it becomes the
     // card's args preview (the mapping's argsSummary).
@@ -262,9 +276,60 @@ function toolPart(frame: ChatFrame): Extract<ChatPart, { kind: "tool" }> | null 
     done: tool.status !== "running",
     isError: tool.status === "error",
   };
-  const state: ToolState =
-    tool.status === "running" ? "running" : tool.status === "ok" ? "output" : "error";
-  return { kind: "tool", id: `frame-${frame.seq}`, call, state };
+  return { kind: "tool", id: `frame-${frame.seq}`, call, state: toolStateOf(tool.status) };
+}
+
+/**
+ * The still-open call a tool END frame settles (ticket p45tsuaq4udb9fhc8wi00ldz).
+ *
+ * A callId is the harness's own identity, so it pairs two parallel calls of the
+ * same tool exactly. Older frames without one fall back to the OLDEST still-
+ * running call of the same name (FIFO: tools usually finish in start order);
+ * when a callId IS present but its start was trimmed from the replayed window
+ * we do NOT guess by name — that could settle another call's row.
+ */
+function findOpenTool(
+  parts: ChatPart[],
+  toolName: string,
+  callId: string | undefined,
+): ToolPart | undefined {
+  if (callId !== undefined && callId.length > 0) {
+    for (const part of parts) {
+      if (part.kind === "tool" && part.call.toolCallId === callId) return part;
+    }
+    return undefined;
+  }
+  for (const part of parts) {
+    if (part.kind === "tool" && !part.call.done && part.call.toolName === toolName) {
+      return part;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * One tool frame → a part: a start opens a call, an end settles its call in
+ * place. An end whose start frame is gone (ring trimmed before the viewer
+ * joined) still renders as a settled row rather than being dropped.
+ */
+function applyToolFrame(parts: ChatPart[], frame: ChatFrame): void {
+  const tool = frame.tool;
+  // A tool frame without a payload has no call to show — the old messages
+  // path drew an empty bubble for it; there is nothing honest to render.
+  if (tool === undefined) return;
+  if (tool.status === "running") {
+    parts.push(toolPart(frame, tool));
+    return;
+  }
+  const open = findOpenTool(parts, tool.name, tool.callId);
+  if (open === undefined) {
+    parts.push(toolPart(frame, tool));
+    return;
+  }
+  open.call.done = true;
+  open.call.isError = tool.status === "error";
+  if (tool.detail !== undefined) open.call.args = tool.detail;
+  open.state = toolStateOf(tool.status);
 }
 
 /** The reasoning content a harness MAY attach; pi sends the bare marker. */
@@ -365,8 +430,7 @@ export function framesToParts(
         return;
       case "tool": {
         endPhase();
-        const part = toolPart(frame);
-        if (part !== null) parts.push(part);
+        applyToolFrame(parts, frame);
         return;
       }
       case "system":

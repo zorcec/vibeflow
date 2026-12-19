@@ -84,6 +84,20 @@ describe("tool frames", () => {
   it("does not read a null result as a failure", () => {
     expect(resultFrame({ toolName: "bash", result: null }).tool?.status).toBe("ok");
   });
+
+  it("carries pi's toolCallId as callId on the call and the result (ticket p45tsuaq4udb9fhc8wi00ldz)", () => {
+    // Without the shared id the viewer cannot settle the start frame's row.
+    expect(callFrame({ toolCallId: "call_9", toolName: "bash" }).tool).toMatchObject({
+      name: "bash",
+      status: "running",
+      callId: "call_9",
+    });
+    expect(
+      resultFrame({ toolCallId: "call_9", toolName: "bash", result: "ok" }).tool,
+    ).toMatchObject({ name: "bash", status: "ok", callId: "call_9" });
+    // No id in, no empty callId out.
+    expect("callId" in (callFrame({ toolName: "bash" }).tool ?? {})).toBe(false);
+  });
 });
 
 describe("status frames", () => {

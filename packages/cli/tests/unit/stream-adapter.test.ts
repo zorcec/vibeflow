@@ -249,6 +249,30 @@ describe("pi record mapping (pure)", () => {
     expect(mapPiRecord({ type: "usage", tokens: 5 })).toEqual([]);
   });
 
+  it("carries pi's toolCallId as callId on both lifecycle frames (ticket p45tsuaq4udb9fhc8wi00ldz)", () => {
+    // The viewer pairs the start (`running`) and end (`ok`/`error`) frames by
+    // this id; without it a finished tool left a forever-running row behind.
+    expect(
+      mapPiRecord({ type: "tool_execution_start", toolCallId: "call_1", toolName: "bash" }),
+    ).toEqual([
+      { kind: "tool", role: "agent", tool: { name: "bash", callId: "call_1", status: "running" } },
+    ]);
+    expect(
+      mapPiRecord({
+        type: "tool_execution_end",
+        toolCallId: "call_1",
+        toolName: "bash",
+        isError: true,
+      }),
+    ).toEqual([
+      { kind: "tool", role: "agent", tool: { name: "bash", callId: "call_1", status: "error" } },
+    ]);
+    // A record without an id stays valid and emits no empty callId.
+    expect(
+      mapPiRecord({ type: "tool_execution_start", toolCallId: "", toolName: "bash" }),
+    ).toEqual([{ kind: "tool", role: "agent", tool: { name: "bash", status: "running" } }]);
+  });
+
   it("announces pi's thinking phase as one status frame, never as reply text", () => {
     // pi emits `thinking_start` at the head of a reasoning block; the panel's
     // pulse listens for this status frame (ticket vu3fc89swv7ms0h52xf62hwk).

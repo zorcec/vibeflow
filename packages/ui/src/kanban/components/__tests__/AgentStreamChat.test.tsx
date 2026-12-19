@@ -15,7 +15,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, configure } from "@testing-library/react";
+import { render, screen, fireEvent, configure, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { AgentStreamChat, type ChatTransport, type ChatFrame } from "../AgentStreamChat";
 import type { ChatImage } from "../../../ChatPanel";
@@ -439,6 +439,46 @@ describe("AgentStreamChat", () => {
     expect(screen.getByLabelText("Message the agent")).toBeDisabled();
     // The close frame is a status, not a transcript line.
     expect(transcriptTexts()).toEqual(["bye"]);
+  });
+
+  it("settles a finished tool call — one done row, no lingering running pulse (ticket p45tsuaq4udb9fhc8wi00ldz)", async () => {
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
+    );
+    const toolFrame = (
+      seq: number,
+      callId: string,
+      status: "running" | "ok" | "error",
+      name = "bash",
+    ): ChatFrame => ({
+      seq,
+      at: "2026-12-19T10:00:00.000Z",
+      kind: "tool",
+      role: "agent",
+      tool: { name, callId, status },
+    });
+
+    // A genuinely running call pulses …
+    t.push([toolFrame(1, "call_1", "running")]);
+    const run = await screen.findByTestId("chat-tool-run");
+    expect(run).toHaveAttribute("data-running", "true");
+    expect(run.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+
+    // …and its end frame settles the SAME call: no running row survives.
+    t.push([toolFrame(2, "call_1", "ok")]);
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-tool-run")).toHaveAttribute("data-running", "false"),
+    );
+    const settled = screen.getByTestId("chat-tool-run");
+    expect(settled).toHaveAttribute("data-state", "output");
+    expect(settled).toHaveTextContent("bash");
+    expect(settled.textContent).not.toContain("×2");
+    fireEvent.click(settled.querySelector("button")!);
+    const cards = screen.getAllByTestId("chat-tool-card");
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveAttribute("data-done", "true");
+    expect(cards[0]).toHaveTextContent("done");
   });
 });
 
