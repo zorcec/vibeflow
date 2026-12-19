@@ -29,6 +29,7 @@ const agents = [
     createdAt: "2026-12-12T00:00:00.000Z",
     updatedAt: "2026-12-12T00:00:00.000Z",
     live: true,
+    status: "available" as const,
   },
   {
     id: "a2",
@@ -42,6 +43,7 @@ const agents = [
     createdAt: "2026-12-12T00:00:00.000Z",
     updatedAt: "2026-12-12T00:00:00.000Z",
     live: false,
+    status: "unavailable" as const,
   },
 ];
 
@@ -199,6 +201,30 @@ export const LiveSessions: Story = {
     await expect(
       within(section).getByRole("button", { name: "Chat with pi-1479" }),
     ).toBeInTheDocument();
+    await expectNoA11yViolations(canvasElement);
+  },
+};
+
+/** The three server-derived statuses, one indicator per row (ticket xfa97qigae8um1hkqrmsz9b5). */
+export const Statuses: Story = {
+  args: {
+    agents: [
+      { ...agents[0], id: "s1", name: "Working", status: "working", live: true },
+      { ...agents[0], id: "s2", name: "Idle", status: "available", live: true },
+      { ...agents[1], id: "s3", name: "Dead", status: "unavailable", live: false },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const [name, status] of [
+      ["Working", "working"],
+      ["Idle", "available"],
+      ["Dead", "unavailable"],
+    ] as const) {
+      const row = canvas.getByText(name).closest("li") as HTMLElement;
+      await expect(within(row).getByText(status)).toBeInTheDocument();
+      await expect(row.querySelectorAll("[data-agent-status]")).toHaveLength(1);
+    }
     await expectNoA11yViolations(canvasElement);
   },
 };

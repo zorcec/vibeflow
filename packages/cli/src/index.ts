@@ -9709,6 +9709,11 @@ agentsCommand
       // lists. The destructive path (`agents remove`) refuses on unknown instead.
       const presence = await resolveLivePresence(projectDir);
       const live = presence.ok ? presence.live : new Set<string>();
+      const statusOf = (name: string): import("@vibeflow-tools/shared").StreamAgentStatus =>
+        presence.ok
+          ? (presence.statuses.get(name) ??
+            (presence.live.has(name) ? "available" : "unavailable"))
+          : "unavailable";
       const orchestrator = getOrchestrator(projectDir);
       const front = resolveFrontDoor({
         orchestrator: orchestrator
@@ -9725,7 +9730,10 @@ agentsCommand
               // builder — the same rows the local v0 route answers, so a script
               // reading `agents list --json` and one reading the route cannot
               // see different fields (ticket broce76v).
-              agents: rows.map((r) => serializeAgentRow(r, live.has(r.name))),
+              agents: rows.map((r) => {
+                const status = statusOf(r.name);
+                return serializeAgentRow(r, status !== "unavailable", status);
+              }),
               orchestrator: orchestrator?.name ?? null,
               frontDoor: front,
               // WHICH board this listing came from, and why — the answer a

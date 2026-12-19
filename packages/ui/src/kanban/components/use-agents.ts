@@ -37,6 +37,11 @@ export interface TeamAgent {
   updatedAt: string;
   /** Computed by the server at read time; never stored. */
   live: boolean;
+  /**
+   * Server-derived liveness (ticket xfa97qigae8um1hkqrmsz9b5):
+   * `working` / `available` / `unavailable`. Optional for older payloads.
+   */
+  status?: "working" | "available" | "unavailable";
 }
 
 export interface TeamRefusal {
@@ -146,7 +151,12 @@ export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsRes
         agents?: TeamAgent[];
         orchestrator?: string | null;
       };
-      setAgents(body.agents ?? []);
+      const nextAgents = body.agents ?? [];
+      // Update on state CHANGE only (ticket xfa97qigae8um1hkqrmsz9b5): a poll
+      // that returns the identical roster must not re-render the panel.
+      setAgents((previous) =>
+        JSON.stringify(previous) === JSON.stringify(nextAgents) ? previous : nextAgents,
+      );
       setOrchestrator(body.orchestrator ?? null);
     } catch {
       // An unreadable registry is a state the panel shows as "no agents" rather
@@ -160,6 +170,13 @@ export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsRes
 
   React.useEffect(() => {
     void refresh();
+    // Presence flips while the panel is open (a killed harness turns
+    // unavailable). Poll the same roster gently; state is replaced only when
+    // the answer differs, so no per-heartbeat re-renders.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") void refresh();
+    }, 5000);
+    return () => window.clearInterval(timer);
   }, [refresh]);
 
   /**

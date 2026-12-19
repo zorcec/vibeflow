@@ -2705,7 +2705,7 @@ function useSecurityHeaders(app: express.Application): void {
  */
 /** Shared Express app + HTTP server + WebSocket setup used by both serve modes.
  * Extracted to eliminate ~20 lines of duplication between serveApiOnly and serve (S3). */
-function createBaseServer(): {
+function createBaseServer(projectDir: string): {
   app: express.Express;
   httpServer: import("node:http").Server;
   wss: import("ws").WebSocketServer;
@@ -2750,7 +2750,7 @@ function createBaseServer(): {
   // Agent streaming chat (child 2): two ws paths mounted on the SAME server —
   // `/api/stream/agent` and `/api/stream/chats/:chatId` — plus one HTTP click.
   // Nothing here touches the notification feed; the store is in-memory.
-  const streamSockets = createStreamSockets(app, wss, { refuse });
+  const streamSockets = createStreamSockets(app, wss, { refuse, projectDir });
   wss.on("connection", (ws, req) => {
     // Stream paths are claimed before the board-events handler sees them: a
     // chat socket must never be treated as a board client.
@@ -2795,7 +2795,7 @@ async function serveApiOnly(
       : ((options._testWorkspace as { id?: string } | null)?.id ?? null);
   const isOnline = !!(token && workspaceId);
 
-  const { app, httpServer, wss, broadcast } = createBaseServer();
+  const { app, httpServer, wss, broadcast } = createBaseServer(projectDir);
 
   // SaaS base URL: the linked apiUrl when online (ADR-0005), else the
   // env override or localhost default for custom servers and testing.
@@ -3125,7 +3125,7 @@ export async function serve(
   // with an HTML target.
   migrateAllLegacyLinkedRefs(projectDir).catch(() => {});
 
-  const { app, httpServer, wss, broadcast } = createBaseServer();
+  const { app, httpServer, wss, broadcast } = createBaseServer(projectDir);
 
   // Ticket 5087f5e3: process-level error reporting (idempotent).
   installCliProcessErrorHandlers();

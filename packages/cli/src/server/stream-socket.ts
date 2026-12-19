@@ -23,15 +23,18 @@ import type { WebSocket, WebSocketServer } from "ws";
 import {
   STREAM_AGENT_TTL_MS,
   STREAM_HEARTBEAT_MS,
+  STREAM_PING_INTERVAL_MS,
   agentNameKey,
   liveAgentConflict,
   parseStreamAck,
   parseStreamAgentHello,
   parseStreamFramesBatch,
   parseStreamViewerInput,
+  type StreamAgentStatus,
   type StreamCloseReason,
 } from "@vibeflow-tools/shared";
 import { StreamStore } from "../core/stream-store.js";
+import { addAgent, findAgentByName } from "../core/agents/registry.js";
 
 const AGENT_PATH = "/api/stream/agent";
 
@@ -51,6 +54,12 @@ type Refuser = (res: Response, status: number, code: string, message: string) =>
 export interface StreamSocketOptions {
   /** The board's refusal helper, so the envelope matches every other route. */
   refuse: Refuser;
+  /**
+   * The project whose `.vibeflow/agents.json` receives an auto-registered row
+   * when an agent attaches (registry reconciliation, ticket
+   * xfa97qigae8um1hkqrmsz9b5). Absent in unit fixtures with no project.
+   */
+  projectDir?: string;
 }
 
 export interface StreamSockets {
@@ -97,6 +106,18 @@ export function isAgentSocketLive(agentId: string): boolean {
   return activeAgentSockets?.has(agentId) ?? false;
 }
 
+/** Per-agent names → status for the board that owns the sockets, or null. */
+export function getInProcessAgentStatuses(now = Date.now()): Map<string, StreamAgentStatus> | null {
+  if (activeStore === null || activeAgentSockets === null) return null;
+  const store = activeStore;
+  const sockets = activeAgentSockets;
+  const out = new Map<string, StreamAgentStatus>();
+  for (const agent of store.listAgents()) {
+    out.set(agent.agent, store.agentStatus(agent.agentId, sockets.has(agent.agentId), now));
+  }
+  return out;
+}
+
 export function createStreamSockets(
   app: Express,
   // The sockets are mounted by the CALLER, which owns `wss`'s connection event;
@@ -122,6 +143,26 @@ export function createStreamSockets(
   const viewerSockets = new Map<string, Set<WebSocket>>();
   /** Pending "the viewer did not come back" timers, cancelled on re-attach. */
   const graceTimers = new Map<string, NodeJS.Timeout>();
+  /** Board → agent ping timers, one per attached socket (cleared on close). */
+  const pingTimers = new Map<string, NodeJS.Timeout>();
+  const clearPing = (agentId: string): void => {
+    const timer = pingTimers.get(agentId);
+    if (timer !== undefined) clearTimeout(timer);
+    pingTimers.delete(agentId);
+  };
+  const schedulePing = (agentId: string, ws: WebSocket): void => {
+    clearPing(agentId);
+    // Jittered ~10-15 s so attached agents do not answer in lockstep.
+    const jitter = Math.floor((Math.random() * 2 - 1) * 3000);
+    const delay = Math.max(1000, STREAM_PING_INTERVAL_MS + jitter);
+    const timer = setTimeout(() => {
+      if (agentSockets.get(agentId) !== ws || ws.readyState !== 1) return;
+      send(ws, { t: "ping" });
+      schedulePing(agentId, ws);
+    }, delay);
+    timer.unref?.();
+    pingTimers.set(agentId, timer);
+  };
 
   const closeReasonText: Record<StreamCloseReason, string> = {
     closed: "closed",
@@ -347,6 +388,32 @@ export function createStreamSockets(
       });
       agentId = registration.agentId;
       agentSockets.set(registration.agentId, ws);
+      // REGISTRY RECONCILIATION: every attach guarantees a Team panel row.
+      // Auto-created as a muted worker (never the front door); an existing row
+      // is left untouched.
+      // A pi-extension attach presents a PROCESS ALIAS (`pi-<pid>`) that dies
+      // with the session and registers no row by design (ticket
+      // x03nmltjryq2sl5jlntv8mei; pinned by pi-extension-watching). Every other
+      // attach (agents chat/run named or cli-*) reconciles a row.
+      if (options.projectDir !== undefined && hello.harness !== "pi-extension") {
+        try {
+          if (findAgentByName(options.projectDir, hello.agent) === null) {
+            const harness =
+              hello.harness === "pi" || hello.harness === "hosted" || hello.harness === "custom"
+                ? hello.harness
+                : "custom";
+            addAgent(options.projectDir, {
+              name: hello.agent,
+              role: "worker",
+              harness,
+              harnessVersion: null,
+            });
+          }
+        } catch {
+          /* the board's cap/refusal never blocks the socket attach */
+        }
+      }
+      schedulePing(registration.agentId, ws);
       send(ws, {
         t: "registered",
         agentId: registration.agentId,
@@ -376,8 +443,10 @@ export function createStreamSockets(
         send(ws, { t: "error", code: "STREAM_BAD_HELLO", message: "hello first" });
         return;
       }
-      if (type === "heartbeat") {
-        store.heartbeat(agentId);
+      if (type === "heartbeat" || type === "pong") {
+        // `pong` answers the board's ping; `heartbeat` is the older clients'
+        // spelling and shares the same liveness clock (back-compat).
+        store.pong(agentId);
         return;
       }
       if (type === "frames") {
@@ -442,7 +511,10 @@ export function createStreamSockets(
 
     ws.on("close", () => {
       if (agentId === null) return;
-      if (agentSockets.get(agentId) === ws) agentSockets.delete(agentId);
+      if (agentSockets.get(agentId) === ws) {
+        agentSockets.delete(agentId);
+        clearPing(agentId);
+      }
       // The session is over when its socket is: close the chats this agent
       // owned so no viewer keeps waiting on a stream that cannot continue.
       for (const chat of store.closeChatsForAgent(agentId, "agent-gone")) {
@@ -600,6 +672,8 @@ export function createStreamSockets(
     handleConnection,
     dispose() {
       clearInterval(sweep);
+      for (const timer of pingTimers.values()) clearTimeout(timer);
+      pingTimers.clear();
       for (const timer of graceTimers.values()) clearTimeout(timer);
       graceTimers.clear();
       for (const set of viewerSockets.values()) {

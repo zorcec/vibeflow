@@ -99,8 +99,17 @@ export interface TeamPanelProps {
   adSlot?: React.ReactNode;
 }
 
-function dotColor(live: boolean): string {
-  return live ? "var(--t-agent)" : "var(--t-text-faint)";
+type AgentStatus = "working" | "available" | "unavailable";
+
+/** Server status when present; older payloads fall back to live/offline. */
+function agentStatus(agent: Pick<TeamAgent, "status" | "live">): AgentStatus {
+  return agent.status ?? (agent.live ? "available" : "unavailable");
+}
+
+function dotColor(status: AgentStatus): string {
+  if (status === "working") return "var(--t-agent)";
+  if (status === "available") return "var(--t-success, #22c55e)";
+  return "var(--t-text-faint)";
 }
 
 /** One copyable command, with a short done-state so a copy is visible. */
@@ -435,6 +444,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {props.agents.map((agent) => {
             const isOrchestrator = agent.role === "orchestrator";
+            const status = agentStatus(agent);
             const model = agent.model ?? null;
             const editingModel = modelEditing === agent.id;
             return (
@@ -452,12 +462,19 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
               >
                 <span
                   aria-hidden="true"
-                  title={agent.live ? "online" : "offline"}
+                  data-agent-status={status}
+                  title={
+                    status === "working"
+                      ? "Working — an active turn or running tool"
+                      : status === "available"
+                        ? "Available — attached and answering pings"
+                        : "Unavailable — no pong or disconnected"
+                  }
                   style={{
                     width: 6,
                     height: 6,
                     borderRadius: 99,
-                    background: dotColor(agent.live),
+                    background: dotColor(status),
                     flexShrink: 0,
                   }}
                 />
@@ -470,7 +487,9 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                     front door
                   </span>
                 )}
-                <span style={presenceTextStyle}>{agent.live ? "online" : "offline"}</span>
+                <span data-agent-status-label={status} style={presenceTextStyle}>
+                  {status}
+                </span>
 
                 {onSetModel && (
                   <button
@@ -699,7 +718,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                     width: 6,
                     height: 6,
                     borderRadius: 99,
-                    background: dotColor(true),
+                    background: dotColor("available"),
                     flexShrink: 0,
                   }}
                 />

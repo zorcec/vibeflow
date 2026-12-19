@@ -148,6 +148,57 @@ describe("/api/stream — local board websockets", () => {
     return String(registered.agentId);
   }
 
+  it("reconciles attach into the registry and reports working/available/unavailable", async () => {
+    const agentId = await register();
+
+    // Attaching guarantees a Team panel row (registry reconciliation).
+    const first = (await (await fetch(`${base}/api/v0/agents`)).json()) as {
+      agents: Array<{ name: string; live: boolean; status: string }>;
+    };
+    const row = first.agents.find((a) => a.name === AGENT);
+    expect(row).toBeDefined();
+    expect(row?.live).toBe(true);
+    expect(row?.status).toBe("available");
+
+    // A live turn shows `working`.
+    const opened = (await (
+      await fetch(`${base}/api/stream/agents/${agentId}/chats`, { method: "POST" })
+    ).json()) as { chatId: string };
+    await agentNext((m) => (m.t === "open" ? m : null));
+    agent.send(
+      JSON.stringify({
+        t: "frames",
+        chatId: opened.chatId,
+        frames: [{ kind: "status", role: "system", text: "thinking" }],
+      }),
+    );
+    // Wait for the store to apply the frame by polling the route briefly.
+    let working: string | undefined;
+    for (let i = 0; i < 20 && working !== "working"; i += 1) {
+      const body = (await (await fetch(`${base}/api/v0/agents`)).json()) as {
+        agents: Array<{ name: string; status: string }>;
+      };
+      working = body.agents.find((a) => a.name === AGENT)?.status;
+      if (working !== "working") await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(working).toBe("working");
+
+    // Settle ends the turn → available again (pong already answered? no ping yet;
+    // closing the socket flips immediately to unavailable while the row stays).
+    agent.close();
+    let after: { status?: string; live?: boolean } | undefined;
+    for (let i = 0; i < 40; i += 1) {
+      const body = (await (await fetch(`${base}/api/v0/agents`)).json()) as {
+        agents: Array<{ name: string; status: string; live: boolean }>;
+      };
+      after = body.agents.find((a) => a.name === AGENT);
+      if (after?.status === "unavailable") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(after?.status).toBe("unavailable");
+    expect(after?.live).toBe(false);
+  });
+
   it("is lazy: nothing is streamed, and no chat exists, until the click", async () => {
     const agentId = await register();
     // The agent is registered and idle. A frame posted now cannot land anywhere,

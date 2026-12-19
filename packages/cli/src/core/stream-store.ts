@@ -22,6 +22,8 @@ import { randomUUID } from "node:crypto";
 import {
   STREAM_AGENT_TTL_MS,
   STREAM_BATCH_MAX_FRAMES,
+  deriveAgentStatus,
+  type StreamAgentStatus,
   STREAM_CLIENT_ID_MAX,
   STREAM_MESSAGE_STATUS_RANK,
   STREAM_RING_MAX_BYTES,
@@ -58,6 +60,8 @@ export interface StreamAgentRecord {
   /** The credential the agent presented; a chat write must present the same. */
   token: string;
   lastSeen: number;
+  /** Last pong (or legacy heartbeat) — the ping-pong liveness clock. */
+  lastPongAt: number;
   /** Declared by the adapter: `stream` always, `input` unless opted out. */
   capabilities: Array<"stream" | "input">;
 }
@@ -172,6 +176,7 @@ export class StreamStore {
     const capabilities = input.capabilities ?? ["stream", "input"];
     if (existing) {
       existing.lastSeen = this.now();
+      existing.lastPongAt = this.now();
       existing.token = input.token;
       existing.harness = input.harness;
       existing.taskId = input.taskId;
@@ -193,6 +198,7 @@ export class StreamStore {
       ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
       token: input.token,
       lastSeen: this.now(),
+      lastPongAt: this.now(),
       capabilities,
     });
     return { agentId, ttlMs: STREAM_AGENT_TTL_MS };
@@ -213,7 +219,52 @@ export class StreamStore {
     const record = this.agents.get(agentId);
     if (!record) return false;
     record.lastSeen = this.now();
+    record.lastPongAt = this.now();
     return true;
+  }
+
+  /** A ping answer: refreshes both the TTL clock and the liveness clock. */
+  pong(agentId: string): boolean {
+    return this.heartbeat(agentId);
+  }
+
+  /**
+   * Is this agent in an active turn right now? Derived from stored stream
+   * events, never guessed by a client: an open chat with agent output after the
+   * newest settle (`status idle`) frame. Opening a chat alone is not working.
+   */
+  isWorking(agentId: string): boolean {
+    for (const chat of this.chats.values()) {
+      if (chat.agentId !== agentId || !chat.open) continue;
+      let working = false;
+      for (const frame of chat.frames) {
+        if (frame.kind === "status" && frame.role === "agent" && frame.text === "idle") {
+          working = false;
+          continue;
+        }
+        if (
+          frame.kind === "delta" ||
+          frame.kind === "message" ||
+          frame.kind === "tool" ||
+          (frame.kind === "status" && frame.text === "thinking")
+        ) {
+          working = true;
+        }
+      }
+      if (working) return true;
+    }
+    return false;
+  }
+
+  /** One agent's status at `now`, with attachment passed in by the socket map. */
+  agentStatus(agentId: string, attached: boolean, now: number = this.now()): StreamAgentStatus {
+    const record = this.agents.get(agentId);
+    return deriveAgentStatus({
+      attached,
+      lastPongAt: record?.lastPongAt ?? null,
+      now,
+      working: attached && this.isWorking(agentId),
+    });
   }
 
   /**

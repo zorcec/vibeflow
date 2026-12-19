@@ -130,12 +130,35 @@ describe("TeamPanel — what the panel shows", () => {
     expect((idleRemove as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("shows each agent's presence and keeps harness/meta in the row tooltip", () => {
+  it("shows each agent's status and keeps harness/meta in the row tooltip", () => {
     renderPanel();
-    expect(within(rowFor("ProbeWorker")).getByText("offline")).toBeDefined();
-    expect(within(rowFor("ProbeIdle")).getByText("online")).toBeDefined();
+    expect(within(rowFor("ProbeWorker")).getByText("unavailable")).toBeDefined();
+    expect(within(rowFor("ProbeIdle")).getByText("available")).toBeDefined();
     expect(rowFor("Ada").getAttribute("title")).toContain("wakes on work");
     expect(rowFor("ProbeWorker").getAttribute("title")).toContain("not woken");
+  });
+
+  it("renders exactly ONE status indicator per row for working / available / unavailable", () => {
+    renderPanel({
+      agents: [
+        agent({ id: "w1", name: "Working", status: "working", live: true }),
+        agent({ id: "w2", name: "Idle", status: "available", live: true }),
+        agent({ id: "w3", name: "Dead", status: "unavailable", live: false }),
+      ],
+    });
+    for (const [name, status] of [
+      ["Working", "working"],
+      ["Idle", "available"],
+      ["Dead", "unavailable"],
+    ] as const) {
+      const row = rowFor(name);
+      // One dot and one status label — no second online/offline badge.
+      const dots = row.querySelectorAll(`[data-agent-status="${status}"]`);
+      expect(dots).toHaveLength(1);
+      expect(row.querySelectorAll("[data-agent-status]")).toHaveLength(1);
+      expect(row.querySelector(`[data-agent-status-label="${status}"]`)?.textContent).toBe(status);
+      expect(within(row).queryByText(/online|offline/)).toBeNull();
+    }
   });
 
   it("shows the board's named refusal verbatim, not a generic failure", () => {

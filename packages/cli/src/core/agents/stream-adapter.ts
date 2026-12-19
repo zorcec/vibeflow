@@ -290,6 +290,12 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
     } catch {
       return;
     }
+    if (body.t === "ping") {
+      // Heartbeat ping-pong (ticket xfa97qigae8um1hkqrmsz9b5): the board pings
+      // attached agents and timestamps each pong.
+      send({ t: "pong" });
+      return;
+    }
     if (body.t === "registered") {
       // The Watching row is part of being attached (owner: one command, not
       // two): the same identity the follower would use, so there is ONE row.

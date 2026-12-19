@@ -44,7 +44,8 @@ import {
 import { unassignAgentTickets } from "../core/agents/assignments.js";
 import { readConfig } from "../core/config.js";
 import { apiError } from "@vibeflow-tools/api-core";
-import { inProcessLiveAgentNames } from "../core/agents/presence.js";
+import { getInProcessAgentStatuses } from "./stream-socket.js";
+import type { StreamAgentStatus } from "@vibeflow-tools/shared";
 
 /**
  * Socket-backed liveness — a registration is NOT a socket (see stream-roster).
@@ -55,7 +56,16 @@ import { inProcessLiveAgentNames } from "../core/agents/presence.js";
  * This route runs in the board process, so the in-process answer is the answer.
  */
 function liveAgentNames(): Set<string> {
-  return inProcessLiveAgentNames() ?? new Set();
+  const statuses = getInProcessAgentStatuses();
+  if (statuses === null) return new Set();
+  return new Set(
+    [...statuses.entries()].filter(([, status]) => status !== "unavailable").map(([name]) => name),
+  );
+}
+
+/** Per-name working/available/unavailable for the roster read. */
+function liveAgentStatuses(): Map<string, StreamAgentStatus> {
+  return getInProcessAgentStatuses() ?? new Map();
 }
 
 function refuse(
@@ -94,7 +104,13 @@ export interface AgentRoutes {
 export function createAgentRoutes(projectDir: string): AgentRoutes {
   const getAgents = (_req: express.Request, res: express.Response): void => {
     const rows = listAgents(projectDir);
-    const live = liveAgentNames();
+    const statuses = liveAgentStatuses();
+    const statusOf = (name: string): StreamAgentStatus => statuses.get(name) ?? "unavailable";
+    const live = new Set(
+      rows
+        .filter((row) => statusOf(row.name) !== "unavailable")
+        .map((row) => row.name),
+    );
     const orchestrator = getOrchestrator(projectDir);
     const frontDoor = resolveFrontDoor({
       orchestrator: orchestrator
@@ -115,7 +131,10 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
       //
       // ORDER comes from `listAgents` — front door first, then name — the one
       // contract stated in `compareAgentsForList`.
-      agents: rows.map((row) => serializeAgentRow(row, live.has(row.name))),
+      agents: rows.map((row) => {
+        const status = statusOf(row.name);
+        return serializeAgentRow(row, status !== "unavailable", status);
+      }),
       orchestrator: orchestrator?.name ?? null,
       // The front door travels with the list so no surface re-derives it: one
       // function decides, everybody reads (ADR-0008 item 5).

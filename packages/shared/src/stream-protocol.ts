@@ -144,6 +144,42 @@ export const STREAM_RING_MAX_BYTES = 200_000;
 export const STREAM_HEARTBEAT_MS = 30_000;
 export const STREAM_AGENT_TTL_MS = 90_000;
 
+/**
+ * Agent status — the ONE vocabulary the roster carries (ticket
+ * xfa97qigae8um1hkqrmsz9b5). Server-side, computed per read:
+ *  - `working`     — an open chat turn / running tool activity right now;
+ *  - `available`   — attached and answering pings, no active turn;
+ *  - `unavailable` — no pong for the timeout, or the socket is closed.
+ * A stale row stays listed: unavailable is a STATUS, never a deletion.
+ */
+export const STREAM_AGENT_STATUSES = ["working", "available", "unavailable"] as const;
+export type StreamAgentStatus = (typeof STREAM_AGENT_STATUSES)[number];
+
+/** Board → attached agent ping cadence (~10-15 s with jitter). */
+export const STREAM_PING_INTERVAL_MS = 12_000;
+/** Missed intervals before an attached agent reads unavailable (3 × 12 s = 36 s). */
+export const STREAM_PING_MISS_LIMIT = 3;
+export const STREAM_PING_TIMEOUT_MS = STREAM_PING_INTERVAL_MS * STREAM_PING_MISS_LIMIT;
+
+/**
+ * Derive one agent's status from observed facts. Pure and shared so the local
+ * board and hosted twin cannot answer differently, and a unit test fakes missed
+ * pongs without waiting for real timers.
+ */
+export function deriveAgentStatus(input: {
+  attached: boolean;
+  lastPongAt: number | null;
+  now: number;
+  working: boolean;
+  timeoutMs?: number;
+}): StreamAgentStatus {
+  const timeout = input.timeoutMs ?? STREAM_PING_TIMEOUT_MS;
+  if (!input.attached) return "unavailable";
+  if (input.lastPongAt === null) return "unavailable";
+  if (input.now - input.lastPongAt > timeout) return "unavailable";
+  return input.working ? "working" : "available";
+}
+
 export interface StreamToolRef {
   name: string;
   /**
@@ -267,6 +303,16 @@ export interface StreamHeartbeat {
   t: "heartbeat";
 }
 
+/** Board → attached agent: cheap liveness ping (heartbeat ping-pong). */
+export interface StreamPing {
+  t: "ping";
+}
+
+/** Agent → board: answer to a ping (and the legacy heartbeat). */
+export interface StreamPong {
+  t: "pong";
+}
+
 /** Server → viewer: frames plus where the ring stands. */
 export interface StreamFramesPush {
   t: "frames";
@@ -300,6 +346,7 @@ export interface StreamChatOpenResponse {
 export type StreamAgentInbound =
   | StreamAgentHello
   | StreamHeartbeat
+  | StreamPong
   | StreamFramesBatch
   | StreamEnd
   | StreamAck;
@@ -308,6 +355,7 @@ export type StreamAgentOutbound =
   | StreamOpen
   | StreamInputRequest
   | StreamClose
+  | StreamPing
   | { t: "error"; code: string; message: string };
 export type StreamViewerOutbound = StreamFramesPush | StreamClose;
 export type StreamViewerInbound = StreamViewerInput;

@@ -370,6 +370,7 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
       { name: "Empty", covers: "an empty board says what an agent is for and prints the command that adds one" },
       { name: "LiveSessions", covers: "a live socket with no row is listed as 'unregistered session' with the same chat entry a row has, while an agent that HAS a row appears once — as a row (ticket o7o4oj8sn3djgfr0j3wavbuq)" },
       { name: "ModelField", covers: "per-agent model: a row shows the model spec or 'default', clicking reveals an inline editor, and Set sends the model (axe clean)" },
+      { name: "Statuses", covers: "Team panel statuses: working / available / unavailable each render ONE status indicator per row (axe clean)" },
     ],
   },
   {

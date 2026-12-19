@@ -805,7 +805,7 @@ describe("click an agent → live chat", () => {
     await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
   }, 60_000);
 
-  it("a dead agent says it is offline, and clicking it is refused by name instead of opening an empty chat", async () => {
+  it("a dead agent reads unavailable, and clicking it is refused by name instead of opening an empty chat", async () => {
     // Withdraw the agent and wait for the BOARD to see the socket gone —
     // `live` is the socket-backed flag the panel renders, and a fixed sleep
     // raced the server's close processing under the pre-push load.
@@ -842,7 +842,7 @@ describe("click an agent → live chat", () => {
       .locator(`${TEAM_PANEL} li`)
       .filter({ has: page.locator(`[aria-label="Chat with ${AGENT}"]`) });
     await row.waitFor({ timeout: 10_000 });
-    expect(await row.innerText()).toContain("offline");
+    expect(await row.innerText()).toContain("unavailable");
 
     await page.click(`[aria-label="Chat with ${AGENT}"]`);
     await page.waitForSelector("#agent-stream-refusal", { timeout: 15_000 });

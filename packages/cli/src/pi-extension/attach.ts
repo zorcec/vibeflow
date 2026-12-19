@@ -239,10 +239,21 @@ export function createBoardAttach(options: BoardAttachOptions): BoardAttach {
     // be opened and the agent would never notice — the socket is the only channel.
     s.on("message", ((data: unknown) => {
       if (stopped || s !== socket) return; // a stale socket's traffic
+      let parsed: unknown;
       try {
-        options.onMessage?.(JSON.parse(String(data)));
+        parsed = JSON.parse(String(data));
       } catch {
-        /* not JSON — the board never sends prose, so drop it */
+        return; /* not JSON — the board never sends prose, so drop it */
+      }
+      // Heartbeat ping-pong: answer the board's ping immediately, and still
+      // pass the frame up (the wiring ignores `ping`).
+      if (typeof parsed === "object" && parsed !== null && (parsed as { t?: unknown }).t === "ping") {
+        write({ t: "pong" });
+      }
+      try {
+        options.onMessage?.(parsed);
+      } catch {
+        /* the wiring must never take the socket down */
       }
     }) as never);
     // A connect that neither succeeds nor errors (black-holed network) must not

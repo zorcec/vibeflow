@@ -34,6 +34,7 @@
  */
 
 import { z } from "zod";
+import { STREAM_AGENT_STATUSES, type StreamAgentStatus } from "./stream-protocol.js";
 
 /** Closed set. A role that is none of these is not an agent. */
 export const AGENT_ROLES = ["orchestrator", "worker"] as const;
@@ -459,6 +460,12 @@ export type AgentRow = z.infer<typeof agentRowSchema>;
  */
 export const agentWithPresenceSchema = agentSchema.extend({
   live: z.boolean(),
+  /**
+   * Server-derived liveness vocabulary (ticket xfa97qigae8um1hkqrmsz9b5):
+   * working / available / unavailable. Optional on parse for older bodies;
+   * `serializeAgentRow` always emits it.
+   */
+  status: z.enum(STREAM_AGENT_STATUSES).optional(),
   notificationFilter: agentNotificationFilterSchema.nullable(),
 });
 export type AgentWithPresence = z.infer<typeof agentWithPresenceSchema>;
@@ -500,6 +507,7 @@ export const AGENT_WIRE_FIELDS = [
   "createdAt",
   "updatedAt",
   "live",
+  "status",
 ] as const satisfies readonly (keyof AgentWithPresence)[];
 
 /**
@@ -519,7 +527,11 @@ export const AGENT_WIRE_FIELDS = [
  *  - **`live`**, passed IN. Presence is observed, never stored, and a builder
  *    that defaulted it to `false` would let a caller claim the board checked.
  */
-export function serializeAgentRow(row: AgentRow, live: boolean): AgentWithPresence {
+export function serializeAgentRow(
+  row: AgentRow,
+  live: boolean,
+  status?: StreamAgentStatus,
+): AgentWithPresence {
   return {
     id: row.id,
     name: row.name,
@@ -533,6 +545,7 @@ export function serializeAgentRow(row: AgentRow, live: boolean): AgentWithPresen
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     live,
+    status: status ?? (live ? "available" : "unavailable"),
   };
 }
 

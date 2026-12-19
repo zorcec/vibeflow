@@ -32,7 +32,15 @@
  * `notifications-fetch.ts` and `steer.ts` use: one way to find the board).
  */
 import { readConfig } from "../config.js";
-import { getStreamStore, isAgentSocketLive } from "../../server/stream-socket.js";
+import {
+  getInProcessAgentStatuses,
+  getStreamStore,
+  isAgentSocketLive,
+} from "../../server/stream-socket.js";
+import {
+  STREAM_AGENT_STATUSES,
+  type StreamAgentStatus,
+} from "@vibeflow-tools/shared";
 
 /**
  * How long a caller waits for the board to answer presence. Deliberately short:
@@ -67,6 +75,8 @@ export type LivePresence =
   | {
       ok: true;
       live: Set<string>;
+      /** The board's working/available/unavailable status per agent name. */
+      statuses: Map<string, StreamAgentStatus>;
       /** `socket-store` = this process is the board; `board` = we asked it. */
       source: "socket-store" | "board";
     }
@@ -90,20 +100,33 @@ export function boardOrigin(projectDir: string): string {
   return `http://localhost:${readConfig(projectDir).port}`;
 }
 
-/** `{ agents: [{ name, live }] }` → the live names, or undefined when unusable. */
-function liveNamesFromRoster(body: unknown): Set<string> | undefined {
+function isStatus(value: unknown): value is StreamAgentStatus {
+  return typeof value === "string" && (STREAM_AGENT_STATUSES as readonly string[]).includes(value);
+}
+
+/** `{ agents: [{ name, live, status? }] }` → live names + statuses. */
+function liveNamesFromRoster(
+  body: unknown,
+): { live: Set<string>; statuses: Map<string, StreamAgentStatus> } | undefined {
   const agents = (body as { agents?: unknown } | null)?.agents;
   if (!Array.isArray(agents)) return undefined;
   const live = new Set<string>();
+  const statuses = new Map<string, StreamAgentStatus>();
   for (const entry of agents) {
     if (typeof entry !== "object" || entry === null) return undefined;
-    const row = entry as { name?: unknown; live?: unknown };
+    const row = entry as { name?: unknown; live?: unknown; status?: unknown };
     if (typeof row.name !== "string" || typeof row.live !== "boolean") {
       return undefined;
     }
-    if (row.live) live.add(row.name);
+    const status: StreamAgentStatus = isStatus(row.status)
+      ? row.status
+      : row.live
+        ? "available"
+        : "unavailable";
+    statuses.set(row.name, status);
+    if (status !== "unavailable") live.add(row.name);
   }
-  return live;
+  return { live, statuses };
 }
 
 /**
@@ -120,7 +143,8 @@ export async function resolveLivePresence(
 ): Promise<LivePresence> {
   const inProcess = inProcessLiveAgentNames();
   if (inProcess !== null) {
-    return { ok: true, live: inProcess, source: "socket-store" };
+    const statuses = getInProcessAgentStatuses() ?? new Map<string, StreamAgentStatus>();
+    return { ok: true, live: inProcess, statuses, source: "socket-store" };
   }
 
   const origin = boardOrigin(projectDir);
@@ -157,11 +181,11 @@ export async function resolveLivePresence(
     return unknown(`it answered HTTP ${res.status}`);
   }
   const body: unknown = await res.json().catch(() => undefined);
-  const live = liveNamesFromRoster(body);
-  if (live === undefined) {
+  const parsed = liveNamesFromRoster(body);
+  if (parsed === undefined) {
     // A 200 whose body is not a roster is a DIFFERENT build / a proxy, not an
     // empty board: the shape is the contract, so a missing `live` is unknown.
     return unknown(`it answered ${PRESENCE_LOCAL_PATH} with a body that is not a roster`);
   }
-  return { ok: true, live, source: "board" };
+  return { ok: true, live: parsed.live, statuses: parsed.statuses, source: "board" };
 }

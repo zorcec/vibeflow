@@ -9,7 +9,9 @@ import { StreamStore } from "../../src/core/stream-store.js";
 import {
   STREAM_RING_MAX_FRAMES,
   STREAM_AGENT_TTL_MS,
+  STREAM_PING_TIMEOUT_MS,
   STREAM_TEXT_MAX,
+  deriveAgentStatus,
 } from "@vibeflow-tools/shared";
 
 function registered(now = 0): { store: StreamStore; agentId: string; clock: { t: number } } {
@@ -18,6 +20,61 @@ function registered(now = 0): { store: StreamStore; agentId: string; clock: { t:
   const reg = store.registerAgent({ agent: "pi-1", harness: "pi", pid: 1, token: "tok" });
   return { store, agentId: reg.agentId, clock };
 }
+
+describe("agent status — working / available / unavailable (ticket xfa97qigae8um1hkqrmsz9b5)", () => {
+  it("attached + ponging is available; a working turn flips it and a settle returns it", () => {
+    const { store, agentId, clock } = registered();
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    const chatId = chat.value.chatId;
+    expect(store.isWorking(agentId)).toBe(false);
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("available");
+
+    store.appendFrames(chatId, agentId, [
+      { kind: "status", role: "system", text: "thinking" },
+      { kind: "delta", role: "agent", text: "hel" },
+    ]);
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("working");
+
+    // A tool running is working too.
+    store.appendFrames(chatId, agentId, [{ kind: "tool", role: "agent", tool: { name: "bash", status: "running" } }]);
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("working");
+
+    // Settle (status idle) ends the turn → available again.
+    store.appendFrames(chatId, agentId, [{ kind: "status", role: "agent", text: "idle" }]);
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("available");
+  });
+
+  it("missed pongs flip the agent to unavailable at the timeout boundary, no real timers", () => {
+    const { store, agentId, clock } = registered(1_000);
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("available");
+    clock.t += STREAM_PING_TIMEOUT_MS;
+    // Boundary is still fresh; one ms past it is unavailable.
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("available");
+    clock.t += 1;
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("unavailable");
+    // A pong brings it back.
+    store.pong(agentId);
+    expect(store.agentStatus(agentId, true, clock.t)).toBe("available");
+    // A closed socket reads unavailable immediately, even with a fresh pong.
+    expect(store.agentStatus(agentId, false, clock.t)).toBe("unavailable");
+  });
+
+  it("deriveAgentStatus is the pure single source of truth", () => {
+    expect(deriveAgentStatus({ attached: false, lastPongAt: 1, now: 2, working: true })).toBe(
+      "unavailable",
+    );
+    expect(deriveAgentStatus({ attached: true, lastPongAt: null, now: 2, working: false })).toBe(
+      "unavailable",
+    );
+    expect(
+      deriveAgentStatus({ attached: true, lastPongAt: 1, now: 2, working: false, timeoutMs: 10 }),
+    ).toBe("available");
+    expect(
+      deriveAgentStatus({ attached: true, lastPongAt: 1, now: 2, working: true, timeoutMs: 10 }),
+    ).toBe("working");
+  });
+});
 
 describe("StreamStore", () => {
   it("assigns seq from 1, monotonically, never from the caller", () => {

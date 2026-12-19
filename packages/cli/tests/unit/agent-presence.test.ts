@@ -33,6 +33,15 @@ let liveIds = new Set<string>();
 vi.mock("../../src/server/stream-socket.js", () => ({
   getStreamStore: () => store,
   isAgentSocketLive: (id: string) => liveIds.has(id),
+  getInProcessAgentStatuses: () =>
+    store === null
+      ? null
+      : new Map(
+          store.listAgents().map((agent) => [
+            agent.agent,
+            liveIds.has(agent.agentId) ? "available" : "unavailable",
+          ]),
+        ),
 }));
 
 import {
@@ -102,6 +111,8 @@ describe("the board process answers first-hand", () => {
     if (!presence.ok) return;
     // A registration without a socket is NOT live (the row outlives its socket).
     expect([...presence.live]).toEqual(["W2"]);
+    expect(presence.statuses.get("W2")).toBe("available");
+    expect(presence.statuses.get("W1")).toBe("unavailable");
     expect(presence.source).toBe("socket-store");
     expect(board.calls).toEqual([]);
   });
@@ -126,6 +137,8 @@ describe("a process that is not the board asks the board", () => {
     expect(presence.ok).toBe(true);
     if (!presence.ok) return;
     expect([...presence.live]).toEqual(["W1"]);
+    expect(presence.statuses.get("W1")).toBe("available");
+    expect(presence.statuses.get("W2")).toBe("unavailable");
     expect(presence.source).toBe("board");
     // The SAME route the Team panel calls — presence is not re-derived here.
     expect(board.calls).toEqual([`http://localhost:3719${PRESENCE_LOCAL_PATH}`]);
