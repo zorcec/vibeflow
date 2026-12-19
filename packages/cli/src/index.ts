@@ -233,6 +233,10 @@ import { saasFailure, saasReadErrorMessage } from "./saas/failure.js";
 // onto the local Task shape for after-hook `task` snapshots.
 import { toLocalTask } from "./core/remote-task-store.js";
 import { readProjectPointer } from "./auth/project-pointer.js";
+import {
+  onlineBackendFields,
+  onlineModeTag,
+} from "./core/backend-signal.js";
 import { readFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { resolve, join, basename, relative } from "node:path";
 import { homedir } from "node:os";
@@ -2756,6 +2760,8 @@ program
                 .filter(Boolean)
             : [];
           if (resolveReadBackend(getTaskMode) === "remote") {
+            // The linked board (backend signal, ticket la1kmhzlfbo368aor1497vnb).
+            const getOnlineWorkspace = readProjectPointer(dir);
             // One detail request — never a (hydrated) whole-board fetch.
             // A 404 falls back to an UNHYDRATED listing for prefix
             // resolution only (--get accepts a unique prefix, resolved by
@@ -2793,8 +2799,7 @@ program
               reportSaasReadError(detail.error);
               return;
             } else {
-              const workspace = readProjectPointer(dir);
-              const board = await fetchSaasTasks(workspace?.id, {
+              const board = await fetchSaasTasks(getOnlineWorkspace?.id, {
                 hydrate: false,
                 projectDir: dir,
               });
@@ -2912,6 +2917,12 @@ program
                           getFields,
                         )
                       : emittedTask,
+                  ...onlineBackendFields(
+                    getOnlineWorkspace ?? {
+                      id: "",
+                      apiUrl: getApiUrl(),
+                    },
+                  ),
                 },
               });
               return;
@@ -2919,6 +2930,9 @@ program
             const colorFnSaas = STATUS_COLORS[cliStatus] ?? chalk.white;
             console.log(
               `  ${colorFnSaas(`[${cliStatus}]`)} ${chalk.bold(saasTask.title)}`,
+            );
+            console.log(
+              chalk.dim(`    ${onlineModeTag(getOnlineWorkspace ?? { id: "" })}`),
             );
             console.log(chalk.dim(`    id:       ${saasTask.id}`));
             // The v0 view carries the stored annotation (ticket 9029e53c):
@@ -3984,10 +3998,18 @@ program
                     action: "create",
                     task: dryTask,
                     next_actions: getNextActions("add", newId),
+                    ...onlineBackendFields(
+                      addWorkspace ?? { id: "", apiUrl: getApiUrl() },
+                    ),
                   },
                 });
               } else {
                 console.log(chalk.yellow("  [dry-run] Would create task:"));
+                console.log(
+                  chalk.dim(
+                    `    ${onlineModeTag(addWorkspace ?? { id: "" })}`,
+                  ),
+                );
                 console.log(chalk.dim(`    title:  ${dryTask.title}`));
                 console.log(chalk.dim(`    status: ${dryTask.status}`));
                 if (addLinks)
@@ -4193,12 +4215,16 @@ program
                 payload: {
                   task: saasCreatedTask,
                   next_actions: addNextActions,
+                  ...onlineBackendFields(
+                    addWorkspace ?? { id: "", apiUrl: getApiUrl() },
+                  ),
                   ...hookInstructionsField(saasAddInstructions),
                 },
               });
             } else {
               console.log(
-                chalk.green(`✓ Task created: ${saasCreatedTask.title}`),
+                chalk.green(`✓ Task created: ${saasCreatedTask.title}`) +
+                  chalk.dim(`  ${onlineModeTag(addWorkspace ?? { id: "" })}`),
               );
               console.log(
                 chalk.dim(
@@ -5051,6 +5077,10 @@ program
           // The same listing is reused for link-target resolution below
           // instead of being fetched twice.
           const editMode = await getMode(dir);
+          // The linked board, read once for the whole edit (id resolution and
+          // the success signal). Local mode leaves it null.
+          const editWorkspace =
+            editMode === "saas" ? readProjectPointer(dir) : null;
           let editTargetId: string;
           /**
            * The resolved target itself, when the resolver already had it.
@@ -5063,7 +5093,6 @@ program
           let editTargetTask: { id: string; type?: string | null } | undefined;
           let editLinkBoard: SaasTask[] | undefined;
           if (editMode === "saas") {
-            const editWorkspace = readProjectPointer(dir);
             const editDetail = await fetchSaasTaskDetail(taskId, dir);
             if (editDetail.ok) {
               editTargetId = editDetail.data.task.id;
@@ -6081,11 +6110,19 @@ program
                     taskId: editTargetId,
                     updates: dryUpdates,
                     next_actions: saasDryRunNextActions,
+                    ...onlineBackendFields(
+                      editWorkspace ?? { id: "", apiUrl: getApiUrl() },
+                    ),
                     ...noticeFields(editNotices),
                   },
                 });
               } else {
                 console.log(chalk.yellow("  [dry-run] Would update task:"));
+                console.log(
+                  chalk.dim(
+                    `    ${onlineModeTag(editWorkspace ?? { id: "" })}`,
+                  ),
+                );
                 console.log(chalk.dim(`    id: ${editTargetId}`));
                 for (const [k, v] of Object.entries(dryUpdates)) {
                   console.log(chalk.dim(`    ${k}: ${v}`));
@@ -6385,6 +6422,9 @@ program
                   payload: {
                     task: saasResultData.task,
                     next_actions: saasEditNextActions,
+                    ...onlineBackendFields(
+                      editWorkspace ?? { id: "", apiUrl: getApiUrl() },
+                    ),
                     // Two different fields on purpose: `warning` is the
                     // server's own passthrough STRING, `notices` is this CLI's
                     // structured array. A consumer that branches on one cannot
@@ -6399,7 +6439,10 @@ program
               }
             } else {
               console.log(
-                chalk.green(`✓ Task updated: ${saasResultData.task.title}`),
+                chalk.green(`✓ Task updated: ${saasResultData.task.title}`) +
+                  chalk.dim(
+                    `  ${onlineModeTag(editWorkspace ?? { id: "" })}`,
+                  ),
               );
               console.log(
                 chalk.dim(
@@ -7444,6 +7487,8 @@ program
         // - projections carry commentCount/fileCount from the read ports
         //   (ticket b2e56212), so nothing silently hides.
         const mode = await getMode(dir);
+        // The linked board (backend signal, ticket la1kmhzlfbo368aor1497vnb).
+        const listWorkspace = mode === "saas" ? readProjectPointer(dir) : null;
         const listOpCtx: OperationContext = {
           projectDir: resolve(dir),
           mode: mode === "saas" ? "saas" : "local",
@@ -7560,7 +7605,12 @@ program
             outputEnvelope({
               ok: true,
               json: opts.json,
-              payload: remoteListJsonPayload(listed, parsedFields),
+              payload: {
+                ...remoteListJsonPayload(listed, parsedFields),
+                ...onlineBackendFields(
+                  listWorkspace ?? { id: "", apiUrl: getApiUrl() },
+                ),
+              },
             });
             return;
           }
@@ -7601,6 +7651,9 @@ program
 
           if (remoteRows.length === 0) {
             console.log(chalk.dim("No tasks found.") + mineOrigin);
+            console.log(
+              chalk.dim(onlineModeTag(listWorkspace ?? { id: "" })),
+            );
           } else {
             for (const [idx, task] of remoteRows.entries()) {
               const colorFn = STATUS_COLORS[task.status] ?? chalk.white;
@@ -7685,6 +7738,9 @@ program
                 saasChildSuffix +
                 mineOrigin,
             );
+            // One-line online banner (ticket la1kmhzlfbo368aor1497vnb): the
+            // listing footer names the backend and says no local file exists.
+            console.log(chalk.dim(onlineModeTag(listWorkspace ?? { id: "" })));
           }
           return;
         }
