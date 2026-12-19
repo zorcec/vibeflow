@@ -44,7 +44,7 @@ describe("overlay loader — Content-Security-Policy", () => {
     await new Promise<void>(resolve => server?.close(() => resolve()));
   });
 
-  async function fixture(path: string, script = getOverlaySaasScript(ORIGIN)): Promise<Page> {
+  async function fixture(path: string, script = getOverlaySaasScript(ORIGIN), beforeGoto?: (page: Page) => Promise<void>): Promise<Page> {
     const page = await browser.newPage();
     guards.set(page, guardPage(page, {
       allowedConsoleErrors: {
@@ -67,6 +67,7 @@ describe("overlay loader — Content-Security-Policy", () => {
     await page.route(`${ORIGIN}/api/overlay/tasks**`, route => route.fulfill({
       body: JSON.stringify({ tasks: [] }), contentType: "application/json", headers: { "Access-Control-Allow-Origin": base },
     }));
+    if (beforeGoto) await beforeGoto(page);
     await page.goto(base + path);
     return page;
   }
@@ -165,7 +166,11 @@ describe("overlay loader — Content-Security-Policy", () => {
     const localOrigin = "http://localhost:43871";
     const localScript = `${localOrigin}/vibeflow-overlay.js`;
     const localGuide = buildIntegrationGuide({ url: localOrigin, localUrl: null }, { boardId: BOARD });
-    const page = await fixture("/local-blob");
+    // routeWebSocket installs an init-script shim: it must be registered BEFORE
+    // the document loads or the page’s own WebSocket bypasses it.
+    const page = await fixture("/local-blob", undefined, async (p) => {
+      await p.routeWebSocket("ws://localhost:43871/**", ws => { ws.onMessage(() => {}); });
+    });
     try {
       await page.route(localScript, route => route.fulfill({
         body: getOverlayScript(43871), contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": base },
@@ -173,7 +178,6 @@ describe("overlay loader — Content-Security-Policy", () => {
       await page.route(`${localOrigin}/api/**`, route => route.fulfill({
         body: JSON.stringify({ tasks: [], pages: [] }), contentType: "application/json", headers: { "Access-Control-Allow-Origin": base },
       }));
-      await page.routeWebSocket("ws://localhost:43871/**", ws => { ws.onMessage(() => {}); });
       await page.evaluate(localGuide.consoleSnippet);
       await page.waitForSelector("#vibeflow-studio-root");
       expect(await page.evaluate("({boardId: PROTO_CONFIG.boardId, apiUrl: PROTO_CONFIG.apiUrl, wsUrl: PROTO_CONFIG.wsUrl})")).toEqual({
