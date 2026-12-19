@@ -175,18 +175,17 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
       expect(await page.locator(WATCHING).count()).toBe(0);
       expect(await page.locator(PICKERS).count()).toBe(0);
 
-      // The persistent intercom launcher (ticket vu3fc89swv7ms0h52xf62hwk):
-      // always visible on a board with a front door, bottom-right.
-      const intercom = page.locator("[data-agent-intercom]");
-      await intercom.waitFor({ timeout: 10_000 });
-      expect(await intercom.innerText()).toContain("Ada");
-      expect(await intercom.getAttribute("aria-label")).toContain("Ada");
+      // The duplicate floating launcher is GONE (owner decision 2026-12-19,
+      // ticket h3zraah6444o9ff6z3lriujw): the header chat badge is the single
+      // front-door chat entry, so no bottom-right intercom exists at all.
+      expect(await page.locator("[data-agent-intercom]").count()).toBe(0);
+      expect(await page.locator("#agent-intercom").count()).toBe(0);
 
       await chip.click();
       await page.waitForSelector(PANEL, { timeout: 15_000 });
       expect(await page.locator(PANEL).getAttribute("aria-label")).toBe("Chat with Ada");
       expect(posts).toEqual([`http://localhost:${PORT_ORCHESTRATOR}/api/stream/agents/Ada/chats`]);
-      // The dock itself is the open chat — the launcher steps aside.
+      // Still the only chat entry while the chat is docked.
       expect(await page.locator("[data-agent-intercom]").count()).toBe(0);
     } finally {
       await page.close();
@@ -265,8 +264,10 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
       // chip" is an observation about the board, not about a slow paint.
       expect(await page.locator(CHIP).count()).toBe(0);
       expect(await page.locator(WATCHING).count()).toBe(0);
-      // No front door ⇒ no intercom launcher either (never invent an agent).
+      // The duplicate bottom-right launcher is removed for every board
+      // (ticket h3zraah6444o9ff6z3lriujw) — nothing to invent an agent for.
       expect(await page.locator("[data-agent-intercom]").count()).toBe(0);
+      expect(await page.locator("#agent-intercom").count()).toBe(0);
 
       // The roster is still one click away — the TEAM button, which exists on
       // every board and cannot be mistaken for "the agent that owns this board".

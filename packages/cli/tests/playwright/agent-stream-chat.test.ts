@@ -599,7 +599,8 @@ describe("click an agent → live chat", () => {
         { timeout: 5000 },
       )
       .toBe(true);
-    // Opening AGENT's chat hides the front-door intercom (AGENT is the front door).
+    // The duplicate bottom-right intercom was removed (ticket
+    // h3zraah6444o9ff6z3lriujw): the header chat badge is the only entry.
     expect(await page.$("#agent-intercom")).toBeNull();
 
     // Switch to the second agent from the Team panel.
@@ -640,10 +641,12 @@ describe("click an agent → live chat", () => {
         { timeout: 5000 },
       )
       .toBe(true);
-    // Only the new chat is open, and the front door (AGENT) is one click away
-    // again because ITS chat is no longer the docked one.
+    // Only the new chat is open. The front door (AGENT) stays one click away
+    // through the header chat badge — the intercom launcher is gone (ticket
+    // h3zraah6444o9ff6z3lriujw), so nothing floats back over the board.
     expect(await page.locator("#agent-stream-panel").count()).toBe(1);
-    await page.waitForSelector("#agent-intercom", { timeout: 5000 });
+    expect(await page.locator("#agent-intercom").count()).toBe(0);
+    await page.waitForSelector("[data-front-door]", { timeout: 5000 });
 
     // Leave the board as we found it.
     await page.click('#agent-stream-panel button[aria-label="Close chat"]');

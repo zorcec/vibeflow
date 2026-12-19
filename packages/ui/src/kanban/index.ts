@@ -122,11 +122,11 @@ export type {
 } from "./components/subscriber-types";
 export { DetailPanel } from "./components/DetailPanel";
 export { AgentChatDrawer } from "./components/AgentChatDrawer";
+// The board's ONE front-door chat entry (ticket u5klse9cwx5dfu411kxvmkxo):
+// the header chat badge. The floating bottom-right `AgentIntercom` launcher was
+// removed as a duplicate launcher of the same agent (ticket
+// h3zraah6444o9ff6z3lriujw).
 export { AgentFrontDoorChip } from "./components/AgentFrontDoorChip";
-// The persistent intercom launcher for the board's front door (ticket
-// vu3fc89swv7ms0h52xf62hwk): fixed bottom-right, hides while that chat is open.
-export { AgentIntercom } from "./components/AgentIntercom";
-export type { AgentIntercomProps } from "./components/AgentIntercom";
 // The Team panel and its data hook (ADR-0009, ADR-0008 item 6; ticket qns74pma).
 // ONE component for both boards: the props are plain data + callbacks, and the
 // only per-host difference is the optional footer `adSlot` the local board

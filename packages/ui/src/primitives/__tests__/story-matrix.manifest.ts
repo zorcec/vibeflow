@@ -384,16 +384,6 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
       { name: "SeedOnlyNoRole", covers: "a connected, config-seeded front door has no row, so the badge invents no role" },
     ],
   },
-    {
-    component: "AgentIntercom",
-    storyFile: "stories/kanban/agent-intercom.stories.tsx",
-    title: "Design System/Kanban/AgentIntercom",
-    stories: [
-      { name: "FrontDoor", covers: "fixed bottom-right chat badge opens a connected front-door agent's chat on click, axe clean" },
-      { name: "NoFrontDoor", covers: "no front door renders nothing (never invents an agent), axe clean" },
-      { name: "NotConnected", covers: "an offline front door renders nothing — the chat badge is shown only while connected, axe clean" },
-    ],
-  },
   {
     component: "AgentStreamChat",
     storyFile: "stories/kanban/agent-stream-chat.stories.tsx",
