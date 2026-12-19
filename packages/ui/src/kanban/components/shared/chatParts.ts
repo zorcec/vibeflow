@@ -44,11 +44,20 @@
  *     status, which the host derives (mapFramesToChat in AgentStreamChat.tsx).
  *   · pending `approvals` become `approval` parts, appended last — exactly
  *     where ChatPanel has always rendered them.
+ *   · a `receipt` frame is NOT a transcript row: it annotates an earlier human
+ *     `user` frame with its delivery status (sent / delivered / read, ticket
+ *     n25g60ursjbm10dhoxy9bsgb). Receipts are applied BEFORE rows are grouped
+ *     (last receipt wins) so the user part carries the latest server-confirmed
+ *     status, and a fresh replay reproduces the same ticks.
  *   · an empty frame list becomes ONE `status` part carrying the honest empty
  *     state (waiting/silent/closed), same copy as the messages path.
  */
+import type { StreamMessageStatus } from "@vibeflow-tools/shared";
 import type { ChatFrame } from "../AgentStreamChat";
 import type { ChatApproval, ChatImage, ChatToolCall } from "../../../ChatPanel";
+
+/** Delivery status a user message part carries (server-confirmed receipts). */
+export type { StreamMessageStatus };
 
 /** The AI Elements tool-call state vocabulary (research a7781q0u4o9nzvx5rgyigify). */
 export type ToolState =
@@ -68,11 +77,19 @@ export type ChatPart =
       streaming: boolean;
       /**
        * Attachments this message was sent with (chat images,
-       * vtpvatqpwnpy57usd6l9zga7), read off the frame's `meta.images`.
+       * vtpvatqpwn57usd6l9zga7), read off the frame's `meta.images`.
        * Absent = the text-only part it has always been — additive, so a frame
        * without the field renders exactly as today.
        */
       images?: ChatImage[];
+      /**
+       * Delivery status of a USER line (ticket n25g60ursjbm10dhoxy9bsgb), read
+       * off the server's `receipt` frames. `sent` is the server having accepted
+       * the line (every stored user frame is at least that); `delivered` and
+       * `read` only ever come from a harness ack pushed by the board. Absent on
+       * assistant parts.
+       */
+      status?: StreamMessageStatus;
     }
   | { kind: "reasoning"; id: string; state: "thinking" | "done"; text?: string }
   | { kind: "tool"; id: string; call: ChatToolCall; state: ToolState }
@@ -183,7 +200,32 @@ function imagesFromMeta(frame: ChatFrame): ChatImage[] {
   return images;
 }
 
-function textPart(frame: ChatFrame, streaming: boolean): ChatPart {
+/** Ascending order of the closed status set — a receipt never regresses. */
+const RECEIPT_RANK: Record<StreamMessageStatus, number> = {
+  sent: 0,
+  delivered: 1,
+  read: 2,
+};
+
+/** The latest receipt status per user-frame `seq` (highest status wins). */
+function receiptStatuses(frames: ChatFrame[]): Map<number, StreamMessageStatus> {
+  const out = new Map<number, StreamMessageStatus>();
+  for (const frame of frames) {
+    if (frame.kind !== "receipt") continue;
+    const receipt = frame.receipt;
+    if (receipt === undefined) continue;
+    const current = out.get(receipt.forSeq);
+    if (current !== undefined && RECEIPT_RANK[current] >= RECEIPT_RANK[receipt.status]) continue;
+    out.set(receipt.forSeq, receipt.status);
+  }
+  return out;
+}
+
+function textPart(
+  frame: ChatFrame,
+  streaming: boolean,
+  status?: StreamMessageStatus,
+): ChatPart {
   const images = imagesFromMeta(frame);
   return {
     kind: "text",
@@ -192,6 +234,7 @@ function textPart(frame: ChatFrame, streaming: boolean): ChatPart {
     text: frame.text ?? "",
     streaming,
     ...(images.length > 0 ? { images } : {}),
+    ...(frame.kind === "user" ? { status: status ?? "sent" } : {}),
   };
 }
 
@@ -275,7 +318,12 @@ export function framesToParts(
     ];
   }
 
-  const rows = groupFrames(unique);
+  // Receipt frames are status annotations, not rows: fold them into a map and
+  // keep them OUT of `groupFrames` so a receipt landing between deltas can
+  // never split or end a streaming run.
+  const receipts = receiptStatuses(unique);
+  const rowsFrames = unique.filter((frame) => frame.kind !== "receipt");
+  const rows = groupFrames(rowsFrames);
   const parts: ChatPart[] = [];
   const lastRow = rows.length - 1;
   // The reasoning part the current thinking phase is writing into; any later
@@ -310,7 +358,10 @@ export function framesToParts(
       case "message":
       case "user":
         endPhase();
-        parts.push(textPart(frame, false));
+        parts.push(textPart(frame, false, receipts.get(frame.seq)));
+        return;
+      case "receipt":
+        endPhase(); // applied via `receipts` above, never a row
         return;
       case "tool": {
         endPhase();

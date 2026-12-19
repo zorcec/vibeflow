@@ -147,6 +147,13 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
   let flushTimer: NodeJS.Timeout | null = null;
   let pending: StreamFrameInput[] = [];
   let pendingBytes = 0;
+  /**
+   * Typed lines handed to the session that have not yet produced any output.
+   * The harness acks `delivered` on hand-over and `read` on the first frame the
+   * session emits afterwards (ticket n25g60ursjbm10dhoxy9bsgb) — the board owns
+   * the status, these are the recipient's own facts.
+   */
+  let awaitingRead: Array<{ chatId: string; seq: number }> = [];
   let stopped = false;
   /** Resolves `start()`; cleared once the board acknowledges the registration. */
   let registered: (() => void) | null = null;
@@ -223,9 +230,21 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
     currentChatId = null;
     pending = [];
     pendingBytes = 0;
+    awaitingRead = [];
     if (flushTimer !== null) {
       clearTimeout(flushTimer);
       flushTimer = null;
+    }
+  };
+
+  /** The session produced output after a delivered line → the line is read. */
+  const ackRead = (chatId: string): void => {
+    if (awaitingRead.length === 0) return;
+    const due = awaitingRead.filter((item) => item.chatId === chatId);
+    if (due.length === 0) return;
+    awaitingRead = awaitingRead.filter((item) => item.chatId !== chatId);
+    for (const item of due) {
+      send({ t: "ack", chatId: item.chatId, seq: item.seq, status: "read" });
     }
   };
 
@@ -246,7 +265,10 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       ...(options.env !== undefined ? { env: options.env } : {}),
       ...(options.mcpConfig !== undefined ? { mcpConfig: options.mcpConfig } : {}),
       ...(options.spawn !== undefined ? { spawn: options.spawn } : {}),
-      onFrames: (frames) => enqueue(chatId, frames),
+      onFrames: (frames) => {
+        ackRead(chatId);
+        enqueue(chatId, frames);
+      },
       onExit: (reason, detail) => {
         log(`session ended (${reason}${detail !== undefined ? `: ${detail}` : ""})`);
         const endedChat = currentChatId;
@@ -287,6 +309,11 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
       }
       if (session === null || currentChatId !== body.chatId) return;
       session.prompt(body.text);
+      // Delivery receipts (ticket n25g60ursjbm10dhoxy9bsgb): the line reached
+      // the live session; the first output it produces after this means it has
+      // seen the line. The board turns these acks into pushed receipts.
+      send({ t: "ack", chatId: body.chatId, seq: body.seq, status: "delivered" });
+      awaitingRead.push({ chatId: body.chatId, seq: body.seq });
       return;
     }
     if (body.t === "close") {

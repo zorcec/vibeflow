@@ -287,3 +287,62 @@ describe("groupFrames — one implementation of the delta-run merge", () => {
     expect(rows.map((row) => row.kind)).toEqual(["run", "single", "single"]);
   });
 });
+
+describe("framesToParts — delivery receipts (ticket n25g60ursjbm10dhoxy9bsgb)", () => {
+  const receipt = (seq: number, forSeq: number, status: "sent" | "delivered" | "read") =>
+    frame(seq, "receipt", { role: "system", receipt: { forSeq, status } });
+
+  it("gives a user line `sent` by default and never a status on an assistant part", () => {
+    const parts = framesToParts(
+      [frame(1, "user", { text: "hi", role: "user" }), frame(2, "message", { text: "hello" })],
+      base(),
+    );
+    expect(textOf(parts[0])?.status).toBe("sent");
+    expect(textOf(parts[1])?.status).toBeUndefined();
+  });
+
+  it("applies receipt frames to the user part and renders no row for them", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "user", { text: "run it", role: "user" }),
+        receipt(2, 1, "sent"),
+        receipt(3, 1, "delivered"),
+      ],
+      base(),
+    );
+    expect(kinds(parts)).toEqual(["text"]);
+    expect(textOf(parts[0])?.status).toBe("delivered");
+  });
+
+  it("last receipt wins across the whole transcript (reload/replay safe)", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "user", { text: "first", role: "user" }),
+        receipt(2, 1, "sent"),
+        receipt(3, 1, "read"),
+        frame(4, "user", { text: "second", role: "user" }),
+        receipt(5, 4, "sent"),
+        receipt(6, 1, "delivered"), // a late lower receipt never regresses the state
+      ],
+      base(),
+    );
+    expect(textOf(parts[0])?.status).toBe("read");
+    expect(textOf(parts[1])?.status).toBe("sent");
+  });
+
+  it("does not break a streaming delta run when a receipt lands between chunks", () => {
+    const parts = framesToParts(
+      [
+        frame(1, "user", { text: "hello", role: "user" }),
+        receipt(2, 1, "delivered"),
+        delta(3, "wo"),
+        receipt(4, 1, "read"),
+        delta(5, "rk"),
+      ],
+      base(),
+    );
+    expect(kinds(parts)).toEqual(["text", "text"]);
+    expect(textOf(parts[0])?.status).toBe("read");
+    expect(textOf(parts[1])?.text).toBe("work");
+  });
+});

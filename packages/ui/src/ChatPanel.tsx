@@ -16,7 +16,8 @@
  */
 
 import React from "react";
-import { X, Send, Check, Ban, Square, Paperclip, Bot, User, AlertTriangle } from "lucide-react";
+import { X, Send, Check, CheckCheck, Ban, Square, Paperclip, Bot, User, AlertTriangle } from "lucide-react";
+import type { StreamMessageStatus } from "@vibeflow-tools/shared";
 import type { ChatPart, ToolState } from "./kanban/components/shared/chatParts";
 import { Button } from "./primitives";
 // SAFE markdown subset parsed to React elements — no HTML strings, ever
@@ -442,6 +443,8 @@ function PartsTranscript({
     reasonings: Array<Extract<ChatPart, { kind: "reasoning" }>>;
     /** A live thinking phase in this turn renders the pulse inside its bubble. */
     thinking: boolean;
+    /** Delivery status of a USER turn (server-confirmed receipts). */
+    status?: StreamMessageStatus;
   };
   const blocks: Array<Turn | { kind: "part"; key: string; part: ChatPart }> = [];
 
@@ -484,6 +487,7 @@ function PartsTranscript({
         turn.texts.push({ text: part.text, streaming: part.streaming });
       }
       if ((part.images ?? []).length > 0) turn.images.push(...(part.images ?? []));
+      if (part.role === "user") turn.status = part.status ?? "sent";
       continue;
     }
     if (part.kind === "reasoning") {
@@ -535,6 +539,9 @@ function PartsTranscript({
                   <ToolRun calls={block.calls} states={block.states} />
                 )}
                 {block.thinking && <ThinkingDots />}
+                {block.role === "user" && block.status !== undefined && (
+                  <Receipt status={block.status} />
+                )}
               </div>
             </div>
           );
@@ -566,6 +573,42 @@ function PartsTranscript({
         }
       })}
     </>
+  );
+}
+
+/**
+ * The WhatsApp-style delivery tick on a user line (ticket
+ * n25g60ursjbm10dhoxy9bsgb): one tick = sent, two = delivered, two in the
+ * accent blue = read. The status is the SERVER's (a `receipt` frame); the
+ * panel never infers it. The status word is an on-hover toolbar beside the
+ * ticks (owner: "to the ticks add the on hover toolbar with the status"),
+ * revealed by `.vf-chat-msg:hover` / `:focus-within`; the accessible name is
+ * on the receipt itself so screen readers read it without hovering.
+ */
+const RECEIPT_LABELS: Record<StreamMessageStatus, string> = {
+  sent: "Sent",
+  delivered: "Delivered",
+  read: "Read",
+};
+
+function Receipt({ status }: { status: StreamMessageStatus }): React.ReactElement {
+  const label = RECEIPT_LABELS[status];
+  return (
+    <span
+      className="vf-chat-receipt"
+      data-testid="chat-receipt"
+      data-status={status}
+      role="status"
+      aria-label={`Message status: ${label.toLowerCase()}`}
+      title={`Message ${label.toLowerCase()}`}
+    >
+      <span className="vf-chat-receipt-ticks" aria-hidden="true">
+        {status === "sent" ? <Check size={12} /> : <CheckCheck size={12} />}
+      </span>
+      <span className="vf-chat-receipt-status" data-testid="chat-receipt-status" aria-hidden="true">
+        {label}
+      </span>
+    </span>
   );
 }
 

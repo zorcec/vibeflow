@@ -651,3 +651,36 @@ describe("ChatPanel", () => {
     expect(screen.getByRole("img", { name: "shot.png" })).toBeInTheDocument();
   });
 });
+
+describe("ChatPanel — delivery ticks on a user message (ticket n25g60ursjbm10dhoxy9bsgb)", () => {
+  const textParts = (status?: "sent" | "delivered" | "read"): ChatPart[] => [
+    { kind: "text", id: "t1", role: "user", text: "run the tests", streaming: false, status },
+    { kind: "text", id: "t2", role: "assistant", text: "on it", streaming: false },
+  ];
+
+  it("shows sent / delivered / read on the user row with an accessible status name", () => {
+    for (const status of ["sent", "delivered", "read"] as const) {
+      const { unmount } = renderPanel(baseProps({ parts: textParts(status), messages: [] }));
+      const receipt = screen.getByTestId("chat-receipt");
+      expect(receipt).toHaveAttribute("data-status", status);
+      expect(receipt).toHaveAttribute("aria-label", `Message status: ${status}`);
+      // The on-hover toolbar carries the status word (owner comment).
+      expect(screen.getByTestId("chat-receipt-status")).toHaveTextContent(
+        status[0].toUpperCase() + status.slice(1),
+      );
+      // Only the user row gets ticks.
+      expect(screen.getAllByTestId("chat-receipt")).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  it("draws no ticks for a message without a status (assistant part)", () => {
+    renderPanel(
+      baseProps({
+        parts: [{ kind: "text", id: "t2", role: "assistant", text: "on it", streaming: false }],
+        messages: [],
+      }),
+    );
+    expect(screen.queryByTestId("chat-receipt")).toBeNull();
+  });
+});

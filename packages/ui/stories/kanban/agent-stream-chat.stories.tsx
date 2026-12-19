@@ -129,6 +129,58 @@ export const ToolRun: Story = {
   },
 };
 
+export const DeliveryTicks: Story = {
+  args: {
+    agent: "pi-1479",
+    chatId: "chat_story_ticks",
+    transport: scriptedTransport([
+      frame(1, "sent line", "user", "user"),
+      {
+        seq: 2,
+        at: new Date(Date.UTC(2026, 11, 6, 10, 0, 2)).toISOString(),
+        kind: "receipt",
+        role: "system",
+        receipt: { forSeq: 1, status: "sent" },
+      },
+      frame(3, "delivered line", "user", "user"),
+      {
+        seq: 4,
+        at: new Date(Date.UTC(2026, 11, 6, 10, 0, 4)).toISOString(),
+        kind: "receipt",
+        role: "system",
+        receipt: { forSeq: 3, status: "delivered" },
+      },
+      frame(5, "read line", "user", "user"),
+      {
+        seq: 6,
+        at: new Date(Date.UTC(2026, 11, 6, 10, 0, 6)).toISOString(),
+        kind: "receipt",
+        role: "system",
+        receipt: { forSeq: 5, status: "read" },
+      },
+      frame(7, "All three lines were received.", "message"),
+    ]),
+    onClose: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const ticks = [...canvasElement.querySelectorAll('[data-testid="chat-receipt"]')].map((el) =>
+      el.getAttribute("data-status"),
+    );
+    await expect(ticks).toEqual(["sent", "delivered", "read"]);
+    // The status word is the on-hover toolbar; the accessible name carries it
+    // without hovering (owner: "to the ticks add the on hover toolbar with the status").
+    await expect(canvasElement.querySelectorAll('[data-testid="chat-receipt-status"]')).toHaveLength(
+      3,
+    );
+    await expect(canvasElement.querySelector('[data-testid="chat-receipt"][data-status="read"]')).toHaveAttribute(
+      "aria-label",
+      "Message status: read",
+    );
+    await expectNoA11yViolations(canvasElement);
+  },
+};
+
 export const ClosedByAgent: Story = {
   args: {
     agent: "pi-1479",

@@ -171,6 +171,36 @@ describe("stream adapter — lazy until a human clicks", () => {
     adapter.stop();
   });
 
+  it("acks delivered on hand-over and read on the first output frame", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    socket.deliver({ t: "open", chatId: "chat_a" });
+    socket.deliver({ t: "input", chatId: "chat_a", seq: 7, text: "run the tests" });
+    expect(socket.sent).toContainEqual({
+      t: "ack",
+      chatId: "chat_a",
+      seq: 7,
+      status: "delivered",
+    });
+    // No output yet → the line is delivered, not read.
+    expect(socket.sent.some((m) => m.t === "ack" && m.status === "read")).toBe(false);
+    children[0].print({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", delta: "working" },
+    });
+    expect(socket.sent).toContainEqual({ t: "ack", chatId: "chat_a", seq: 7, status: "read" });
+    // One read ack only — a second output frame does not repeat it.
+    children[0].print({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", delta: " more" },
+    });
+    expect(socket.sent.filter((m) => m.t === "ack" && m.status === "read")).toHaveLength(1);
+    adapter.stop();
+  });
+
   it("declares --input off and never forwards typed input", async () => {
     const { socket, children, adapter } = setup("off");
     const started = adapter.start();

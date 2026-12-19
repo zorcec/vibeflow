@@ -22,16 +22,20 @@ import { randomUUID } from "node:crypto";
 import {
   STREAM_AGENT_TTL_MS,
   STREAM_BATCH_MAX_FRAMES,
+  STREAM_CLIENT_ID_MAX,
+  STREAM_MESSAGE_STATUS_RANK,
   STREAM_RING_MAX_BYTES,
   STREAM_INPUT_IMAGE_MAX_CHARS,
   STREAM_INPUT_IMAGE_MAX_COUNT,
   STREAM_INPUT_IMAGE_MIME_TYPES,
   STREAM_RING_MAX_FRAMES,
   STREAM_TEXT_MAX,
+  type StreamAckStatus,
   type StreamCloseReason,
   type StreamFrame,
   type StreamFrameKind,
   type StreamInputImage,
+  type StreamMessageStatus,
   type StreamRole,
 } from "@vibeflow-tools/shared";
 
@@ -270,6 +274,11 @@ export class StreamStore {
       });
     }
     for (const frame of frames) {
+      if (frame.kind === "receipt") {
+        // Receipts are board-owned (ticket n25g60ursjbm10dhoxy9bsgb): an agent
+        // cannot mint a status it did not reach.
+        return fail({ code: "STREAM_BAD_FRAME", message: "receipt frames are server-generated" });
+      }
       if (frame.text !== undefined && frame.text.length > STREAM_TEXT_MAX) {
         return fail({
           code: "STREAM_BAD_FRAME",
@@ -330,12 +339,16 @@ export class StreamStore {
     chatId: string,
     text: string,
     images?: StreamInputImage[],
-  ): StreamResult<{ agentId: string; seq: number }> {
+    clientId?: string,
+  ): StreamResult<{ agentId: string; seq: number; frames: StreamFrame[] }> {
     const chat = this.chats.get(chatId);
     if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
     if (!chat.open) return fail({ code: "STREAM_CHAT_CLOSED", message: "chat is closed" });
     if (text.length > STREAM_TEXT_MAX) {
       return fail({ code: "STREAM_BAD_FRAME", message: "input is too long" });
+    }
+    if (clientId !== undefined && (clientId.length === 0 || clientId.length > STREAM_CLIENT_ID_MAX)) {
+      return fail({ code: "STREAM_BAD_FRAME", message: "clientId is out of bounds" });
     }
     // Images are validated ONCE here, where every relay path meets: the store is
     // the only thing that decides what the agent will be handed.
@@ -360,24 +373,96 @@ export class StreamStore {
       });
     }
     const seq = chat.nextSeq++;
+    const meta: Record<string, unknown> = {
+      ...(images !== undefined && images.length > 0
+        ? { images: images.map((image) => ({ mimeType: image.mimeType })) }
+        : {}),
+      ...(clientId !== undefined ? { clientId } : {}),
+    };
+    const at = new Date(this.now()).toISOString();
     const frame: StreamFrame = {
       seq,
-      at: new Date(this.now()).toISOString(),
+      at,
       kind: "user",
       role: "user",
       text,
       // The ring is capped at 200 KB, so the FRAME records only that images
       // were attached — the bytes ride to the agent on the pending input and
       // never enter the replay window.
-      ...(images !== undefined && images.length > 0
-        ? { meta: { images: images.map((image) => ({ mimeType: image.mimeType })) } }
-        : {}),
+      ...(Object.keys(meta).length > 0 ? { meta } : {}),
     };
-    chat.frames.push(frame);
-    chat.bytes += frameBytes(frame);
+    // `sent` is the board's own acceptance of the line (ticket
+    // n25g60ursjbm10dhoxy9bsgb). It is a stored RECEIPT frame, not a client
+    // guess, so replaying the ring after a reload reproduces the tick state.
+    const sentReceipt: StreamFrame = {
+      seq: chat.nextSeq++,
+      at,
+      kind: "receipt",
+      role: "system",
+      receipt: { forSeq: seq, status: "sent" },
+    };
+    chat.frames.push(frame, sentReceipt);
+    chat.bytes += frameBytes(frame) + frameBytes(sentReceipt);
     this.trimRing(chat);
     chat.pendingInput.push({ seq, text, ...(images !== undefined ? { images } : {}) });
-    return ok({ agentId: chat.agentId, seq });
+    return ok({ agentId: chat.agentId, seq, frames: [frame, sentReceipt] });
+  }
+
+  /** Latest delivery status of a human line, read off its stored receipts. */
+  private messageStatus(chat: StreamChatRecord, forSeq: number): StreamMessageStatus {
+    for (let i = chat.frames.length - 1; i >= 0; i -= 1) {
+      const frame = chat.frames[i];
+      if (frame?.kind === "receipt" && frame.receipt?.forSeq === forSeq) {
+        return frame.receipt.status;
+      }
+    }
+    return "sent";
+  }
+
+  /**
+   * Agent asked to move a typed line FORWARD (ticket n25g60ursjbm10dhoxy9bsgb).
+   *
+   * The board is the only writer of delivery status: a harness acks what it did
+   * (`delivered` when it handed the line to its session, `read` once it has seen
+   * it), and the store appends a server-generated `receipt` frame — so viewers,
+   * reconnect replay and reload all read the same server-confirmed answer.
+   *
+   * Monotonic: a status never regresses, and a repeated or late ack is a no-op
+   * (idempotent on reconnect, never an error the harness has to handle). Acks
+   * for a `system` frame (a supervisor steer) are ignored — receipts annotate
+   * a human's line only.
+   */
+  ackInput(
+    chatId: string,
+    agentId: string,
+    forSeq: number,
+    status: StreamAckStatus,
+  ): StreamResult<{ frames: StreamFrame[] }> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    if (chat.agentId !== agentId) {
+      return fail({ code: "STREAM_FORBIDDEN", message: "chat belongs to another agent" });
+    }
+    const target = chat.frames.find((frame) => frame.seq === forSeq);
+    if (target === undefined) {
+      return fail({ code: "STREAM_BAD_FRAME", message: "ack names no stored frame" });
+    }
+    if (target.kind !== "user") return ok({ frames: [] });
+    const current = this.messageStatus(chat, forSeq);
+    if (STREAM_MESSAGE_STATUS_RANK[status] <= STREAM_MESSAGE_STATUS_RANK[current]) {
+      return ok({ frames: [] });
+    }
+    const receipt: StreamFrame = {
+      seq: chat.nextSeq++,
+      at: new Date(this.now()).toISOString(),
+      kind: "receipt",
+      role: "system",
+      receipt: { forSeq, status },
+    };
+    chat.frames.push(receipt);
+    chat.bytes += frameBytes(receipt);
+    this.trimRing(chat);
+    return ok({ frames: [receipt] });
   }
 
   /**

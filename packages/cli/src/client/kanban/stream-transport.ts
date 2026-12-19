@@ -47,6 +47,23 @@ export interface LocalStreamTransportOptions {
   WebSocketImpl?: typeof WebSocket;
 }
 
+/**
+ * A stable id for one typed line (ticket n25g60ursjbm10dhoxy9bsgb). The board
+ * stamps it onto the stored user frame's `meta.clientId` and echoes it, so a
+ * send can be correlated with its server confirmation — the client still never
+ * renders a line the server did not accept. Bounded to the protocol's cap.
+ */
+function newClientId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch {
+    /* fall through to the timestamp id */
+  }
+  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function createLocalStreamTransport({
   chatId,
   since,
@@ -57,7 +74,11 @@ export function createLocalStreamTransport({
   let closed = false;
   let handlers: Parameters<ChatTransport["subscribe"]>[0] | null = null;
   /** Lines typed before the socket opened; images travel with their line. */
-  const queued: Array<{ text: string; images?: Array<{ mimeType: string; data: string }> }> = [];
+  const queued: Array<{
+    text: string;
+    images?: Array<{ mimeType: string; data: string }>;
+    clientId: string;
+  }> = [];
 
   const start = () => {
     socket = new Impl(
@@ -71,6 +92,7 @@ export function createLocalStreamTransport({
           JSON.stringify({
             t: "input",
             text: item.text,
+            clientId: item.clientId,
             ...(item.images !== undefined && item.images.length > 0
               ? { images: item.images }
               : {}),
@@ -112,14 +134,20 @@ export function createLocalStreamTransport({
           typeof image.mimeType === "string" && typeof image.data === "string",
       );
       if (closed) return;
+      const clientId = newClientId();
       if (socket === null || socket.readyState !== 1) {
-        queued.push({ text, ...(attachments.length > 0 ? { images: attachments } : {}) });
+        queued.push({
+          text,
+          clientId,
+          ...(attachments.length > 0 ? { images: attachments } : {}),
+        });
         return;
       }
       socket.send(
         JSON.stringify({
           t: "input",
           text,
+          clientId,
           ...(attachments.length > 0 ? { images: attachments } : {}),
         }),
       );

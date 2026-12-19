@@ -379,6 +379,82 @@ describe("/api/stream — local board websockets", () => {
     if (existsSync(feedPath)) expect(readFileSync(feedPath, "utf8")).toBe("");
   });
 
+  it("confirms delivery status: sent receipt, harness acks delivered then read, replay preserves it", async () => {
+    const agentId = await register();
+    const opened = (await (
+      await fetch(`${base}/api/stream/agents/${agentId}/chats`, { method: "POST" })
+    ).json()) as { chatId: string; since: number };
+
+    const viewerSink = await connect(
+      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
+    );
+    const viewer = viewerSink.socket;
+    await viewerSink.next((m) => (m.t === "frames" ? m : null));
+
+    const inputArrived = agentNext((m) => (m.t === "input" ? m : null));
+    viewer.send(
+      JSON.stringify({ t: "input", text: "status-receipts", clientId: "client-42" }),
+    );
+    const input = await inputArrived;
+    const lineSeq = Number(input.seq);
+    expect(input.clientId).toBe("client-42");
+
+    // The echo carries the stored user line AND the server-generated `sent`
+    // receipt in one push — the viewer never guesses the first tick.
+    const echoed = await viewerSink.next((m) => {
+      if (m.t !== "frames" || !Array.isArray(m.frames)) return null;
+      const frames = m.frames as Array<Record<string, unknown>>;
+      return frames.some((f) => f.kind === "user") ? m : null;
+    });
+    const echoFrames = echoed.frames as Array<Record<string, unknown>>;
+    expect(echoFrames.map((f) => f.kind)).toEqual(["user", "receipt"]);
+    expect(echoFrames[0].meta).toEqual({ clientId: "client-42" });
+    expect(echoFrames[1].receipt).toEqual({ forSeq: lineSeq, status: "sent" });
+
+    // Harness acks delivered → the viewer is pushed the transition.
+    agent.send(
+      JSON.stringify({ t: "ack", chatId: opened.chatId, seq: lineSeq, status: "delivered" }),
+    );
+    const delivered = await viewerSink.next((m) => {
+      if (m.t !== "frames" || !Array.isArray(m.frames)) return null;
+      return (m.frames as Array<Record<string, unknown>>).some(
+        (f) => f.kind === "receipt" && (f.receipt as { status?: string })?.status === "delivered",
+      )
+        ? m
+        : null;
+    });
+    expect(delivered).toBeTruthy();
+
+    agent.send(JSON.stringify({ t: "ack", chatId: opened.chatId, seq: lineSeq, status: "read" }));
+    await viewerSink.next((m) => {
+      if (m.t !== "frames" || !Array.isArray(m.frames)) return null;
+      return (m.frames as Array<Record<string, unknown>>).some(
+        (f) => f.kind === "receipt" && (f.receipt as { status?: string })?.status === "read",
+      )
+        ? m
+        : null;
+    });
+
+    // A fresh viewer (reload) replaying from since=0 sees the line and every
+    // receipt in order, so the final tick state is server state, not client state.
+    const freshSink = await connect(
+      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
+    );
+    const replay = await freshSink.next((m) => {
+      if (m.t !== "frames" || !Array.isArray(m.frames)) return null;
+      return (m.frames as Array<Record<string, unknown>>).length > 0 ? m : null;
+    });
+    const statuses = (replay.frames as Array<Record<string, unknown>>)
+      .filter((f) => f.kind === "receipt")
+      .map((f) => (f.receipt as { status?: string }).status);
+    expect(statuses).toEqual(["sent", "delivered", "read"]);
+    // The agent's extra `ack` never fanned out to a viewer as a transcript row.
+    const kinds = (replay.frames as Array<Record<string, unknown>>).map((f) => f.kind);
+    expect(kinds).not.toContain("delta");
+    freshSink.socket.close();
+    viewer.close();
+  });
+
   /**
    * The supervisor steer (ADR-0008 item 7; ticket kr4dkgqumwwfegvmacq2w7tx).
    *

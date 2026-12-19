@@ -239,3 +239,111 @@ describe("StreamStore.steerInput", () => {
     expect(!steered.ok && steered.error.code).toBe("STREAM_CHAT_CLOSED");
   });
 });
+
+// ── delivery receipts: sent -> delivered -> read (ticket n25g60ursjbm10dhoxy9bsgb)
+describe("StreamStore receipts", () => {
+  function withChat() {
+    const clock = { t: 1_000 };
+    const store = new StreamStore(() => clock.t);
+    const reg = store.registerAgent({ agent: "pi-1", harness: "pi", pid: 1, token: "tok" });
+    const chat = store.openChat("pi-1");
+    if (!chat.ok) throw new Error(chat.error.message);
+    return { store, agentId: reg.agentId, chatId: chat.value.chatId, clock };
+  }
+
+  it("stores a `sent` receipt with the accepted user line and echoes both", () => {
+    const { store, chatId } = withChat();
+    const pushed = store.pushInput(chatId, "run the tests", undefined, "client-1");
+    if (!pushed.ok) throw new Error(pushed.error.message);
+    expect(pushed.value.frames.map((f) => f.kind)).toEqual(["user", "receipt"]);
+    expect(pushed.value.frames[1].receipt).toEqual({ forSeq: pushed.value.seq, status: "sent" });
+    // The client id rides the stored line; the bytes/status stay server-owned.
+    expect(pushed.value.frames[0].meta).toEqual({ clientId: "client-1" });
+  });
+
+  it("moves sent -> delivered -> read via harness acks, one receipt each, monotonic", () => {
+    const { store, agentId, chatId, clock } = withChat();
+    const pushed = store.pushInput(chatId, "hello");
+    if (!pushed.ok) throw new Error(pushed.error.message);
+    const lineSeq = pushed.value.seq;
+
+    clock.t += 10;
+    const delivered = store.ackInput(chatId, agentId, lineSeq, "delivered");
+    if (!delivered.ok) throw new Error(delivered.error.message);
+    expect(delivered.value.frames).toHaveLength(1);
+    expect(delivered.value.frames[0].receipt).toEqual({ forSeq: lineSeq, status: "delivered" });
+
+    clock.t += 10;
+    const read = store.ackInput(chatId, agentId, lineSeq, "read");
+    if (!read.ok) throw new Error(read.error.message);
+    expect(read.value.frames[0].receipt).toEqual({ forSeq: lineSeq, status: "read" });
+
+    const receipts = (store.getChat(chatId)?.frames ?? [])
+      .filter((f) => f.kind === "receipt")
+      .map((f) => f.receipt?.status);
+    expect(receipts).toEqual(["sent", "delivered", "read"]);
+  });
+
+  it("never regresses: a duplicate or late lower ack is an idempotent no-op", () => {
+    const { store, agentId, chatId } = withChat();
+    const pushed = store.pushInput(chatId, "hello");
+    if (!pushed.ok) throw new Error(pushed.error.message);
+    const seq = pushed.value.seq;
+    expect(store.ackInput(chatId, agentId, seq, "read").ok).toBe(true);
+    const dup = store.ackInput(chatId, agentId, seq, "read");
+    expect(dup.ok && dup.value.frames).toEqual([]);
+    const late = store.ackInput(chatId, agentId, seq, "delivered");
+    expect(late.ok && late.value.frames).toEqual([]);
+  });
+
+  it("ignores an ack naming a non-user frame (a steer) and refuses an unknown seq or other agent", () => {
+    const { store, agentId, chatId } = withChat();
+    const steer = store.steerInput(chatId, "correct it", "lead");
+    if (!steer.ok) throw new Error(steer.error.message);
+    const ignored = store.ackInput(chatId, agentId, steer.value.seq, "delivered");
+    expect(ignored.ok && ignored.value.frames).toEqual([]);
+
+    const unknown = store.ackInput(chatId, agentId, 999, "read");
+    expect(!unknown.ok && unknown.error.code).toBe("STREAM_BAD_FRAME");
+
+    const pushed = store.pushInput(chatId, "hello");
+    if (!pushed.ok) throw new Error(pushed.error.message);
+    const intruder = store.ackInput(chatId, "ags_other", pushed.value.seq, "delivered");
+    expect(!intruder.ok && intruder.error.code).toBe("STREAM_FORBIDDEN");
+  });
+
+  it("replays receipts on reconnect and after a full rejoin, so ticks survive reload", () => {
+    const { store, agentId, chatId } = withChat();
+    const pushed = store.pushInput(chatId, "hello");
+    if (!pushed.ok) throw new Error(pushed.error.message);
+    expect(store.ackInput(chatId, agentId, pushed.value.seq, "delivered").ok).toBe(true);
+    const chat = store.getChat(chatId);
+    // ?since=0 — a fresh viewer replays the line AND its latest receipts.
+    const fresh = store.attachViewer(chatId, 0);
+    if (!fresh.ok) throw new Error(fresh.error.message);
+    const statuses = fresh.value.replay
+      .filter((f) => f.kind === "receipt")
+      .map((f) => f.receipt?.status);
+    expect(statuses).toEqual(["sent", "delivered"]);
+    // A reconnect from the last seq before the read receipt gets the transition.
+    const beforeRead = chat?.frames.find((f) => f.receipt?.status === "delivered")?.seq ?? 0;
+    expect(store.ackInput(chatId, agentId, pushed.value.seq, "read").ok).toBe(true);
+    const reconnect = store.attachViewer(chatId, beforeRead);
+    if (!reconnect.ok) throw new Error(reconnect.error.message);
+    expect(reconnect.value.replay.map((f) => f.receipt?.status)).toEqual(["read"]);
+  });
+
+  it("refuses a receipt frame submitted by an agent (status is board-owned)", () => {
+    const { store, agentId, chatId } = withChat();
+    const refused = store.appendFrames(chatId, agentId, [
+      { kind: "receipt", role: "system" } as never,
+    ]);
+    expect(!refused.ok && refused.error.code).toBe("STREAM_BAD_FRAME");
+  });
+
+  it("refuses an out-of-bounds clientId", () => {
+    const { store, chatId } = withChat();
+    expect(store.pushInput(chatId, "hi", undefined, "a".repeat(65)).ok).toBe(false);
+    expect(store.pushInput(chatId, "hi", undefined, "").ok).toBe(false);
+  });
+});

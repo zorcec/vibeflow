@@ -441,3 +441,62 @@ describe("AgentStreamChat", () => {
     expect(transcriptTexts()).toEqual(["bye"]);
   });
 });
+
+describe("AgentStreamChat — delivery ticks from server receipts", () => {
+  const receipt = (
+    seq: number,
+    forSeq: number,
+    status: "sent" | "delivered" | "read",
+  ): ChatFrame => ({
+    seq,
+    at: "2026-12-19T10:00:00.000Z",
+    kind: "receipt",
+    role: "system",
+    receipt: { forSeq, status },
+  });
+  const userFrame = (seq: number, text: string): ChatFrame => ({
+    seq,
+    at: "2026-12-19T10:00:00.000Z",
+    kind: "user",
+    role: "user",
+    text,
+  });
+
+  it("shows sent, then delivered, then read as receipts arrive — never as a transcript line", async () => {
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
+    );
+    t.push([userFrame(1, "run the tests"), receipt(2, 1, "sent")]);
+    const tick = await screen.findByTestId("chat-receipt");
+    expect(tick).toHaveAttribute("data-status", "sent");
+    expect(transcriptTexts()).toEqual(["run the tests"]);
+
+    t.push([receipt(3, 1, "delivered")]);
+    await screen.findByTestId("chat-receipt");
+    expect(screen.getByTestId("chat-receipt")).toHaveAttribute("data-status", "delivered");
+
+    t.push([receipt(4, 1, "read")]);
+    expect(await screen.findByLabelText("Message status: read")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-receipt")).toHaveAttribute("data-status", "read");
+    // Still one user line and no receipt row.
+    expect(transcriptTexts()).toEqual(["run the tests"]);
+  });
+
+  it("replays the same final tick state on a fresh join (reload-safe)", async () => {
+    const t = fakeTransport();
+    render(
+      <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
+    );
+    // A full replay from since=0: line + all receipts in order.
+    t.push([
+      userFrame(1, "hi"),
+      receipt(2, 1, "sent"),
+      receipt(3, 1, "delivered"),
+      receipt(4, 1, "read"),
+    ]);
+    const tick = await screen.findByTestId("chat-receipt");
+    expect(tick).toHaveAttribute("data-status", "read");
+    expect(transcriptTexts()).toEqual(["hi"]);
+  });
+});

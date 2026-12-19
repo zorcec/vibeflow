@@ -12,15 +12,21 @@ import { describe, it, expect } from "vitest";
 import {
   STREAM_PROTOCOL_VERSION,
   STREAM_FRAME_KINDS,
+  STREAM_AGENT_FRAME_KINDS,
+  STREAM_MESSAGE_STATUSES,
+  STREAM_MESSAGE_STATUS_RANK,
   STREAM_ROLES,
   STREAM_TEXT_MAX,
   STREAM_BATCH_MAX_FRAMES,
   STREAM_HEARTBEAT_MS,
   STREAM_AGENT_TTL_MS,
+  STREAM_CLIENT_ID_MAX,
   parseStreamAgentHello,
   parseStreamFramesBatch,
   parseStreamViewerInput,
+  parseStreamAck,
   streamFrameSchema,
+  streamFrameInputSchema,
   isStreamTextWithinLimit,
   STREAM_INPUT_IMAGE_MAX_COUNT,
   STREAM_INPUT_IMAGE_MAX_CHARS,
@@ -53,8 +59,89 @@ describe("stream protocol contract", () => {
       "user",
       "system",
       "close",
+      // Ticket n25g60ursjbm10dhoxy9bsgb: server-generated delivery receipts.
+      "receipt",
     ]);
     expect([...STREAM_ROLES]).toEqual(["agent", "user", "system"]);
+    expect([...STREAM_MESSAGE_STATUSES]).toEqual(["sent", "delivered", "read"]);
+    // Ascending: a receipt may only move a line forward.
+    expect(STREAM_MESSAGE_STATUS_RANK.sent).toBeLessThan(STREAM_MESSAGE_STATUS_RANK.delivered);
+    expect(STREAM_MESSAGE_STATUS_RANK.delivered).toBeLessThan(STREAM_MESSAGE_STATUS_RANK.read);
+  });
+
+  it("keeps `receipt` out of what an agent may submit (the board owns status)", () => {
+    expect([...STREAM_AGENT_FRAME_KINDS]).not.toContain("receipt");
+    expect(
+      streamFrameInputSchema.safeParse({
+        kind: "receipt",
+        role: "system",
+        receipt: { forSeq: 1, status: "read" },
+      }).success,
+    ).toBe(false);
+    expect(
+      parseStreamFramesBatch({
+        t: "frames",
+        chatId: "chat_1",
+        frames: [{ kind: "receipt", role: "system" }],
+      }).ok,
+    ).toBe(false);
+    // A stored (server-assigned) receipt frame is part of the contract.
+    expect(
+      streamFrameSchema.safeParse({
+        seq: 2,
+        at: "2026-12-19T10:00:00Z",
+        kind: "receipt",
+        role: "system",
+        receipt: { forSeq: 1, status: "delivered" },
+      }).success,
+    ).toBe(true);
+    expect(
+      streamFrameSchema.safeParse({
+        seq: 2,
+        at: "2026-12-19T10:00:00Z",
+        kind: "receipt",
+        role: "system",
+        receipt: { forSeq: 1, status: "seen" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts an agent ack for delivered/read only", () => {
+    const delivered = parseStreamAck({
+      t: "ack",
+      chatId: "chat_1",
+      seq: 3,
+      status: "delivered",
+    });
+    expect(delivered.ok).toBe(true);
+    expect(
+      parseStreamAck({ t: "ack", chatId: "chat_1", seq: 3, status: "read" }).ok,
+    ).toBe(true);
+    // `sent` is the board's own accept — never something an agent can claim.
+    expect(
+      parseStreamAck({ t: "ack", chatId: "chat_1", seq: 3, status: "sent" }).ok,
+    ).toBe(false);
+    expect(parseStreamAck({ t: "ack", chatId: "chat_1", seq: 0, status: "read" }).ok).toBe(false);
+  });
+
+  it("accepts an optional bounded clientId on viewer input", () => {
+    const parsed = parseStreamViewerInput({
+      t: "input",
+      text: "hi",
+      clientId: "c-1",
+    });
+    expect(parsed.ok && parsed.value.clientId).toBe("c-1");
+    expect(parseStreamViewerInput({ t: "input", text: "hi" }).ok).toBe(true);
+    expect(
+      parseStreamViewerInput({ t: "input", text: "hi", clientId: "" }).ok,
+    ).toBe(false);
+    expect(
+      parseStreamViewerInput({
+        t: "input",
+        text: "hi",
+        clientId: "a".repeat(STREAM_CLIENT_ID_MAX + 1),
+      }).ok,
+    ).toBe(false);
   });
 
   it("accepts exactly the hello the contract describes", () => {

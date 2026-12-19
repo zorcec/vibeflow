@@ -400,6 +400,7 @@ export const STORY_MATRIX: readonly StoryMatrixEntry[] = [
     stories: [
       { name: "Live", covers: "a fresh stream starts honest (nothing sent to the agent), the state reads live, input enabled and a11y clean" },
       { name: "ToolRun", covers: "tool frames render once each with their status glyph, beside the message lines they explain" },
+      { name: "DeliveryTicks", covers: "user lines show sent / delivered / read ticks from server receipts with an on-hover status toolbar" },
       { name: "ClosedByAgent", covers: "a terminal stream shows its reason, disables input, and never claims to be live" },
     ],
   },

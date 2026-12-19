@@ -73,6 +73,8 @@ export interface ExtensionWiringDeps {
 interface BoardInbound {
   t: string;
   chatId?: string;
+  /** The input frame's `seq` — what a delivery receipt cites. */
+  seq?: number;
   text?: string;
   /** Attached images, already validated by the board (caps live in shared). */
   images?: Array<{ mimeType: string; data: string }>;
@@ -95,7 +97,17 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     /** Which stream the chunks belong to, so "thinking" announces once per phase. */
     let phase: DeltaPhase | undefined = undefined;
     let inputMode: "on" | "off" = "off";
+    /** A typed line the board handed us whose `read` ack waits for output. */
+    let pendingRead: { chatId: string; seq: number } | null = null;
     const batcher = createFrameBatcher();
+
+    /** The session produced output after a delivered line → the line is read. */
+    const ackRead = (): void => {
+      if (pendingRead === null || attach === null) return;
+      const due = pendingRead;
+      pendingRead = null;
+      attach.send({ t: "ack", chatId: due.chatId, seq: due.seq, status: "read" });
+    };
 
     const emit = (frames: FrameDraft[]): void => {
       if (attach === null || chatId === null || frames.length === 0) return;
@@ -115,6 +127,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         chatId = msg.chatId;
         previousText = "";
         phase = undefined;
+        pendingRead = null;
         queue(statusFrame("live"));
         return;
       }
@@ -123,6 +136,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         // leave the session alone.
         batcher.drain(emit);
         chatId = null;
+        pendingRead = null;
         return;
       }
       if (msg.t === "input") {
@@ -140,6 +154,12 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
         const code = inputRefusalCode(outcome);
         // A refusal is answered with a code the panel can render, never silent.
         if (code !== null) queue(statusFrame(code, { refusal: code }));
+        // Delivery receipts (ticket n25g60ursjbm10dhoxy9bsgb): a line handed to
+        // the session is `delivered`; the first output after it makes it `read`.
+        if (outcome.delivered && chatId !== null && typeof msg.seq === "number") {
+          attach?.send({ t: "ack", chatId, seq: msg.seq, status: "delivered" });
+          pendingRead = { chatId, seq: msg.seq };
+        }
       }
     };
 
@@ -244,6 +264,7 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
 
     pi.on("message_update", (event) => {
       if (chatId === null) return;
+      ackRead();
       const step = nextDelta(previousText, event, phase);
       previousText = step.previous;
       phase = step.phase;
@@ -260,15 +281,25 @@ export function createVibeflowExtension(deps: ExtensionWiringDeps) {
     // messages settle a turn; the accumulated text resets with them.
     pi.on("message_end", (event) => {
       if (chatId === null) return;
+      ackRead();
       if (event.message?.role !== "assistant") return;
       queue(messageFrame(previousText));
       previousText = "";
       phase = undefined;
     });
 
-    pi.on("tool_call", (event) => queue(callFrame(event)));
-    pi.on("tool_result", (event) => queue(resultFrame(event)));
-    pi.on("agent_settled", () => queue(settledFrame()));
+    pi.on("tool_call", (event) => {
+      ackRead();
+      queue(callFrame(event));
+    });
+    pi.on("tool_result", (event) => {
+      ackRead();
+      queue(resultFrame(event));
+    });
+    pi.on("agent_settled", () => {
+      ackRead();
+      queue(settledFrame());
+    });
     pi.on("ui_prompt_start", (event) => queue(awaitingApprovalFrame(event.kind)));
     pi.on("ui_prompt_end", () => queue(approvalResolvedFrame()));
   };

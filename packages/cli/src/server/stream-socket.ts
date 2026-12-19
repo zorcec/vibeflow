@@ -25,6 +25,7 @@ import {
   STREAM_HEARTBEAT_MS,
   agentNameKey,
   liveAgentConflict,
+  parseStreamAck,
   parseStreamAgentHello,
   parseStreamFramesBatch,
   parseStreamViewerInput,
@@ -394,6 +395,36 @@ export function createStreamSockets(
         fanOutFrames(parsed.value.chatId, appended.value, chat?.nextSeq ?? 0, chat?.open ?? false);
         return;
       }
+      if (type === "ack") {
+        // Delivery receipt (ticket n25g60ursjbm10dhoxy9bsgb): the harness saying
+        // it took (or has seen) a typed line. The store mints the server-owned
+        // `receipt` frame; the viewer sees the transition pushed like any frame.
+        const parsed = parseStreamAck(body);
+        if (!parsed.ok) {
+          send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: parsed.reason });
+          return;
+        }
+        const acked = store.ackInput(
+          parsed.value.chatId,
+          agentId,
+          parsed.value.seq,
+          parsed.value.status,
+        );
+        if (!acked.ok) {
+          send(ws, { t: "error", code: acked.error.code, message: acked.error.message });
+          return;
+        }
+        if (acked.value.frames.length > 0) {
+          const chat = store.getChat(parsed.value.chatId);
+          fanOutFrames(
+            parsed.value.chatId,
+            acked.value.frames,
+            chat?.nextSeq ?? 0,
+            chat?.open ?? false,
+          );
+        }
+        return;
+      }
       if (type === "end") {
         const chatId = (body as { chatId?: unknown }).chatId;
         if (typeof chatId !== "string") return;
@@ -467,16 +498,21 @@ export function createStreamSockets(
           send(ws, { t: "error", code: "STREAM_BAD_FRAME", message: parsed.reason });
           return;
         }
-        const pushed = store.pushInput(chatId, parsed.value.text, parsed.value.images);
+        const pushed = store.pushInput(
+          chatId,
+          parsed.value.text,
+          parsed.value.images,
+          parsed.value.clientId,
+        );
         if (!pushed.ok) {
           send(ws, { t: "error", code: pushed.error.code, message: pushed.error.message });
           return;
         }
         // The echo comes from the STORE (seq + at assigned there), so the
-        // viewer and the agent agree on the order of one conversation.
+        // viewer and the agent agree on the order of one conversation. It
+        // carries the accepted line AND its `sent` receipt together.
         const after = store.getChat(chatId);
-        const echoed = after?.frames.filter((f) => f.seq === pushed.value.seq) ?? [];
-        fanOutFrames(chatId, echoed, after?.nextSeq ?? 0, after?.open ?? false);
+        fanOutFrames(chatId, pushed.value.frames, after?.nextSeq ?? 0, after?.open ?? false);
         const agentSocket = agentSockets.get(pushed.value.agentId);
         if (agentSocket) {
           send(agentSocket, {
@@ -487,6 +523,7 @@ export function createStreamSockets(
             // Straight through, never stored: the harness turns these into pi
             // ImageContent parts on the human's own machine.
             ...(parsed.value.images !== undefined ? { images: parsed.value.images } : {}),
+            ...(parsed.value.clientId !== undefined ? { clientId: parsed.value.clientId } : {}),
           });
         }
         return;

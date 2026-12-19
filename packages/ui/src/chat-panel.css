@@ -32,6 +32,8 @@
   --vibeflow-chat-approval-border: rgba(59, 130, 246, 0.4);
   --vibeflow-chat-on-accent: #fff;
   --vibeflow-chat-chip: #334155;
+  /* Read-state tick of a user message (ticket n25g60ursjbm10dhoxy9bsgb). */
+  --vibeflow-chat-read: #3b82f6;
 }
 
 .vf-chat-panel {
@@ -435,6 +437,50 @@
   position: absolute;
   top: 12px;
   right: 12px;
+}
+
+/* Delivery receipt on a user message (ticket n25g60ursjbm10dhoxy9bsgb):
+   WhatsApp-style ticks — one for sent, two for delivered, two in the accent
+   blue for read — plus an on-hover toolbar carrying the status word. Every
+   colour is a token (--vibeflow-chat-*, falling back to --t-*): read uses
+   the board accent, the rest muted. */
+.vf-chat-receipt {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
+}
+.vf-chat-receipt-ticks {
+  display: inline-flex;
+  align-items: center;
+}
+.vf-chat-receipt[data-status="read"] .vf-chat-receipt-ticks {
+  color: var(--vibeflow-chat-read, var(--t-accent));
+}
+.vf-chat-receipt-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--vibeflow-border-subtle, var(--t-border-faint));
+  background: var(--vibeflow-surface-elevated, var(--t-surface));
+  color: var(--vibeflow-text-secondary, var(--t-text-body));
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.vf-chat-msg:hover .vf-chat-receipt-status,
+.vf-chat-msg:focus-within .vf-chat-receipt-status {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-chat-receipt-status {
+    transition: none;
+  }
 }
 
 .vf-chat-input-row {

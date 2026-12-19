@@ -254,6 +254,30 @@ describe("input from the board", () => {
       expandPromptTemplates: false,
     });
   });
+  it("acks delivered on hand-over and read on the first output after it", async () => {
+    const h = harness({}, "on");
+    fire(h, "session_start", {});
+    await settle();
+    h.started[0].options.onMessage?.({ t: "open", chatId: "chat_1" });
+    h.started[0].options.onMessage?.({ t: "input", chatId: "chat_1", seq: 4, text: "hi" });
+    expect(h.sends).toContainEqual({
+      t: "ack",
+      chatId: "chat_1",
+      seq: 4,
+      status: "delivered",
+    });
+    expect(h.sends.some((m) => (m as { status?: string }).status === "read")).toBe(false);
+    fire(h, "message_update", {
+      assistantMessageEvent: { type: "text_delta", delta: "working" },
+    });
+    expect(h.sends).toContainEqual({ t: "ack", chatId: "chat_1", seq: 4, status: "read" });
+    fire(h, "message_update", {
+      assistantMessageEvent: { type: "text_delta", delta: " more" },
+    });
+    expect(
+      h.sends.filter((m) => (m as { status?: string }).status === "read"),
+    ).toHaveLength(1);
+  });
 });
 
 describe("shutdown", () => {

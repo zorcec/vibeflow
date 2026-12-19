@@ -204,6 +204,8 @@ function mapFramesToChat(
       }
       const frame = row.frame;
       if (frame.kind === "close") return; // folded into status/statusMessage
+      // Delivery receipts annotate the user message; they are not lines.
+      if (frame.kind === "receipt") return;
       if (frame === newest && thinking) return; // consumed by the pulse
       // The OPEN ACKNOWLEDGEMENT is not a message from the agent. Every chat
       // begins with a `live` status frame (the adapter's "the session is

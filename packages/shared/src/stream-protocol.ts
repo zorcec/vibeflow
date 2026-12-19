@@ -30,7 +30,13 @@ import { z } from "zod";
 /** Bump on any incompatible change to a frame or a request. Peers check it. */
 export const STREAM_PROTOCOL_VERSION = 1 as const;
 
-/** Closed set. A frame that is none of these is not part of the contract. */
+/**
+ * Closed set. A frame that is none of these is not part of the contract.
+ *
+ * `receipt` is SERVER-GENERATED only (ticket n25g60ursjbm10dhoxy9bsgb): it
+ * annotates an earlier human `user` frame with a delivery status and is never
+ * accepted from an agent — see `STREAM_AGENT_FRAME_KINDS`.
+ */
 export const STREAM_FRAME_KINDS = [
   "delta",
   "message",
@@ -39,8 +45,44 @@ export const STREAM_FRAME_KINDS = [
   "user",
   "system",
   "close",
+  "receipt",
 ] as const;
 export type StreamFrameKind = (typeof STREAM_FRAME_KINDS)[number];
+
+/** What an AGENT may submit: every kind except the board-owned `receipt`. */
+export const STREAM_AGENT_FRAME_KINDS = [
+  "delta",
+  "message",
+  "tool",
+  "status",
+  "user",
+  "system",
+  "close",
+] as const;
+
+/**
+ * Delivery status of one human line, in ascending order (ticket
+ * n25g60ursjbm10dhoxy9bsgb):
+ *  - `sent`      — the board accepted and stored the line (server-echoed).
+ *  - `delivered` — the recipient session took the line (harness acked it).
+ *  - `read`      — the recipient has seen it (harness acked it; for an agent
+ *                  session that is its first response activity after the line).
+ * Closed set. Every value is written by the BOARD, never inferred by a client
+ * and never asserted by an agent as a status it did not reach.
+ */
+export const STREAM_MESSAGE_STATUSES = ["sent", "delivered", "read"] as const;
+export type StreamMessageStatus = (typeof STREAM_MESSAGE_STATUSES)[number];
+
+/** Ascending rank — a receipt may only move a line FORWARD, never back. */
+export const STREAM_MESSAGE_STATUS_RANK: Record<StreamMessageStatus, number> = {
+  sent: 0,
+  delivered: 1,
+  read: 2,
+};
+
+/** What an agent may ack: `sent` is the board's own accept, never an ack. */
+export const STREAM_ACK_STATUSES = ["delivered", "read"] as const;
+export type StreamAckStatus = (typeof STREAM_ACK_STATUSES)[number];
 
 /** Who a frame is attributed to. `system` = the transport itself. */
 export const STREAM_ROLES = ["agent", "user", "system"] as const;
@@ -80,6 +122,9 @@ export const STREAM_INPUT_IMAGE_MAX_COUNT = 3;
 export const STREAM_INPUT_IMAGE_MAX_CHARS = 1_400_000;
 export const STREAM_INPUT_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 
+/** Max length of a viewer-supplied `clientId` — bounded so it cannot bloat the ring. */
+export const STREAM_CLIENT_ID_MAX = 64;
+
 /** One attached image: base64 payload plus the mime type pi needs. */
 export const streamInputImageSchema = z.object({
   mimeType: z.enum(STREAM_INPUT_IMAGE_MIME_TYPES),
@@ -105,6 +150,13 @@ export interface StreamToolRef {
   detail?: string;
 }
 
+/** Which earlier human line a `receipt` frame is about, and its new status. */
+export interface StreamReceipt {
+  /** `seq` of the stored `user` frame this receipt annotates. */
+  forSeq: number;
+  status: StreamMessageStatus;
+}
+
 /** One frame of a chat. `seq` and `at` are assigned by the server. */
 export interface StreamFrame {
   seq: number;
@@ -114,6 +166,8 @@ export interface StreamFrame {
   text?: string;
   tool?: StreamToolRef;
   meta?: Record<string, unknown>;
+  /** Present only on a server-generated `receipt` frame. */
+  receipt?: StreamReceipt;
 }
 
 // ---------------------------------------------------------------------------
@@ -160,13 +214,30 @@ export interface StreamInputRequest {
   text: string;
   /** Attached images, forwarded verbatim to the harness (see the caps above). */
   images?: StreamInputImage[];
+  /** The viewer's own stable id for this line, when it sent one. */
+  clientId?: string;
+}
+
+/**
+ * Agent → server: the harness took (or has seen) a typed line. The board turns
+ * this into a server-generated `receipt` frame and pushes it to viewers — the
+ * ONLY way a line moves past `sent`. An older harness that never acks leaves
+ * its lines at `sent`; the board never guesses the jump.
+ */
+export interface StreamAck {
+  t: "ack";
+  chatId: string;
+  /** `seq` of the `input` frame the board sent the agent. */
+  seq: number;
+  status: StreamAckStatus;
 }
 
 /** Agent → server: batched frames for one chat. */
 export interface StreamFramesBatch {
   t: "frames";
   chatId: string;
-  frames: Array<Omit<StreamFrame, "seq" | "at">>;
+  /** Agent-submitted bodies: no `seq`/`at` (server assigns them) and no `receipt`. */
+  frames: Array<Omit<StreamFrame, "seq" | "at" | "receipt">>;
 }
 
 /** Agent → server: the session finished (reason is transport-level). */
@@ -202,6 +273,12 @@ export interface StreamViewerInput {
   text: string;
   /** Optional attachments (base64 + mime); absent = a text-only line. */
   images?: StreamInputImage[];
+  /**
+   * The viewer's own stable id for this line (1..64 chars). Carried onto the
+   * stored user frame's `meta.clientId` and forwarded to the agent, so a
+   * client can correlate its send with the server's echo/receipts.
+   */
+  clientId?: string;
 }
 
 /** HTTP: one live chat per agent — this returns the existing one if open. */
@@ -215,7 +292,8 @@ export type StreamAgentInbound =
   | StreamAgentHello
   | StreamHeartbeat
   | StreamFramesBatch
-  | StreamEnd;
+  | StreamEnd
+  | StreamAck;
 export type StreamAgentOutbound =
   | StreamRegistered
   | StreamOpen
@@ -237,16 +315,28 @@ export const streamToolRefSchema = z.object({
   detail: frameText.optional(),
 });
 
+export const streamReceiptSchema = z.object({
+  forSeq: z.number().int().positive(),
+  status: z.enum(STREAM_MESSAGE_STATUSES),
+});
+
 /** Agent-supplied frame body: `seq`/`at` are the server's to assign. */
 export const streamFrameInputSchema = z.object({
-  kind: z.enum(STREAM_FRAME_KINDS),
+  kind: z.enum(STREAM_AGENT_FRAME_KINDS),
   role: z.enum(STREAM_ROLES),
   text: frameText.optional(),
   tool: streamToolRefSchema.optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
 
-export const streamFrameSchema = streamFrameInputSchema.extend({
+/** A stored (server-assigned) frame: any kind, including a `receipt`. */
+export const streamFrameSchema = z.object({
+  kind: z.enum(STREAM_FRAME_KINDS),
+  role: z.enum(STREAM_ROLES),
+  text: frameText.optional(),
+  tool: streamToolRefSchema.optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+  receipt: streamReceiptSchema.optional(),
   seq: z.number().int().positive(),
   at: z.string().min(1),
 });
@@ -282,6 +372,15 @@ export const streamViewerInputSchema = z.object({
   text: z.string().min(1).max(STREAM_TEXT_MAX),
   /** Optional attachments; absent = today's text-only line. */
   images: z.array(streamInputImageSchema).max(STREAM_INPUT_IMAGE_MAX_COUNT).optional(),
+  /** Optional stable client id, bounded so a frame cannot bloat the ring. */
+  clientId: z.string().min(1).max(STREAM_CLIENT_ID_MAX).optional(),
+});
+
+export const streamAckSchema = z.object({
+  t: z.literal("ack"),
+  chatId: z.string().min(1),
+  seq: z.number().int().positive(),
+  status: z.enum(STREAM_ACK_STATUSES),
 });
 
 export const streamFramePushSchema = z.object({
@@ -329,6 +428,16 @@ export function parseStreamViewerInput(
     return { ok: false, reason: parsed.error.issues[0]?.message ?? "invalid input" };
   }
   return { ok: true, value: parsed.data as StreamViewerInput };
+}
+
+export function parseStreamAck(
+  raw: unknown,
+): { ok: true; value: StreamAck } | { ok: false; reason: string } {
+  const parsed = streamAckSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, reason: parsed.error.issues[0]?.message ?? "invalid ack" };
+  }
+  return { ok: true, value: parsed.data as StreamAck };
 }
 
 /** Is this text small enough to become one frame? Used before batching. */
