@@ -129,11 +129,15 @@ export const ToolRun: Story = {
     // No per-call card until asked, and the run carries the state vocabulary.
     await expect(canvasElement.querySelectorAll('[data-testid="chat-tool-card"]')).toHaveLength(0);
     await expect(runs[0].getAttribute("data-state")).toBe("running");
-    // The running run pulses with the same three dots a thinking turn shows …
-    const pulsing = canvasElement.querySelectorAll(
-      '[data-testid="chat-tool-run"][data-running="true"] .vf-chat-thinking-dot',
-    );
-    await expect(pulsing).toHaveLength(3);
+    // The ONE moving indicator is the activity status line, never the run row
+    // (ticket m3au6klfo1krjbvpbkqb5bwe): three dots there, zero here.
+    const activity = canvasElement.querySelector('[data-testid="chat-activity"]');
+    await expect(activity?.getAttribute("data-state")).toBe("working");
+    await expect(activity?.textContent).toContain("running a command…");
+    await expect(activity?.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+    await expect(
+      canvasElement.querySelectorAll('[data-testid="chat-tool-run"] .vf-chat-thinking-dot'),
+    ).toHaveLength(0);
     // … and opening the run reveals every call in it.
     await userEvent.click(runs[0].querySelector("button") as Element);
     const rows = canvasElement.querySelectorAll('[data-testid="chat-tool-card"]');
@@ -177,6 +181,9 @@ export const ToolRunSettled: Story = {
     await expect(
       canvasElement.querySelectorAll('[data-testid="chat-tool-run"] .vf-chat-thinking-dot'),
     ).toHaveLength(0);
+    await expect(
+      canvasElement.querySelector('[data-testid="chat-activity"]')?.getAttribute("data-state"),
+    ).toBe("idle");
     await userEvent.click(runs[0].querySelector("button") as Element);
     const rows = canvasElement.querySelectorAll('[data-testid="chat-tool-card"]');
     await expect(rows).toHaveLength(1);

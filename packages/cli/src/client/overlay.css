@@ -2479,6 +2479,34 @@
   background: var(--vibeflow-text-faint, var(--t-text-faint));
   animation: chat-panel-thinking 1.4s infinite;
 }
+/* The ONE chat activity status line (ticket m3au6klfo1krjbvpbkqb5bwe): a fixed
+   18px slot above the composer. It is ALWAYS in the layout — idle renders it
+   empty and still — so a phase appearing or settling shifts nothing. 11px,
+   muted, no colour alarm; the dots are the only moving part. */
+.vf-chat-activity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 18px;
+  padding: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
+}
+.vf-chat-activity-label {
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--vibeflow-text-muted, var(--t-text-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-chat-thinking-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
 
 .vf-chat-tool-args,
 .vf-chat-approval-args {

@@ -195,23 +195,15 @@ function argsPreview(args: unknown): string {
  * (luxscyloiydtiq0wse2to97f).
  */
 function ThinkingDots({
-  testId = "chat-thinking",
-  label = "thinking",
-  showLabel = false,
+  testId = "chat-activity-dots",
 }: {
   testId?: string;
-  label?: string;
-  /** Render the word too — the pulse alone was too easy to miss. */
-  showLabel?: boolean;
 }): React.ReactElement {
+  // Purely visual: the single ChatActivityStatus owns the accessible status
+  // text, so the dots themselves are hidden from assistive tech and there is
+  // exactly ONE status element / ONE moving element in the whole panel.
   return (
-    <span
-      data-testid={testId}
-      data-thinking-dots=""
-      aria-label={label}
-      role="status"
-      className="vf-chat-thinking"
-    >
+    <span data-testid={testId} data-thinking-dots="" aria-hidden="true" className="vf-chat-thinking">
       {[0, 1, 2].map((dot) => (
         <span
           key={dot}
@@ -222,8 +214,120 @@ function ThinkingDots({
           }}
         />
       ))}
-      {showLabel && <span className="vf-chat-thinking-label">{label}</span>}
     </span>
+  );
+}
+
+/**
+ * The ONE chat status element (ticket m3au6klfo1krjbvpbkqb5bwe, owner taste:
+ * "minimal, non-intrusive, it is working — never it is stuck").
+ *
+ * Derived from SERVER-PUSHED state only (stream frames → parts, or the host's
+ * server-backed props): a reasoning marker → "thinking", a running tool frame
+ * → its short activity verb ("reading file…", "running a command…"), streaming
+ * deltas → static "writing…", a pending approval → static "waiting for
+ * approval" with NO spinner (the approval row is the affordance). Idle = an
+ * empty, still slot: no animation is ever faked while the stream is quiet.
+ *
+ * It takes the colour/eye off the transcript affordances (tool runs, reasoning
+ * rows) — they no longer pulse on their own, so exactly one moving element can
+ * exist at a time. The slot has a fixed height in chat-panel.css, so appearing
+ * and settling shift nothing.
+ */
+export type ChatActivityState = "idle" | "thinking" | "working" | "writing" | "approval";
+
+export interface ChatActivity {
+  state: ChatActivityState;
+  label: string;
+  moving: boolean;
+}
+
+const IDLE_ACTIVITY: ChatActivity = { state: "idle", label: "", moving: false };
+
+/** Short human verb for a running tool call (pi's tool names, tolerant of others). */
+export function activityLabelForTool(name: string): string {
+  const key = name.toLowerCase();
+  if (key.includes("read") || key.includes("view") || key.includes("cat")) return "reading file…";
+  if (key.includes("edit") || key.includes("write") || key.includes("patch")) return "editing file…";
+  if (key.includes("bash") || key.includes("exec") || key.includes("shell") || key.includes("cmd"))
+    return "running a command…";
+  if (key.includes("test")) return "running tests…";
+  if (key.includes("grep") || key.includes("glob") || key.includes("search") || key.includes("find"))
+    return "searching files…";
+  return "working…";
+}
+
+export function deriveChatActivity(input: {
+  parts?: ChatPart[];
+  messages: ChatMessage[];
+  streamingText: string;
+  thinking?: boolean;
+  approvals: ChatApproval[];
+}): ChatActivity {
+  const approval: ChatActivity = { state: "approval", label: "waiting for approval", moving: false };
+  const writing: ChatActivity = { state: "writing", label: "writing…", moving: false };
+
+  if (input.parts !== undefined) {
+    const parts = input.parts;
+    if (
+      parts.some(
+        (part) =>
+          part.kind === "approval" ||
+          (part.kind === "tool" && part.state === "approval-requested"),
+      )
+    ) {
+      return approval;
+    }
+    const streaming = parts.some(
+      (part) => part.kind === "text" && part.role === "assistant" && part.streaming,
+    );
+    if (streaming) return writing;
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      const part = parts[i];
+      if (part?.kind === "tool" && part.state === "running") {
+        return { state: "working", label: activityLabelForTool(part.call.toolName), moving: true };
+      }
+      if (part?.kind === "reasoning" && part.state === "thinking") {
+        return { state: "thinking", label: "thinking", moving: true };
+      }
+    }
+    return IDLE_ACTIVITY;
+  }
+
+  if (input.approvals.length > 0) return approval;
+  if (input.streamingText.length > 0) return writing;
+  for (let i = input.messages.length - 1; i >= 0; i -= 1) {
+    const calls = input.messages[i]?.toolCalls ?? [];
+    for (let j = calls.length - 1; j >= 0; j -= 1) {
+      const call = calls[j];
+      if (call !== undefined && !call.done) {
+        return { state: "working", label: activityLabelForTool(call.toolName), moving: true };
+      }
+    }
+  }
+  if (input.thinking === true) return { state: "thinking", label: "thinking", moving: true };
+  return IDLE_ACTIVITY;
+}
+
+/** The single rendered status line. Idle keeps the same slot, empty and still. */
+function ChatActivityStatus({ activity }: { activity: ChatActivity }): React.ReactElement {
+  const active = activity.state !== "idle";
+  return (
+    <div
+      className="vf-chat-activity"
+      data-testid="chat-activity"
+      data-state={activity.state}
+      data-moving={activity.moving ? "true" : "false"}
+      role={active ? "status" : undefined}
+      aria-live={active ? "polite" : undefined}
+    >
+      {active && (
+        <>
+          {activity.moving && <ThinkingDots />}
+          <span className="vf-chat-activity-label">{activity.label}</span>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -316,11 +420,9 @@ function ToolRun({
         aria-expanded={open}
         aria-label={pulsing ? `${label}, running` : `${label}, show details`}
       >
-        {pulsing ? (
-          <ThinkingDots testId="chat-tool-run-dots" label={`${label} running`} />
-        ) : (
-          <span className="vf-chat-tool-run-dot" aria-hidden="true" />
-        )}
+        {/* A running tool is a still chip here: the ONE moving indicator is
+            the chat activity status line, so the panel never shows two pulses. */}
+        <span className="vf-chat-tool-run-dot" aria-hidden="true" />
         <span className="vf-chat-tool-run-label">{label}</span>
         {!pulsing && state === "approval-requested" && (
           <span className="vf-chat-tool-run-state">needs approval</span>
@@ -441,7 +543,7 @@ function PartsTranscript({
     calls: ChatToolCall[];
     states: ToolState[];
     reasonings: Array<Extract<ChatPart, { kind: "reasoning" }>>;
-    /** A live thinking phase in this turn renders the pulse inside its bubble. */
+    /** A live thinking phase in this turn is shown by the ONE activity line. */
     thinking: boolean;
     /** Delivery status of a USER turn (server-confirmed receipts). */
     status?: StreamMessageStatus;
@@ -512,8 +614,7 @@ function PartsTranscript({
             block.texts.length > 0 ||
             block.images.length > 0 ||
             block.calls.length > 0 ||
-            block.reasonings.length > 0 ||
-            block.thinking;
+            block.reasonings.length > 0;
           if (!hasContent) return null;
           return (
             <div key={block.key} className={`vf-chat-msg vf-chat-msg-${block.role}`}>
@@ -538,7 +639,6 @@ function PartsTranscript({
                 {block.calls.length > 0 && (
                   <ToolRun calls={block.calls} states={block.states} />
                 )}
-                {block.thinking && <ThinkingDots />}
                 {block.role === "user" && block.status !== undefined && (
                   <Receipt status={block.status} />
                 )}
@@ -668,7 +768,8 @@ function ApprovalCard({
 function Reasoning({ part }: { part: Extract<ChatPart, { kind: "reasoning" }> }): React.ReactElement {
   const [open, setOpen] = React.useState(false);
   if (part.text === undefined) {
-    return part.state === "thinking" ? <ThinkingDots /> : <></>;
+    // The live phase is shown by the ONE activity line, never a second pulse.
+    return <></>;
   }
   return (
     <div className="vf-chat-tool-run" data-testid="chat-reasoning" data-state={part.state}>
@@ -722,6 +823,13 @@ export function ChatPanel({
   // panel maps its close event onto status "closed" (dag86qw8bk9wp0owwesd2s1i).
   const closed = status === "closed";
   const locked = degraded || closed;
+  const activity = deriveChatActivity({
+    parts,
+    messages,
+    streamingText,
+    thinking,
+    approvals,
+  });
 
   React.useEffect(() => {
     const el = listRef.current;
@@ -814,14 +922,10 @@ export function ChatPanel({
 
   return (
     <div data-testid="chat-panel" className="vf-chat-panel" role="dialog" aria-label="Agent chat">
-      {/* The keyframes are injected while a pulse can render, and removed when
-          it settles (the injection IS the signal the tests read). With parts,
-          the pulse comes from a reasoning part, so `thinking` alone is no
-          longer the whole condition (iq4q4j72bexmofkzmueiq6wc). */}
-      {(thinking === true ||
-        (parts ?? []).some(
-          (part) => part.kind === "reasoning" && part.state === "thinking" && part.text === undefined,
-        )) && <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>}
+      {/* The keyframes are injected only while the ONE activity line is
+          actually moving, and removed when it settles (the injection IS the
+          signal the tests read). Idle never carries a pulse. */}
+      {activity.moving && <style id={THINKING_STYLE_ID}>{THINKING_KEYFRAMES}</style>}
       {!hideHeader && (
         <div className="vf-chat-head">
           <Bot size={16} aria-hidden="true" />
@@ -902,19 +1006,16 @@ export function ChatPanel({
           </div>
           ),
         )}
-        {parts === undefined && (streamingText.length > 0 || thinking === true) && (
+        {parts === undefined && streamingText.length > 0 && (
           <div className="vf-chat-msg vf-chat-msg-assistant">
             <span className="vf-chat-avatar" aria-hidden="true">
               <Bot size={13} />
             </span>
             <div className="vf-chat-bubble">
-              {streamingText.length > 0 && (
-                <div className="vf-chat-text" data-testid="chat-streaming">
-                  {renderChatMarkdown(streamingText)}
-                  <span className="vf-chat-caret" aria-hidden="true" />
-                </div>
-              )}
-              {thinking === true && <ThinkingDots showLabel />}
+              <div className="vf-chat-text" data-testid="chat-streaming">
+                {renderChatMarkdown(streamingText)}
+                <span className="vf-chat-caret" aria-hidden="true" />
+              </div>
             </div>
           </div>
         )}
@@ -956,6 +1057,8 @@ export function ChatPanel({
           </div>
         ))}
       </div>
+
+      <ChatActivityStatus activity={activity} />
 
       <div className="vf-chat-input-row">
         <button

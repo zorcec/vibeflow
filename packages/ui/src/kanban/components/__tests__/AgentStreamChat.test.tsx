@@ -375,23 +375,30 @@ describe("AgentStreamChat", () => {
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
     );
     t.push([frame(1, "thinking", "status")]);
-    const live = await screen.findByTestId("chat-thinking");
-    expect(live.querySelectorAll("span")).toHaveLength(3);
+    // The ONE status element carries the phase (ticket m3au6klfo1krjbvpbkqb5bwe).
+    const live = await screen.findByTestId("chat-activity");
+    expect(live).toHaveAttribute("data-state", "thinking");
+    expect(live).toHaveAttribute("data-moving", "true");
+    expect(live).toHaveTextContent("thinking");
+    expect(live.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
     // The one injected <style> carries the keyframes the dots animate with
     // (ChatPanel owns the pulse now — dag86qw8bk9wp0owwesd2s1i).
     expect(document.getElementById("chat-panel-thinking-style")?.textContent).toContain(
       "@keyframes chat-panel-thinking",
     );
-    // While newest, the thinking status is CONSUMED by the pulse — it is not
-    // yet a transcript line of its own.
-    expect(screen.queryByText("thinking")).toBeNull();
+    // While newest, the thinking status is CONSUMED by the status line — it is
+    // not a transcript row of its own.
+    expect(transcriptTexts()).toEqual([]);
 
-    // The reply starts → the indicator settles and leaves NO leftover
-    // "thinking" row behind (owner, 2026-12-19).
+    // The reply starts → the pulse settles and leaves NO leftover
+    // "thinking" row behind (owner, 2026-12-19); the caret is the moving part.
     t.push([frame(2, "Hi there", "delta")]);
     await screen.findByText("Hi there");
-    expect(screen.queryByTestId("chat-thinking")).toBeNull();
-    expect(screen.queryByText("thinking")).toBeNull();
+    const writing = screen.getByTestId("chat-activity");
+    expect(writing).toHaveAttribute("data-state", "writing");
+    expect(writing).toHaveAttribute("data-moving", "false");
+    expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+    expect(document.getElementById("chat-panel-thinking-style")).toBeNull();
     expect(transcriptTexts()).toEqual(["Hi there"]);
   });
 
@@ -459,11 +466,15 @@ describe("AgentStreamChat", () => {
       tool: { name, callId, status },
     });
 
-    // A genuinely running call pulses …
+    // A genuinely running call moves the ONE status line, never a second pulse …
     t.push([toolFrame(1, "call_1", "running")]);
     const run = await screen.findByTestId("chat-tool-run");
     expect(run).toHaveAttribute("data-running", "true");
-    expect(run.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+    expect(run.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+    const activity = screen.getByTestId("chat-activity");
+    expect(activity).toHaveAttribute("data-state", "working");
+    expect(activity).toHaveTextContent("running a command…");
+    expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
 
     // …and its end frame settles the SAME call: no running row survives.
     t.push([toolFrame(2, "call_1", "ok")]);
@@ -472,6 +483,8 @@ describe("AgentStreamChat", () => {
     );
     const settled = screen.getByTestId("chat-tool-run");
     expect(settled).toHaveAttribute("data-state", "output");
+    expect(screen.getByTestId("chat-activity")).toHaveAttribute("data-state", "idle");
+    expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
     expect(settled).toHaveTextContent("bash");
     expect(settled.textContent).not.toContain("×2");
     fireEvent.click(settled.querySelector("button")!);

@@ -9,7 +9,13 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { ChatPanel, type ChatPanelProps, type ChatToolCall } from "../ChatPanel";
+import {
+  ChatPanel,
+  activityLabelForTool,
+  deriveChatActivity,
+  type ChatPanelProps,
+  type ChatToolCall,
+} from "../ChatPanel";
 import {
   framesToParts,
   type ChatPart,
@@ -88,9 +94,10 @@ describe("ChatPanel", () => {
     expect(document.querySelectorAll(".vf-chat-bubble")).toHaveLength(1);
   });
 
-  it("draws a tool RUN as the thinking animation, then a barely visible toggle", () => {
-    // Owner, 2026-12-10: tool calls look like thinking — an animation that can
-    // be collapsed — and the agent's text is the only loud thing in the panel.
+  it("draws a tool RUN as a quiet chip, with the ONE activity pulse above the composer", () => {
+    // Owner, 2026-12-10 + 2026-12-19: the tool run stays one collapsed line;
+    // the SINGLE moving indicator is the activity status line, never a second
+    // pulse inside the transcript (ticket m3au6klfo1krjbvpbkqb5bwe).
     const { rerender } = renderPanel(
       baseProps({
         messages: [
@@ -105,13 +112,20 @@ describe("ChatPanel", () => {
     );
     const running = screen.getByTestId("chat-tool-run");
     expect(running).toHaveAttribute("data-running", "true");
-    // The SAME three-dot pulse a thinking turn shows …
-    expect(running.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+    // No loader inside the transcript row …
+    expect(running.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
     expect(screen.getByText("bash")).toBeInTheDocument();
+    // … the ONE activity element carries the phase and the pulse.
+    const activity = screen.getByTestId("chat-activity");
+    expect(activity).toHaveAttribute("data-state", "working");
+    expect(activity).toHaveAttribute("data-moving", "true");
+    expect(activity).toHaveTextContent("running a command…");
+    expect(activity.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+    expect(document.querySelectorAll(".vf-chat-thinking")).toHaveLength(1);
     // … and no per-call card is mounted until the reader asks.
     expect(screen.queryByTestId("chat-tool-card")).toBeNull();
 
-    // Once it settles, one tiny toggle is all that is left.
+    // Once it settles, one tiny toggle is all that is left and the status goes quiet.
     rerender(
       <ChatPanel
         {...baseProps({
@@ -129,6 +143,7 @@ describe("ChatPanel", () => {
     const settled = screen.getByTestId("chat-tool-run");
     expect(settled).toHaveAttribute("data-running", "false");
     expect(settled.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+    expect(screen.getByTestId("chat-activity")).toHaveAttribute("data-state", "idle");
     const toggle = screen.getByRole("button", { name: /bash, show details/i });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 
@@ -260,10 +275,14 @@ describe("ChatPanel", () => {
     const run = screen.getByTestId("chat-tool-run");
     expect(run).toHaveAttribute("data-state", "approval-requested");
     expect(run).toHaveTextContent("needs approval");
-    // Reasoning with no text is exactly the thinking pulse, INSIDE the same
-    // assistant block as the tool run (one block between user messages).
-    const thinking = screen.getByTestId("chat-thinking");
-    expect(thinking.closest(".vf-chat-msg-assistant")?.querySelector('[data-testid="chat-tool-run"]')).not.toBeNull();
+    // A pending approval is the ONE status: static "waiting for approval", NO
+    // spinner anywhere (the approval row is the affordance), and the tool line
+    // carries its state without a second loader.
+    const activity = screen.getByTestId("chat-activity");
+    expect(activity).toHaveAttribute("data-state", "approval");
+    expect(activity).toHaveAttribute("data-moving", "false");
+    expect(activity).toHaveTextContent("waiting for approval");
+    expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
     // A refusal is a system line with the error tone, not the agent's voice.
     const line = screen.getByTestId("chat-system-line");
     expect(line).toHaveAttribute("data-tone", "error");
@@ -338,33 +357,41 @@ describe("ChatPanel", () => {
 
   it("shows the thinking pulse while thinking and settles when it stops", () => {
     const { rerender } = renderPanel(baseProps({ thinking: true }));
-    const dots = screen.getByTestId("chat-thinking");
-    // The pulse is decoration WITH a name: three dots say nothing to a screen
-    // reader, so the row carries role=status and the word "thinking" instead of
-    // being hidden outright (owner, 2026-12-10: it must stay but take no room).
-    expect(dots).toHaveAttribute("role", "status");
-    expect(dots).toHaveAttribute("aria-label", "thinking");
-    expect(dots.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+    const activity = screen.getByTestId("chat-activity");
+    // The ONE status element is named for a screen reader and carries the word.
+    expect(activity).toHaveAttribute("role", "status");
+    expect(activity).toHaveAttribute("data-state", "thinking");
+    expect(activity).toHaveAttribute("data-moving", "true");
+    expect(activity).toHaveTextContent("thinking");
+    expect(activity.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
     // one <style> element, opacity-only keyframes, var(--t-*) colours only
     const styles = document.querySelectorAll("#chat-panel-thinking-style");
     expect(styles).toHaveLength(1);
     expect(styles[0]?.textContent).toContain("@keyframes chat-panel-thinking");
     expect(styles[0]?.textContent).not.toContain("color");
-    // The word rides along: the pulse alone was too easy to miss.
-    expect(dots).toHaveTextContent("thinking");
-    const firstDot = dots.querySelector("span");
+    const firstDot = activity.querySelector(".vf-chat-thinking-dot");
     expect(firstDot).toHaveClass("vf-chat-thinking-dot");
     expect(firstDot).toHaveStyle({ animationDelay: "0s" });
-    // settles: no indicator, no style when the host drops the flag
+    // settles: still, empty, no style — and the SAME slot stays in the layout
     rerender(<ChatPanel {...baseProps({ thinking: false })} />);
-    expect(screen.queryByTestId("chat-thinking")).not.toBeInTheDocument();
+    const idle = screen.getByTestId("chat-activity");
+    expect(idle).toBe(activity);
+    expect(idle).toHaveAttribute("data-state", "idle");
+    expect(idle).toHaveAttribute("data-moving", "false");
+    expect(idle).toBeEmptyDOMElement();
     expect(document.querySelector("#chat-panel-thinking-style")).not.toBeInTheDocument();
   });
 
   it("keeps the streaming caret while thinking alongside streamed text", () => {
     renderPanel(baseProps({ streamingText: "partial…", thinking: true }));
     expect(screen.getByTestId("chat-streaming")).toHaveTextContent("partial…");
-    expect(screen.getByTestId("chat-thinking")).toBeInTheDocument();
+    // Streaming text means the caret is the ONE moving element: the status
+    // reads "writing…" static, with no competing pulse.
+    const activity = screen.getByTestId("chat-activity");
+    expect(activity).toHaveAttribute("data-state", "writing");
+    expect(activity).toHaveAttribute("data-moving", "false");
+    expect(activity).toHaveTextContent("writing…");
+    expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
   });
 
   it("renders approval cards with working approve/deny", () => {
@@ -793,5 +820,136 @@ describe("ChatPanel — delivery ticks on a user message (ticket n25g60ursjbm10d
       }),
     );
     expect(screen.queryByTestId("chat-receipt")).toBeNull();
+  });
+});
+
+describe("ChatPanel — ONE chat activity status (ticket m3au6klfo1krjbvpbkqb5bwe)", () => {
+  const reasoningThinking: ChatPart = { kind: "reasoning", id: "r1", state: "thinking" };
+  const toolRunning = (name: string, state: "running" | "approval-requested" = "running"): ChatPart => ({
+    kind: "tool",
+    id: `c-${name}`,
+    call: { toolCallId: `call-${name}`, toolName: name, args: {}, done: state !== "running" },
+    state,
+  });
+  const approvalPart: ChatPart = {
+    kind: "approval",
+    id: "ap1",
+    approval: { approvalId: "ap1", toolName: "bash", argsSummary: "{}" },
+  };
+  const streaming: ChatPart = {
+    kind: "text",
+    id: "t1",
+    role: "assistant",
+    text: "partial",
+    streaming: true,
+  };
+
+  it("renders exactly ONE status/loading affordance — no second loader alongside it", () => {
+    const cases: Array<{ parts: ChatPart[]; state: string; moving: string; label: string }> = [
+      { parts: [reasoningThinking], state: "thinking", moving: "true", label: "thinking" },
+      { parts: [toolRunning("read")], state: "working", moving: "true", label: "reading file…" },
+      { parts: [toolRunning("bash", "approval-requested"), approvalPart], state: "approval", moving: "false", label: "waiting for approval" },
+      { parts: [streaming], state: "writing", moving: "false", label: "writing…" },
+      { parts: [], state: "idle", moving: "false", label: "" },
+    ];
+    for (const c of cases) {
+      const { unmount } = renderPanel(baseProps({ parts: c.parts }));
+      const statuses = screen.getAllByTestId("chat-activity");
+      expect(statuses).toHaveLength(1);
+      expect(statuses[0]).toHaveAttribute("data-state", c.state);
+      expect(statuses[0]).toHaveAttribute("data-moving", c.moving);
+      expect(statuses[0]).toHaveTextContent(c.label);
+      // The only moving element in the whole panel: at most one dot triple,
+      // and never one inside a transcript row.
+      expect(document.querySelectorAll(".vf-chat-thinking").length).toBeLessThanOrEqual(1);
+      expect(document.querySelectorAll('[data-testid="chat-tool-run"] .vf-chat-thinking-dot')).toHaveLength(0);
+      if (c.moving === "true") {
+        expect(statuses[0].querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+        expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(3);
+      } else {
+        expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+      }
+      unmount();
+    }
+  });
+
+  it("tracks server-pushed phase transitions in the same slot (thinking → tool → approval → idle)", () => {
+    const { rerender } = renderPanel(baseProps({ parts: [reasoningThinking] }));
+    const slot = screen.getByTestId("chat-activity");
+    expect(slot).toHaveAttribute("data-state", "thinking");
+
+    rerender(<ChatPanel {...baseProps({ parts: [toolRunning("read")] })} />);
+    expect(screen.getByTestId("chat-activity")).toBe(slot);
+    expect(slot).toHaveAttribute("data-state", "working");
+    expect(slot).toHaveTextContent("reading file…");
+
+    rerender(
+      <ChatPanel
+        {...baseProps({ parts: [toolRunning("read", "approval-requested"), approvalPart] })}
+      />,
+    );
+    expect(screen.getByTestId("chat-activity")).toBe(slot);
+    expect(slot).toHaveAttribute("data-state", "approval");
+    expect(slot).toHaveTextContent("waiting for approval");
+    // Approval = the existing row, no spinner.
+    expect(document.querySelectorAll(".vf-chat-thinking-dot")).toHaveLength(0);
+    expect(screen.getAllByTestId("chat-approval")).toHaveLength(1);
+
+    rerender(<ChatPanel {...baseProps({ parts: [] })} />);
+    expect(screen.getByTestId("chat-activity")).toBe(slot);
+    expect(slot).toHaveAttribute("data-state", "idle");
+    expect(slot).toBeEmptyDOMElement();
+    expect(document.querySelector("#chat-panel-thinking-style")).not.toBeInTheDocument();
+  });
+
+  it("derives the same states from the legacy props path", () => {
+    const activity = deriveChatActivity({
+      messages: [
+        {
+          id: "a",
+          role: "assistant",
+          text: "",
+          toolCalls: [{ toolCallId: "c1", toolName: "grep", args: {}, done: false }],
+        },
+      ],
+      streamingText: "",
+      approvals: [],
+    });
+    expect(activity).toEqual({ state: "working", label: "searching files…", moving: true });
+    expect(
+      deriveChatActivity({ messages: [], streamingText: "", approvals: [], thinking: true }),
+    ).toEqual({ state: "thinking", label: "thinking", moving: true });
+    expect(
+      deriveChatActivity({
+        messages: [],
+        streamingText: "",
+        approvals: [{ approvalId: "a", toolName: "bash", argsSummary: "{}" }],
+      }),
+    ).toEqual({ state: "approval", label: "waiting for approval", moving: false });
+    expect(deriveChatActivity({ messages: [], streamingText: "", approvals: [] })).toEqual({
+      state: "idle",
+      label: "",
+      moving: false,
+    });
+  });
+
+  it("maps running tools to short activity verbs", () => {
+    expect(activityLabelForTool("read")).toBe("reading file…");
+    expect(activityLabelForTool("edit")).toBe("editing file…");
+    expect(activityLabelForTool("bash")).toBe("running a command…");
+    expect(activityLabelForTool("run_tests")).toBe("running tests…");
+    expect(activityLabelForTool("glob")).toBe("searching files…");
+    expect(activityLabelForTool("mystery")).toBe("working…");
+  });
+
+  it("keeps the reserved slot in the layout while idle (zero layout shift)", () => {
+    const { rerender } = renderPanel(baseProps());
+    const slot = screen.getByTestId("chat-activity");
+    expect(slot).toHaveClass("vf-chat-activity");
+    expect(slot).toHaveAttribute("data-state", "idle");
+    rerender(<ChatPanel {...baseProps({ thinking: true })} />);
+    // Same node, same place, same reserved height — only its contents change.
+    expect(screen.getByTestId("chat-activity")).toBe(slot);
+    expect(slot).toHaveAttribute("data-state", "thinking");
   });
 });

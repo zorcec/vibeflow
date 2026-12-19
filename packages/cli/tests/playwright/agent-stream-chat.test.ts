@@ -269,8 +269,22 @@ describe("click an agent → live chat", () => {
         undefined,
         { timeout: 8000 },
       );
-      // A genuine in-flight call must still pulse.
-      expect(await run.locator(".vf-chat-thinking-dot").count()).toBe(3);
+      // A genuine in-flight call moves the ONE activity status line — never a
+      // second pulse inside the transcript row (ticket m3au6klfo1krjbvpbkqb5bwe).
+      expect(await run.locator(".vf-chat-thinking-dot").count()).toBe(0);
+      await page.waitForFunction(
+        () => {
+          const status = document.querySelector('[data-testid="chat-activity"]');
+          return (
+            status?.getAttribute("data-state") === "working" &&
+            status?.getAttribute("data-moving") === "true" &&
+            status?.querySelectorAll(".vf-chat-thinking-dot").length === 3
+          );
+        },
+        undefined,
+        { timeout: 8000 },
+      );
+      expect(await page.locator(".vf-chat-thinking-dot").count()).toBe(3);
 
       // The finished ones settle: the run stops pulsing, no row says "running",
       // and each finished call is ONE done card (not a start/end pair per call).
@@ -306,6 +320,121 @@ describe("click an agent → live chat", () => {
       const cardTexts = await cards.allTextContents();
       expect(cardTexts.every((text) => text.includes("done"))).toBe(true);
       expect(cardTexts.some((text) => text.includes("running"))).toBe(false);
+    } finally {
+      await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+      await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
+    }
+  }, 60_000);
+
+  it("shows ONE activity status tracking the stream with zero layout shift (ticket m3au6klfo1krjbvpbkqb5bwe)", async () => {
+    await openRoster();
+    await page.click(`[aria-label="Chat with ${AGENT2}"]`);
+    await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+    const chatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
+    expect(chatId).toMatch(/^chat_/);
+    const inputTop = () =>
+      page.evaluate(() => {
+        const input = document.querySelector("#agent-stream-input");
+        return input instanceof HTMLElement ? input.getBoundingClientRect().top : -1;
+      });
+    try {
+      // Idle: the status slot exists, is empty and still (never fakes a pulse).
+      const idleTop = await inputTop();
+      expect(idleTop).toBeGreaterThan(0);
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="chat-activity"]')?.getAttribute("data-state") === "idle",
+        undefined,
+        { timeout: 8000 },
+      );
+      expect(await page.locator(".vf-chat-thinking-dot").count()).toBe(0);
+
+      // thinking (server status frame) → one subtle indicator with the phase.
+      agent2.send(
+        JSON.stringify({
+          t: "frames",
+          chatId,
+          frames: [{ kind: "status", role: "agent", text: "thinking" }],
+        }),
+      );
+      await page.waitForFunction(
+        () => {
+          const status = document.querySelector('[data-testid="chat-activity"]');
+          return (
+            status?.getAttribute("data-state") === "thinking" &&
+            status?.getAttribute("data-moving") === "true" &&
+            status?.textContent?.includes("thinking") === true &&
+            status?.querySelectorAll(".vf-chat-thinking-dot").length === 3
+          );
+        },
+        undefined,
+        { timeout: 8000 },
+      );
+      // Exactly ONE status/loading affordance: one dot triple in the panel.
+      expect(await page.locator('[data-testid="chat-activity"]').count()).toBe(1);
+      expect(await page.locator(".vf-chat-thinking").count()).toBe(1);
+      expect(await page.locator(".vf-chat-thinking-dot").count()).toBe(3);
+      // Zero layout shift: the composer has not moved a pixel.
+      expect(await inputTop()).toBe(idleTop);
+
+      // A running tool frame → the short verb from the tool name, same slot.
+      agent2.send(
+        JSON.stringify({
+          t: "frames",
+          chatId,
+          frames: [
+            {
+              kind: "tool",
+              role: "agent",
+              tool: { name: "read", callId: "status_call", status: "running" },
+            },
+          ],
+        }),
+      );
+      await page.waitForFunction(
+        () => {
+          const status = document.querySelector('[data-testid="chat-activity"]');
+          return (
+            status?.getAttribute("data-state") === "working" &&
+            status?.textContent?.includes("reading file…") === true
+          );
+        },
+        undefined,
+        { timeout: 8000 },
+      );
+      expect(await page.locator(".vf-chat-thinking").count()).toBe(1);
+      expect(await page.locator(".vf-chat-thinking-dot").count()).toBe(3);
+      expect(await page.locator('[data-testid="chat-tool-run"] .vf-chat-thinking-dot').count()).toBe(0);
+      expect(await inputTop()).toBe(idleTop);
+
+      // Settled → idle again: empty, still, no dots, still no shift.
+      agent2.send(
+        JSON.stringify({
+          t: "frames",
+          chatId,
+          frames: [
+            {
+              kind: "tool",
+              role: "agent",
+              tool: { name: "read", callId: "status_call", status: "ok" },
+            },
+            { kind: "message", role: "agent", text: "done reading" },
+          ],
+        }),
+      );
+      await page.waitForFunction(
+        () => {
+          const status = document.querySelector('[data-testid="chat-activity"]');
+          return (
+            status?.getAttribute("data-state") === "idle" &&
+            status?.getAttribute("data-moving") === "false" &&
+            status?.textContent?.trim() === ""
+          );
+        },
+        undefined,
+        { timeout: 8000 },
+      );
+      expect(await page.locator(".vf-chat-thinking-dot").count()).toBe(0);
+      expect(await inputTop()).toBe(idleTop);
     } finally {
       await page.click('#agent-stream-panel button[aria-label="Close chat"]');
       await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });

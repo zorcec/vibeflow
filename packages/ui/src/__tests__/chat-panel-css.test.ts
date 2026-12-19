@@ -89,6 +89,17 @@ describe("chat-panel.css is the panel's whole style surface", () => {
     }
   });
 
+  it("gives the ONE activity line a fixed-height slot and a reduced-motion path", () => {
+    const css = source("chat-panel.css");
+    const slot = css.slice(css.indexOf(".vf-chat-activity {"));
+    expect(slot).toContain("height: 18px");
+    expect(slot).toContain("font-size: 11px");
+    // prefers-reduced-motion: the pulse dots stop animating, never a blank.
+    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduced).toContain(".vf-chat-thinking-dot");
+    expect(reduced).toContain("animation: none");
+  });
+
   it("is exported as a package entry point so a consumer can import it", () => {
     const pkg = JSON.parse(readFileSync(join(here, "..", "..", "package.json"), "utf8")) as {
       exports?: Record<string, string>;
