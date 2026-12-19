@@ -412,14 +412,13 @@ function MessageImages({ images }: { images: ChatImage[] }): React.ReactElement 
  *
  * ONE AGENT TURN IS ONE VISUAL UNIT (owner, 2026-12-11: "the tool calls I would
  * add it visually as part of the agent message. so we do not have multiple
- * ones"). Text and the tool calls that belong to the same turn are grouped into
- * a single message: the tools render INSIDE its bubble as a quiet footer, never
- * as a row of their own between messages. A turn that has only tools (no text
- * yet) still renders as one row — the counted line — because it has no message
- * to belong to.
- *
- * Anything that is not the agent speaking ends the turn: a user message, a
- * system line, an approval, a reasoning part.
+ * ones"). Owner, 2026-12-19: "we should group tool calls into one, and into
+ * your response. All should be in one UI until the next message" — everything
+ * the assistant does BETWEEN TWO USER MESSAGES is ONE block: one avatar, one
+ * bubble, ONE grouped tool run (its per-tool collapsing stays inside), the
+ * thinking indicator while it thinks, and all reply text. A new user message
+ * starts a new block. A system/refusal line or an approval stays its own row
+ * (the board speaking, not the agent).
  */
 function PartsTranscript({
   parts,
@@ -430,16 +429,19 @@ function PartsTranscript({
   onApprove: (approvalId: string) => void;
   onDeny: (approvalId: string) => void;
 }): React.ReactElement {
+  type TextSegment = { text: string; streaming: boolean };
   type Turn = {
     kind: "turn";
     key: string;
     role: "user" | "assistant";
-    text: string;
-    streaming: boolean;
+    texts: TextSegment[];
     /** Attachments this turn carries; absent = the text-only row it always was. */
     images: ChatImage[];
     calls: ChatToolCall[];
     states: ToolState[];
+    reasonings: Array<Extract<ChatPart, { kind: "reasoning" }>>;
+    /** A live thinking phase in this turn renders the pulse inside its bubble. */
+    thinking: boolean;
   };
   const blocks: Array<Turn | { kind: "part"; key: string; part: ChatPart }> = [];
 
@@ -448,11 +450,12 @@ function PartsTranscript({
       kind: "turn",
       key: `turn-${blocks.length}`,
       role,
-      text: "",
-      streaming: false,
+      texts: [],
       images: [],
       calls: [],
       states: [],
+      reasonings: [],
+      thinking: false,
     };
     blocks.push(turn);
     return turn;
@@ -461,12 +464,12 @@ function PartsTranscript({
     const last = blocks.at(-1);
     return last !== undefined && last.kind === "turn" && last.role === "assistant" ? last : null;
   };
+  const assistantTurn = (): Turn => currentAssistantTurn() ?? openTurn("assistant");
 
   for (const part of parts) {
     if (part.kind === "tool") {
-      // Belongs to the message it follows; a run with no message yet opens its
-      // own turn (the counted line).
-      const turn = currentAssistantTurn() ?? openTurn("assistant");
+      // Every call between two user messages joins ONE tool run in that turn.
+      const turn = assistantTurn();
       turn.calls.push(part.call);
       turn.states.push(part.state);
       continue;
@@ -474,12 +477,24 @@ function PartsTranscript({
     if (part.kind === "text") {
       // A boundary is a part with nothing to show: no text and no attachments.
       if (part.text.trim().length === 0 && (part.images ?? []).length === 0) continue;
-      // A text part is its own message: two settled messages are two bubbles,
-      // never one merged paragraph. Only TOOLS attach to the message above them.
-      const turn = openTurn(part.role);
-      turn.text = part.text;
-      turn.streaming = part.streaming;
-      turn.images = part.images ?? [];
+      // A USER message starts a new block. An agent text part joins the current
+      // assistant block instead of opening a second bubble/turn.
+      const turn = part.role === "user" ? openTurn("user") : assistantTurn();
+      if (part.text.length > 0) {
+        turn.texts.push({ text: part.text, streaming: part.streaming });
+      }
+      if ((part.images ?? []).length > 0) turn.images.push(...(part.images ?? []));
+      continue;
+    }
+    if (part.kind === "reasoning") {
+      // pi's thinking marker is NOT a row of its own: the live phase pulses
+      // inside the assistant turn, and a finished phase leaves nothing behind.
+      const turn = assistantTurn();
+      if (part.text !== undefined) {
+        turn.reasonings.push(part);
+      } else if (part.state === "thinking") {
+        turn.thinking = true;
+      }
       continue;
     }
     blocks.push({ kind: "part", key: part.id, part });
@@ -489,46 +504,43 @@ function PartsTranscript({
     <>
       {blocks.map((block) => {
         if (block.kind === "turn") {
-          // Tools-only turn: the counted line is the row (no empty bubble).
-          if (block.text.length === 0 && block.images.length === 0) {
-            return block.calls.length === 0 ? null : (
-              <div key={block.key} className="vf-chat-msg vf-chat-msg-assistant">
-                <span className="vf-chat-avatar" aria-hidden="true">
-                  <Bot size={13} />
-                </span>
-                <div className="vf-chat-bubble">
-                  <ToolRun calls={block.calls} states={block.states} />
-                </div>
-              </div>
-            );
-          }
+          const hasContent =
+            block.texts.length > 0 ||
+            block.images.length > 0 ||
+            block.calls.length > 0 ||
+            block.reasonings.length > 0 ||
+            block.thinking;
+          if (!hasContent) return null;
           return (
             <div key={block.key} className={`vf-chat-msg vf-chat-msg-${block.role}`}>
               <span className="vf-chat-avatar" aria-hidden="true">
                 {block.role === "user" ? <User size={13} /> : <Bot size={13} />}
               </span>
               <div className="vf-chat-bubble">
-                {block.text.length > 0 && (
+                {block.reasonings.map((part) => (
+                  <Reasoning key={part.id} part={part} />
+                ))}
+                {block.texts.map((segment, index) => (
                   <div
+                    key={`${block.key}-text-${index}`}
                     className="vf-chat-text"
-                    data-testid={block.streaming ? "chat-streaming" : undefined}
+                    data-testid={segment.streaming ? "chat-streaming" : undefined}
                   >
-                    {renderChatMarkdown(block.text)}
-                    {block.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
+                    {renderChatMarkdown(segment.text)}
+                    {segment.streaming && <span className="vf-chat-caret" aria-hidden="true" />}
                   </div>
-                )}
+                ))}
                 {block.images.length > 0 && <MessageImages images={block.images} />}
                 {block.calls.length > 0 && (
                   <ToolRun calls={block.calls} states={block.states} />
                 )}
+                {block.thinking && <ThinkingDots />}
               </div>
             </div>
           );
         }
         const part = block.part;
         switch (part.kind) {
-          case "reasoning":
-            return <Reasoning key={block.key} part={part} />;
           case "status":
             return (
               <div

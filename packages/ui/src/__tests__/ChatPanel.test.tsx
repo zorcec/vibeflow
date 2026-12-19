@@ -10,6 +10,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { ChatPanel, type ChatPanelProps, type ChatToolCall } from "../ChatPanel";
+import type { ChatPart } from "../kanban/components/shared/chatParts";
 
 afterEach(cleanup);
 
@@ -228,8 +229,10 @@ describe("ChatPanel", () => {
     const run = screen.getByTestId("chat-tool-run");
     expect(run).toHaveAttribute("data-state", "approval-requested");
     expect(run).toHaveTextContent("needs approval");
-    // Reasoning with no text is exactly the thinking pulse.
-    expect(screen.getByTestId("chat-thinking")).toBeInTheDocument();
+    // Reasoning with no text is exactly the thinking pulse, INSIDE the same
+    // assistant block as the tool run (one block between user messages).
+    const thinking = screen.getByTestId("chat-thinking");
+    expect(thinking.closest(".vf-chat-msg-assistant")?.querySelector('[data-testid="chat-tool-run"]')).not.toBeNull();
     // A refusal is a system line with the error tone, not the agent's voice.
     const line = screen.getByTestId("chat-system-line");
     expect(line).toHaveAttribute("data-tone", "error");
@@ -238,6 +241,62 @@ describe("ChatPanel", () => {
     expect(screen.getAllByTestId("chat-approval")).toHaveLength(1);
     expect(screen.getByTestId("chat-approve")).toBeInTheDocument();
     expect(screen.getByTestId("chat-deny")).toBeInTheDocument();
+  });
+
+  it("groups a full assistant turn (thinking, tools, text) into ONE block with NO thinking rows", () => {
+    // Owner, 2026-12-19: "we should group tool calls into one, and into your
+    // response. All should be in one UI until the next message." The sequence
+    // below is the transcript shape from the owner's chat: interleaved
+    // thinking phases, tool calls and reply text between two user messages.
+    const call = (id: string, toolName: string): ChatToolCall => ({
+      toolCallId: id,
+      toolName,
+      args: {},
+      done: true,
+    });
+    const parts: ChatPart[] = [
+      { kind: "reasoning", id: "r1", state: "done" },
+      { kind: "tool", id: "c1", call: call("c1", "read"), state: "output" },
+      { kind: "reasoning", id: "r2", state: "done" },
+      { kind: "tool", id: "c2", call: call("c2", "read"), state: "output" },
+      { kind: "reasoning", id: "r3", state: "done" },
+      { kind: "text", id: "t1", role: "assistant", text: "First thought", streaming: false },
+      { kind: "tool", id: "c3", call: call("c3", "bash"), state: "output" },
+      { kind: "text", id: "t2", role: "assistant", text: "Final answer", streaming: false },
+    ];
+    renderPanel(baseProps({ parts }));
+
+    // ONE assistant block, ONE avatar/bubble, ONE grouped tool run.
+    const assistantBlocks = document.querySelectorAll(".vf-chat-msg-assistant");
+    expect(assistantBlocks).toHaveLength(1);
+    expect(assistantBlocks[0]?.querySelectorAll(".vf-chat-avatar")).toHaveLength(1);
+    expect(assistantBlocks[0]?.querySelectorAll(".vf-chat-bubble")).toHaveLength(1);
+    const runs = screen.getAllByTestId("chat-tool-run");
+    expect(runs).toHaveLength(1);
+    // Per-tool collapsing stays inside the one group: read ×2 · bash.
+    expect(runs[0]).toHaveTextContent("read ×2 · bash");
+    // Both reply segments render inside that same bubble; nothing is merged
+    // into a glued string.
+    expect(screen.getByText("First thought")).toBeInTheDocument();
+    expect(screen.getByText("Final answer")).toBeInTheDocument();
+    expect(assistantBlocks[0]?.querySelectorAll(".vf-chat-text")).toHaveLength(2);
+    // No leftover standalone "thinking" rows and no standalone status rows.
+    expect(screen.queryByText("thinking")).toBeNull();
+    expect(document.querySelectorAll(".vf-chat-system")).toHaveLength(0);
+  });
+
+  it("starts a new assistant block after each user message", () => {
+    const parts: ChatPart[] = [
+      { kind: "text", id: "u1", role: "user", text: "question one", streaming: false },
+      { kind: "text", id: "a1", role: "assistant", text: "answer one", streaming: false },
+      { kind: "text", id: "u2", role: "user", text: "question two", streaming: false },
+      { kind: "text", id: "a2", role: "assistant", text: "answer two", streaming: false },
+    ];
+    renderPanel(baseProps({ parts }));
+    expect(document.querySelectorAll(".vf-chat-msg")).toHaveLength(4);
+    expect(document.querySelectorAll(".vf-chat-msg-assistant")).toHaveLength(2);
+    expect(screen.getByText("question one")).toBeInTheDocument();
+    expect(screen.getByText("answer two")).toBeInTheDocument();
   });
 
   it("shows streaming text with the caret while streaming", () => {

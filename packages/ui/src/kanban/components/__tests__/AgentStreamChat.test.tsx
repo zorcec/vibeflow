@@ -348,7 +348,7 @@ describe("AgentStreamChat", () => {
     expect(streams[0].textContent).toBe("hello from the fake model");
   });
 
-  it("splits the delta block at a status frame between them", async () => {
+  it("splits the delta block at a thinking marker without leaving a thinking row", async () => {
     const t = fakeTransport();
     render(
       <AgentStreamChat agent="pi-1479" chatId="chat_1" transport={t.transport} onClose={() => {}} />,
@@ -359,12 +359,14 @@ describe("AgentStreamChat", () => {
       frame(3, "second half", "delta"),
     ]);
     await screen.findByText("second half");
-    // The status frame ends the run: "first half" settles into a message,
-    // "second half" streams — never one glued string.
+    // The thinking marker ends the run: "first half" settles, "second half"
+    // streams — never one glued string. The marker itself is not a row.
     expect(document.querySelector('[data-testid="chat-streaming"]')?.textContent).toBe(
       "second half",
     );
-    expect(transcriptTexts()).toEqual(["first half", "thinking", "second half"]);
+    expect(transcriptTexts()).toEqual(["first half", "second half"]);
+    // Both halves are still the ONE assistant block between user messages.
+    expect(document.querySelectorAll(".vf-chat-msg-assistant")).toHaveLength(1);
   });
 
   it("shows a live thinking status as an animated indicator that settles once text follows", async () => {
@@ -384,12 +386,13 @@ describe("AgentStreamChat", () => {
     // yet a transcript line of its own.
     expect(screen.queryByText("thinking")).toBeNull();
 
-    // The reply starts → the indicator settles to a static line (ticket
-    // lfet6oktymbs6hj1hpwb3w2h): no pulse, no dots, text still readable.
+    // The reply starts → the indicator settles and leaves NO leftover
+    // "thinking" row behind (owner, 2026-12-19).
     t.push([frame(2, "Hi there", "delta")]);
     await screen.findByText("Hi there");
     expect(screen.queryByTestId("chat-thinking")).toBeNull();
-    expect(screen.getByText("thinking")).toBeInTheDocument();
+    expect(screen.queryByText("thinking")).toBeNull();
+    expect(transcriptTexts()).toEqual(["Hi there"]);
   });
 
   it("drops a settled message the delta run already showed — the reply must not print twice", async () => {

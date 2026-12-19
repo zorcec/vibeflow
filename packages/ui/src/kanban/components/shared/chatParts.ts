@@ -33,9 +33,10 @@
  *     `state: "thinking"` until any later frame ends the phase (`"done"`), and
  *     `text` only when a harness sends reasoning content (`meta.reasoning` —
  *     pi never does, it announces the phase and drops the content). The marker
- *     ALSO stays a `status` part — the transcript line it has always been —
- *     EXCEPT while it is the newest frame, where it is consumed by the pulse
- *     (today's `frame === newest && thinking` drop, unchanged).
+ *     is NEVER a transcript line of its own: the assistant turn renders the
+ *     pulse from the reasoning part, so a finished phase leaves no leftover
+ *     `thinking` row (owner, 2026-12-19: one assistant block between two user
+ *     messages).
  *   · other `status`/`system` frames become `status` parts; an error-looking
  *     refusal (`STREAM_CHAT_*`) gets `tone: "error"`, everything else `info`.
  *     The chat's own `live` acknowledgement is dropped (jrpnca2zez2vlvo4be4xcyyz).
@@ -343,9 +344,9 @@ export function framesToParts(
               ...(reasoningText(frame) === undefined ? {} : { text: reasoningText(frame) }),
             };
             parts.push(openReasoning);
-            // The phase marker keeps its transcript line — except while it is
-            // the newest frame, where the pulse consumes it.
-            if (index !== lastRow) parts.push(statusPart(frame));
+            // The phase marker is NOT a transcript row: the reasoning part's
+            // pulse is the only thing it paints, and a finished phase leaves
+            // no leftover `thinking` line (owner, 2026-12-19).
           }
           return;
         }

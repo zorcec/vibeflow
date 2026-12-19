@@ -177,9 +177,11 @@ describe("framesToParts — tools and the AI Elements state vocabulary", () => {
 });
 
 describe("framesToParts — reasoning", () => {
-  it("turns a thinking phase into ONE reasoning part and ONE line", () => {
+  it("turns a thinking phase into ONE reasoning part and NO transcript line", () => {
     // Two markers can arrive for one phase (batched deltas); two "thinking"
-    // transcript lines is exactly the noise the part exists to avoid.
+    // transcript lines is exactly the noise the part exists to avoid — and a
+    // finished phase must leave no `thinking` status row behind either
+    // (owner, 2026-12-19: one assistant block between two user messages).
     const parts = framesToParts(
       [frame(1, "status", { text: "thinking" }), frame(2, "status", { text: "thinking" }), delta(3, "answer")],
       base(),
@@ -187,7 +189,7 @@ describe("framesToParts — reasoning", () => {
     const reasoning = parts.filter((part) => part.kind === "reasoning");
     expect(reasoning).toHaveLength(1);
     expect(reasoning[0]).toMatchObject({ state: "done" });
-    expect(kinds(parts)).toEqual(["reasoning", "status", "text"]);
+    expect(kinds(parts)).toEqual(["reasoning", "text"]);
   });
 
   it("leaves the newest marker to the pulse (no duplicate line)", () => {
@@ -215,6 +217,36 @@ describe("framesToParts — reasoning", () => {
       base(),
     );
     expect(parts[0]).toMatchObject({ kind: "reasoning", text: "considering the plan" });
+  });
+
+  it("keeps no status part for any thinking marker in a turn", () => {
+    // The full transcript shape from the owner's chat (2026-12-19):
+    // thinking, tool, thinking, tool, thinking, text, tool, text. Every phase
+    // is one reasoning part; none of them becomes a standalone status row.
+    const parts = framesToParts(
+      [
+        frame(1, "status", { text: "thinking" }),
+        frame(2, "tool", { tool: { name: "read", status: "ok" } }),
+        frame(3, "status", { text: "thinking" }),
+        frame(4, "tool", { tool: { name: "bash", status: "ok" } }),
+        frame(5, "status", { text: "thinking" }),
+        delta(6, "first"),
+        frame(7, "tool", { tool: { name: "grep", status: "ok" } }),
+        delta(8, "second"),
+      ],
+      base(),
+    );
+    const reasoning = parts.filter((part) => part.kind === "reasoning");
+    expect(reasoning).toHaveLength(3);
+    // All three phases finished (the last marker is ended by the text delta).
+    expect(reasoning.map((part) => (part.kind === "reasoning" ? part.state : ""))).toEqual([
+      "done",
+      "done",
+      "done",
+    ]);
+    expect(parts.filter((part) => part.kind === "status")).toEqual([]);
+    expect(parts.filter((part) => part.kind === "tool")).toHaveLength(3);
+    expect(parts.filter((part) => part.kind === "text")).toHaveLength(2);
   });
 });
 
