@@ -575,6 +575,28 @@ export class StreamStore {
     return ok({ agentId: chat.agentId, seq, turn: chat.turn });
   }
 
+  /**
+   * A queued line WAS handed to the live agent socket, so it is no longer
+   * pending. The viewer-input route calls this after a successful forward —
+   * without it the queue kept delivered lines and the next agent `hello`
+   * could not tell them apart from lines that were never delivered
+   * (ticket mvsdpw0zdknkh0ocqr4q7gl1).
+   */
+  removePendingInput(
+    chatId: string,
+    agentId: string,
+    seq: number,
+  ): StreamResult<{ removed: boolean }> {
+    const chat = this.chats.get(chatId);
+    if (!chat) return fail({ code: "STREAM_CHAT_UNKNOWN", message: "no such chat" });
+    if (chat.agentId !== agentId) {
+      return fail({ code: "STREAM_FORBIDDEN", message: "chat belongs to another agent" });
+    }
+    const before = chat.pendingInput.length;
+    chat.pendingInput = chat.pendingInput.filter((item) => item.seq !== seq);
+    return ok({ removed: chat.pendingInput.length !== before });
+  }
+
   /** Everything the agent has not yet been handed (and clears the queue). */
   drainInput(
     chatId: string,

@@ -193,6 +193,20 @@ describe("pushInput with images (ticket vtpvatqpwnpy57usd6l9zga7)", () => {
     expect(pending.ok && pending.value[0]?.images).toEqual([{ mimeType: "image/png", data: "AAAA" }]);
   });
 
+  it("drops a forwarded line from pending input so a reconnect cannot refuse it (ticket mvsdpw0zdknkh0ocqr4q7gl1)", () => {
+    const { store, agentId } = registered();
+    const opened = store.openChat("pi-1");
+    if (!opened.ok) throw new Error(opened.error.message);
+    const chatId = opened.value.chatId;
+    const pushed = store.pushInput(chatId, "already handed over");
+    if (!pushed.ok) throw new Error(pushed.error.message);
+
+    const removed = store.removePendingInput(chatId, agentId, pushed.value.seq);
+    expect(removed.ok && removed.value.removed).toBe(true);
+    const drained = store.drainInput(chatId, agentId);
+    expect(drained.ok && drained.value).toEqual([]);
+  });
+
   it("refuses an oversized image instead of queueing it", () => {
     const { store } = registered();
     const opened = store.openChat("pi-1");

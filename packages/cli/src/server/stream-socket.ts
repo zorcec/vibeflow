@@ -421,8 +421,28 @@ export function createStreamSockets(
       });
       // Whatever a previous socket left queued for this agent is NOT replayed:
       // an `open` is a fresh session, so nothing from before it may leak in.
+      // Never silent, though (ticket mvsdpw0zdknkh0ocqr4q7gl1): every discarded
+      // line is logged and, while its chat is still open, named to the viewer
+      // as a refusal instead of vanishing.
       for (const chat of [...store.getChatsForAgent(registration.agentId)]) {
-        store.drainInput(chat.chatId, registration.agentId);
+        const drained = store.drainInput(chat.chatId, registration.agentId);
+        if (!drained.ok || drained.value.length === 0) continue;
+        const dropped = drained.value;
+        console.warn(
+          `[vibeflow] refused ${dropped.length} undelivered input line(s) for chat ${chat.chatId}: ` +
+            "the agent reconnected and its previous session is gone (not replayed)",
+        );
+        if (!chat.open) continue;
+        const frames = dropped.map((item) => ({
+          kind: "system" as const,
+          role: "system" as const,
+          text: `message not delivered: the agent reconnected before line ${item.seq} reached the session`,
+        }));
+        const appended = store.appendFrames(chat.chatId, registration.agentId, frames);
+        if (appended.ok) {
+          const after = store.getChat(chat.chatId);
+          fanOutFrames(chat.chatId, appended.value, after?.nextSeq ?? 0, after?.open ?? false);
+        }
       }
     };
 
@@ -586,7 +606,7 @@ export function createStreamSockets(
         const after = store.getChat(chatId);
         fanOutFrames(chatId, pushed.value.frames, after?.nextSeq ?? 0, after?.open ?? false);
         const agentSocket = agentSockets.get(pushed.value.agentId);
-        if (agentSocket) {
+        if (agentSocket !== undefined && agentSocket.readyState === 1) {
           send(agentSocket, {
             t: "input",
             chatId,
@@ -597,6 +617,34 @@ export function createStreamSockets(
             ...(parsed.value.images !== undefined ? { images: parsed.value.images } : {}),
             ...(parsed.value.clientId !== undefined ? { clientId: parsed.value.clientId } : {}),
           });
+          // Handed over: no longer pending, so a later `hello` cannot mistake
+          // this delivered line for one that was dropped.
+          store.removePendingInput(chatId, pushed.value.agentId, pushed.value.seq);
+        } else {
+          // No live transport: the line cannot be delivered. Refuse it visibly
+          // (logged + stored `system` frame) instead of leaving it in
+          // pendingInput to be discarded silently at the next `hello`
+          // (ticket mvsdpw0zdknkh0ocqr4q7gl1).
+          console.warn(
+            `[vibeflow] input line ${pushed.value.seq} for chat ${chatId} has no live agent socket — refusing`,
+          );
+          store.removePendingInput(chatId, pushed.value.agentId, pushed.value.seq);
+          const refused = store.appendFrames(chatId, pushed.value.agentId, [
+            {
+              kind: "system",
+              role: "system",
+              text: `message not delivered: the agent is not connected (line ${pushed.value.seq})`,
+            },
+          ]);
+          if (refused.ok) {
+            const afterRefusal = store.getChat(chatId);
+            fanOutFrames(
+              chatId,
+              refused.value,
+              afterRefusal?.nextSeq ?? 0,
+              afterRefusal?.open ?? false,
+            );
+          }
         }
         return;
       }

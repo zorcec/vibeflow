@@ -19,6 +19,7 @@ import {
   STREAM_BATCH_FLUSH_MS,
   STREAM_BATCH_MAX_FRAMES,
   STREAM_PROTOCOL_VERSION,
+  STREAM_TEXT_MAX,
   type StreamAgentOutbound,
 } from "@vibeflow-tools/shared";
 import type { StreamFrameInput } from "../stream-store.js";
@@ -311,15 +312,54 @@ export function createStreamAdapter(options: StreamAdapterOptions): StreamAdapte
     if (body.t === "input") {
       if (options.input === "off") {
         log("refused viewer input: this session declared --input off");
+        // A refusal is visible, never silence: the panel renders `system`.
+        enqueue(body.chatId, [
+          {
+            kind: "system",
+            role: "system",
+            text: "message not delivered: this agent does not accept typed input",
+          },
+        ]);
         return;
       }
-      if (session === null || currentChatId !== body.chatId) return;
-      session.prompt(body.text);
-      // Delivery receipts (ticket n25g60ursjbm10dhoxy9bsgb): the line reached
-      // the live session; the first output it produces after this means it has
-      // seen the line. The board turns these acks into pushed receipts.
-      send({ t: "ack", chatId: body.chatId, seq: body.seq, status: "delivered" });
-      awaitingRead.push({ chatId: body.chatId, seq: body.seq });
+      if (session === null || currentChatId !== body.chatId) {
+        // The session is not (or not yet) serving this chat — e.g. a line that
+        // arrived before the stream adapter received `open`. Silence here used
+        // to look exactly like a delivery; say so instead.
+        const why = session === null ? "chat session not ready" : "chat session is for another chat";
+        log(`refused viewer input for chat ${body.chatId}: ${why}`);
+        enqueue(body.chatId, [
+          {
+            kind: "system",
+            role: "system",
+            text: `message not delivered: ${why}`,
+          },
+        ]);
+        return;
+      }
+      // Delivery receipts (ticket n25g60ursjbm10dhoxy9bsgb): `delivered` means
+      // pi ACCEPTED the line, not that the write left our buffer. The RPC
+      // response is correlated by id; a refusal surfaces as a visible `system`
+      // frame and NEVER advances the receipt (ticket mvsdpw0zdknkh0ocqr4q7gl1).
+      const chatId = body.chatId;
+      const seq = body.seq;
+      session.prompt(body.text, (result) => {
+        if (result.ok) {
+          send({ t: "ack", chatId, seq, status: "delivered" });
+          awaitingRead.push({ chatId, seq });
+          return;
+        }
+        const detail = result.error ?? "pi rejected the prompt";
+        log(`pi refused prompt for chat ${chatId} seq ${seq}: ${detail}`);
+        if (stopped || currentChatId !== chatId) return;
+        enqueue(chatId, [
+          {
+            kind: "system",
+            role: "system",
+            text: `message not delivered: ${detail}`.slice(0, STREAM_TEXT_MAX),
+          },
+        ]);
+      });
       return;
     }
     if (body.t === "close") {

@@ -28,7 +28,16 @@ echo '{"type":"tool_execution_start","toolCallId":"c1","toolName":"bash","args":
 echo '{"type":"tool_execution_end","toolCallId":"c1","toolName":"bash","result":{},"isError":false}'
 echo '{"type":"agent_settled"}'
 while IFS= read -r line; do
-  echo '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"ack"}}'
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":"\\([^"]*\\)".*/\\1/p')
+  case "$line" in
+    *reject-this-line*)
+      echo "{\\"type\\":\\"response\\",\\"id\\":\\"$id\\",\\"command\\":\\"prompt\\",\\"success\\":false,\\"error\\":\\"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.\\"}"
+      ;;
+    *)
+      echo "{\\"type\\":\\"response\\",\\"id\\":\\"$id\\",\\"command\\":\\"prompt\\",\\"success\\":true}"
+      echo '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"ack"}}'
+      ;;
+  esac
 done
 `;
 
@@ -197,6 +206,60 @@ describe("streaming chat — the shipped adapter against a real board", () => {
     expect(existsSync(join(dir, ".vibeflow", "notifications.jsonl"))).toBe(false);
     adapter.stop();
   }, 90_000);
+
+  it("surfaces a mid-turn pi refusal to the viewer and never mints a delivered receipt", async () => {
+    const adapter = createStreamAdapter({
+      url: `ws://127.0.0.1:${port}/api/stream/agent`,
+      token: "e2e-token",
+      agent: "pi-e2e-refusal",
+      pid: process.pid,
+      env: isolatedCliEnv({
+        home: dir,
+        cwd: dir,
+        env: { PATH: `${binDir}:/usr/bin:/bin` },
+      }),
+      spawn: ((cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
+        nodeSpawn(cmd, args, opts)) as never,
+      heartbeatMs: 60_000,
+      log: () => {},
+    });
+    await adapter.start();
+    const res = await fetch(`http://127.0.0.1:${port}/api/stream/agents/pi-e2e-refusal/chats`, {
+      method: "POST",
+    });
+    const opened = (await res.json()) as { chatId: string };
+    expect(res.status).toBe(200);
+    const viewer = await connect(
+      `ws://127.0.0.1:${port}/api/stream/chats/${opened.chatId}?since=0`,
+    );
+    await viewer.next(
+      (m) => (m.t === "frames" && Array.isArray(m.frames) && m.frames.length > 0 ? m : null),
+      8000,
+    );
+
+    viewer.socket.send(JSON.stringify({ t: "input", text: "reject-this-line" }));
+    await viewer.next((m) => {
+      if (m.t !== "frames" || !Array.isArray(m.frames)) return null;
+      return (m.frames as Array<Record<string, unknown>>).some(
+        (f) => f.kind === "system" && String(f.text ?? "").includes("message not delivered"),
+      )
+        ? m
+        : null;
+    }, 15000);
+    // Honest receipts: the line stays at `sent` — never delivered, never read.
+    const statuses = viewer.frames
+      .filter((f) => f.kind === "receipt")
+      .map((f) => (f.receipt as { status?: string }).status);
+    expect(statuses).toEqual(["sent"]);
+    const refusal = viewer.frames.find(
+      (f) => f.kind === "system" && String(f.text ?? "").includes("message not delivered"),
+    );
+    expect(String(refusal?.text)).toContain("Agent is already processing");
+
+    viewer.socket.send(JSON.stringify({ t: "close" }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    adapter.stop();
+  }, 60_000);
 
   it("re-clicking the same agent reuses the live chat", async () => {
     const adapter = createStreamAdapter({

@@ -73,9 +73,30 @@ export interface PiRpcSessionOptions {
   onExit: (reason: "exit" | "error", detail?: string) => void;
 }
 
+/** The child's answer to one prompt RPC (ticket mvsdpw0zdknkh0ocqr4q7gl1). */
+export interface PiPromptResult {
+  /** `true` only when pi answered `{type:"response", command:"prompt", success:true}`. */
+  ok: boolean;
+  /** pi's own refusal text when `ok` is false (never guessed). */
+  error?: string;
+}
+
 export interface PiRpcSession {
-  /** Type a line into the running session as a prompt. */
-  prompt(text: string): void;
+  /**
+   * Type a line into the running session as a prompt.
+   *
+   * The prompt carries `streamingBehavior: "steer"` on EVERY write: pi drops
+   * it when idle and injects it into the live turn when the session is busy
+   * (the owner's always-steer rule, same as the pi extension — see
+   * `pi-extension/input.ts`). Without it pi rejects a prompt while
+   * `isStreaming`.
+   *
+   * `onResult` is called once when the child answers the RPC
+   * `{type:"response", command:"prompt", ...}` record carrying this request's
+   * `id`. Fire-and-forget callers may omit it; the adapter uses it to ack
+   * `delivered` only on acceptance (ticket mvsdpw0zdknkh0ocqr4q7gl1).
+   */
+  prompt(text: string, onResult?: (result: PiPromptResult) => void): void;
   /** Terminate the child. Idempotent — a second call is a no-op. */
   kill(): void;
   /** Test seam: the live child (undefined after kill). */
@@ -242,6 +263,38 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
   let alive = true;
   let stdout = "";
   let promptSeq = 0;
+  /** Prompt id (`board-N`) → the caller waiting for pi's `response` record. */
+  const pendingPrompts = new Map<string, (result: PiPromptResult) => void>();
+
+  const settlePending = (result: PiPromptResult) => {
+    const waiting = [...pendingPrompts.values()];
+    pendingPrompts.clear();
+    for (const cb of waiting) cb(result);
+  };
+
+  /**
+   * Correlate `{type:"response", command:"prompt"} ` with the write that asked
+   * for it. Returns true when the record answered a pending prompt; anything
+   * else (a response to another command, an unknown/absent id) is unmapped and
+   * only visible under `VIBEFLOW_STREAM_DEBUG=1`.
+   */
+  const handleResponse = (record: Record<string, unknown>): boolean => {
+    if (record.command !== "prompt") return false;
+    const id = typeof record.id === "string" ? record.id : undefined;
+    const cb = id !== undefined ? pendingPrompts.get(id) : undefined;
+    if (id !== undefined) pendingPrompts.delete(id);
+    if (cb === undefined) return false;
+    if (record.success === true) {
+      cb({ ok: true });
+      return true;
+    }
+    const error =
+      typeof record.error === "string" && record.error.trim() !== ""
+        ? record.error
+        : "prompt rejected by pi";
+    cb({ ok: false, error: error.slice(0, 400) });
+    return true;
+  };
 
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk: string) => {
@@ -254,6 +307,13 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
         record = JSON.parse(line) as Record<string, unknown>;
       } catch {
         continue; // a malformed record is pi's problem, not a frame
+      }
+      if (record.type === "response") {
+        const correlated = handleResponse(record);
+        if (!correlated && process.env.VIBEFLOW_STREAM_DEBUG === "1") {
+          process.stderr.write(`[pi-rpc] unmapped response: ${line}\n`);
+        }
+        continue;
       }
       const frames = mapPiRecord(record);
       if (frames.length > 0) options.onFrames(frames);
@@ -273,26 +333,52 @@ export function startPiRpcSession(options: PiRpcSessionOptions): PiRpcSession {
     if (!alive) return;
     alive = false;
     cleanup();
+    settlePending({ ok: false, error: "session ended before pi accepted the message" });
     options.onExit("error", err.message);
   });
   child.on("exit", () => {
     if (!alive) return;
     alive = false;
     cleanup();
+    settlePending({ ok: false, error: "session ended before pi accepted the message" });
     options.onExit("exit");
   });
 
   return {
-    prompt(text: string) {
-      if (!alive) return;
+    prompt(text: string, onResult?: (result: PiPromptResult) => void) {
+      if (!alive) {
+        onResult?.({ ok: false, error: "session is not running" });
+        return;
+      }
       promptSeq += 1;
-      const record = JSON.stringify({ id: `board-${promptSeq}`, type: "prompt", message: text });
-      child.stdin.write(`${record}\n`);
+      const id = `board-${promptSeq}`;
+      if (onResult !== undefined) pendingPrompts.set(id, onResult);
+      // ALWAYS steer (owner's rule): pi discards `streamingBehavior` when the
+      // session is idle and injects the line into the live turn when busy.
+      // Sending it without this field is what made pi reject every mid-turn
+      // message and the adapter ack a line the model never saw
+      // (ticket mvsdpw0zdknkh0ocqr4q7gl1).
+      const record = JSON.stringify({
+        id,
+        type: "prompt",
+        message: text,
+        streamingBehavior: "steer",
+      });
+      try {
+        child.stdin.write(`${record}\n`);
+      } catch (err) {
+        pendingPrompts.delete(id);
+        onResult?.({
+          ok: false,
+          error: err instanceof Error ? err.message : "prompt write failed",
+        });
+      }
     },
     kill() {
       if (!alive) return;
       alive = false;
       cleanup();
+      settlePending({ ok: false, error: "session ended before pi accepted the message" });
       try {
         child.kill("SIGTERM");
       } catch {

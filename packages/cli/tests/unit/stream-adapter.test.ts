@@ -168,10 +168,12 @@ describe("stream adapter — lazy until a human clicks", () => {
     const record = JSON.parse(written.trim().split("\n")[0]) as Record<string, unknown>;
     expect(record.type).toBe("prompt");
     expect(record.message).toBe("run the tests");
+    // ALWAYS steer: pi drops it when idle and injects the line mid-turn.
+    expect(record.streamingBehavior).toBe("steer");
     adapter.stop();
   });
 
-  it("acks delivered on hand-over and read on the first output frame", async () => {
+  it("acks delivered only when pi accepts the prompt, and read on the first output frame", async () => {
     const { socket, children, adapter } = setup();
     const started = adapter.start();
     socket.emit("open");
@@ -179,6 +181,9 @@ describe("stream adapter — lazy until a human clicks", () => {
     await started;
     socket.deliver({ t: "open", chatId: "chat_a" });
     socket.deliver({ t: "input", chatId: "chat_a", seq: 7, text: "run the tests" });
+    // Written, but NOT yet accepted: no delivery receipt before pi answers.
+    expect(socket.sent.some((m) => m.t === "ack" && m.status === "delivered")).toBe(false);
+    children[0].print({ type: "response", id: "board-1", command: "prompt", success: true });
     expect(socket.sent).toContainEqual({
       t: "ack",
       chatId: "chat_a",
@@ -199,6 +204,87 @@ describe("stream adapter — lazy until a human clicks", () => {
     });
     expect(socket.sent.filter((m) => m.t === "ack" && m.status === "read")).toHaveLength(1);
     adapter.stop();
+  });
+
+  it("surfaces a pi prompt refusal as a visible system frame and never acks delivered", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    socket.deliver({ t: "open", chatId: "chat_a" });
+    socket.deliver({ t: "input", chatId: "chat_a", seq: 7, text: "typed mid-turn" });
+
+    const written = JSON.parse(children[0].stdin.writes[0] ?? "{}") as Record<string, unknown>;
+    expect(written.streamingBehavior).toBe("steer");
+    children[0].print({
+      type: "response",
+      id: written.id,
+      command: "prompt",
+      success: false,
+      error:
+        "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+    });
+
+    await vi.waitFor(() => {
+      const texts = socket
+        .frames()
+        .flatMap((b) => b.frames)
+        .filter((f) => f.kind === "system")
+        .map((f) => f.text ?? "");
+      expect(texts.some((t) => t.includes("message not delivered"))).toBe(true);
+    });
+    expect(socket.sent.some((m) => m.t === "ack" && m.status === "delivered")).toBe(false);
+    // A later output frame does NOT advance the refused line to read.
+    children[0].print({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", delta: "other work" },
+    });
+    expect(socket.sent.some((m) => m.t === "ack" && m.status === "read")).toBe(false);
+    adapter.stop();
+  });
+
+  it("refuses input visibly when the chat session does not exist yet", async () => {
+    const { socket, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    // No `open` arrived: there is no session to hand this line to.
+    socket.deliver({ t: "input", chatId: "chat_early", seq: 3, text: "too soon" });
+
+    await vi.waitFor(() => {
+      const refusal = socket
+        .frames()
+        .filter((b) => b.chatId === "chat_early")
+        .flatMap((b) => b.frames)
+        .filter((f) => f.kind === "system")
+        .map((f) => f.text ?? "");
+      expect(refusal.some((t) => /message not delivered/.test(t))).toBe(true);
+    });
+    expect(socket.sent.some((m) => m.t === "ack" && m.status === "delivered")).toBe(false);
+    adapter.stop();
+  });
+
+  it("logs an uncorrelated response record only under VIBEFLOW_STREAM_DEBUG=1", async () => {
+    const { socket, children, adapter } = setup();
+    const started = adapter.start();
+    socket.emit("open");
+    socket.deliver({ t: "registered", agentId: "ags_1", ttlMs: 90_000 });
+    await started;
+    socket.deliver({ t: "open", chatId: "chat_a" });
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const previous = process.env.VIBEFLOW_STREAM_DEBUG;
+    process.env.VIBEFLOW_STREAM_DEBUG = "1";
+    try {
+      children[0].print({ type: "response", command: "other", success: true });
+      expect(spy.mock.calls.map((c) => String(c[0])).join("")).toContain("unmapped response");
+    } finally {
+      if (previous === undefined) delete process.env.VIBEFLOW_STREAM_DEBUG;
+      else process.env.VIBEFLOW_STREAM_DEBUG = previous;
+      spy.mockRestore();
+      adapter.stop();
+    }
   });
 
   it("declares --input off and never forwards typed input", async () => {
