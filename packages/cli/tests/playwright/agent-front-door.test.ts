@@ -193,6 +193,46 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     }
   }, 60_000);
 
+  it("the Team panel shows an agent's model and sets and clears it", async () => {
+    const { page } = await open(orchestrator);
+    try {
+      await page.click(TEAM);
+      const panel = page.locator("#team-panel");
+      await panel.waitFor({ state: "visible", timeout: 10_000 });
+      const row = panel.locator('li[data-agent-row="Ada"]');
+      const chip = (label: string) =>
+        row.getByRole("button", { name: `Model for Ada: ${label}`, exact: true });
+
+      // A row with no override says `default` (the harness default), never blank.
+      await chip("default").waitFor({ state: "visible", timeout: 10_000 });
+      await chip("default").click();
+
+      const input = row.locator('input[aria-label="Model for Ada"]');
+      await input.fill("opencode-go/mimo-v2.6-flash");
+      await row.getByRole("button", { name: "Set model for Ada", exact: true }).click();
+
+      // The board persisted it at settings.model and the row re-reads the model.
+      await chip("opencode-go/mimo-v2.6-flash").waitFor({ state: "visible", timeout: 10_000 });
+      const afterSet = (await (
+        await page.request.get(`http://localhost:${PORT_ORCHESTRATOR}/api/v0/agents`)
+      ).json()) as { agents?: Array<{ name?: string; model?: string | null }> };
+      expect(afterSet.agents?.find((a) => a.name === "Ada")?.model).toBe(
+        "opencode-go/mimo-v2.6-flash",
+      );
+
+      // Clear sends null: back to the harness default, never an empty string.
+      await chip("opencode-go/mimo-v2.6-flash").click();
+      await row.getByRole("button", { name: "Clear model for Ada", exact: true }).click();
+      await chip("default").waitFor({ state: "visible", timeout: 10_000 });
+      const afterClear = (await (
+        await page.request.get(`http://localhost:${PORT_ORCHESTRATOR}/api/v0/agents`)
+      ).json()) as { agents?: Array<{ name?: string; model?: string | null }> };
+      expect(afterClear.agents?.find((a) => a.name === "Ada")?.model).toBeNull();
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
   it("an unconnected seed shows no chat badge, and clicking nothing invents no chat", async () => {
     const { page, posts } = await open(seeded);
     try {

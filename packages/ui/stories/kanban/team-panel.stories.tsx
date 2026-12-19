@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { expectNoA11yViolations } from "../a11y";
 import { TeamPanel } from "../../src";
 import { themeDecorator } from "../../.storybook/ThemeDecorator";
@@ -23,6 +23,7 @@ const agents = [
     role: "orchestrator" as const,
     harness: "pi" as const,
     harnessVersion: "1.4.0",
+    model: "opencode-go/mimo-v2.6-flash" as string | null,
     notify: true,
     settings: {},
     createdAt: "2026-12-12T00:00:00.000Z",
@@ -35,6 +36,7 @@ const agents = [
     role: "worker" as const,
     harness: "pi" as const,
     harnessVersion: null,
+    model: null as string | null,
     notify: false,
     settings: {},
     createdAt: "2026-12-12T00:00:00.000Z",
@@ -58,6 +60,7 @@ const meta: Meta<typeof TeamPanel> = {
     onPromote: noop,
     onRemove: noop,
     onToggleNotify: noop,
+    onSetModel: noop,
     onOpenChat: () => {},
     onClearRefusal: () => {},
     onClose: () => {},
@@ -117,6 +120,41 @@ export const FullTeam: Story = {
     await expect(alert).toHaveTextContent("LOCAL_TEAM_FULL");
     // Grandfathering: the rows stay LISTED; the cap refuses the next addition.
     await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+  },
+};
+
+/**
+ * The per-agent model field: the row shows the model spec or `default` and
+ * reveals an inline editor on click. Deterministic (no focus kept after the
+ * click), and axe-clean like every story.
+ */
+export const ModelField: Story = {
+  args: {
+    onSetModel: fn(async () => true),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // Ada carries a model; Bo has none and reads `default`.
+    await expect(
+      canvas.getByRole("button", { name: "Model for Ada: opencode-go/mimo-v2.6-flash" }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "Model for Bo: default" }),
+    ).toBeInTheDocument();
+
+    // The row reveals an inline editor; Set sends the trimmed model.
+    await userEvent.click(canvas.getByRole("button", { name: "Model for Bo: default" }));
+    const input = canvas.getByLabelText("Model for Bo");
+    await userEvent.type(input, "opencode-go/deepseek-v4.1-flash");
+    await userEvent.click(canvas.getByRole("button", { name: "Set model for Bo" }));
+    await expect(args.onSetModel).toHaveBeenCalledWith(
+      "a2",
+      "opencode-go/deepseek-v4.1-flash",
+    );
+    // Success closes the editor.
+    await expect(canvas.queryByLabelText("Model for Bo")).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await expectNoA11yViolations(canvasElement);
   },
 };
 

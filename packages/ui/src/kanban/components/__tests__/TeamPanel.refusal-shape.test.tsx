@@ -44,6 +44,7 @@ const agent: TeamAgent = {
   role: "orchestrator",
   harness: "pi",
   harnessVersion: null,
+  model: null,
   notify: true,
   settings: {},
   createdAt: "2026-12-12T00:00:00.000Z",

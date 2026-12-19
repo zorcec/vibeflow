@@ -30,6 +30,7 @@ function agent(over: Partial<TeamAgent> & { id: string; name: string }): TeamAge
     role: "worker",
     harness: "pi",
     harnessVersion: null,
+    model: null,
     notify: false,
     settings: {},
     createdAt: "2026-12-12T00:00:00.000Z",
@@ -54,6 +55,7 @@ interface Overrides {
   onPromote?: (agentId: string) => Promise<boolean>;
   onRemove?: (agentId: string) => Promise<boolean>;
   onToggleNotify?: (agentId: string, notify: boolean) => Promise<boolean>;
+  onSetModel?: (agentId: string, model: string | null) => Promise<boolean>;
   adSlot?: React.ReactNode;
 }
 
@@ -67,6 +69,7 @@ function renderPanel(over: Overrides = {}) {
     onPromote: over.onPromote ?? vi.fn(async () => true),
     onRemove: over.onRemove ?? vi.fn(async () => true),
     onToggleNotify: over.onToggleNotify ?? vi.fn(async () => true),
+    onSetModel: over.onSetModel ?? vi.fn(async () => true),
     onOpenChat: vi.fn(),
     onClearRefusal: vi.fn(),
     onClose: vi.fn(),
@@ -204,22 +207,123 @@ describe("TeamPanel — minimal rows, not cards", () => {
   it("keeps every action in one non-shrinking icon group and never squeezes the name", () => {
     renderPanel();
     const row = rowFor("ProbeWorker");
-    // chat, notify (switch), promote, remove.
+    // The model chip is its own affordance on the row (not one of the four
+    // icons): chat, notify (switch), promote, remove stay in one group.
+    const modelChip = within(row).getByRole("button", {
+      name: "Model for ProbeWorker: default",
+    });
     const actions = [
       ...within(row).getAllByRole("button"),
       within(row).getByRole("switch"),
-    ];
+    ].filter((element) => element !== modelChip);
     expect(actions).toHaveLength(4);
     const group = actions[0]?.parentElement as HTMLElement;
     for (const action of actions) {
       expect(action.parentElement).toBe(group);
     }
     expect(group.style.flexShrink).toBe("0");
+    expect(modelChip.parentElement).toBe(row);
 
     // The identifier is the only shrinkable child, with ellipsis overflow.
     const nameSpan = within(row).getByText("ProbeWorker");
     expect(nameSpan.style.minWidth).toBe("0px");
     expect(nameSpan.style.textOverflow).toBe("ellipsis");
+  });
+});
+
+describe("TeamPanel — the per-agent model field", () => {
+  it("shows the model spec when set and 'default' when the row carries none", () => {
+    renderPanel({
+      agents: [
+        agent({ id: "a1", name: "Ada", role: "orchestrator", model: "opencode-go/mimo-v2.6-flash" }),
+        agent({ id: "a2", name: "Bo", model: null }),
+      ],
+      orchestrator: "Ada",
+    });
+    expect(
+      within(rowFor("Ada")).getByRole("button", {
+        name: "Model for Ada: opencode-go/mimo-v2.6-flash",
+      }).textContent,
+    ).toBe("opencode-go/mimo-v2.6-flash");
+    expect(
+      within(rowFor("Bo")).getByRole("button", { name: "Model for Bo: default" }).textContent,
+    ).toBe("default");
+  });
+
+  it("reveals an inline editor on the row, sets the trimmed model, and closes on success", async () => {
+    const user = userEvent.setup();
+    const onSetModel = vi.fn(async () => true);
+    renderPanel({ onSetModel });
+
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", {
+        name: "Model for ProbeWorker: default",
+      }),
+    );
+    const editor = rowFor("ProbeWorker").querySelector('[data-model-editor="ProbeWorker"]');
+    expect(editor).not.toBeNull();
+    const input = within(rowFor("ProbeWorker")).getByLabelText("Model for ProbeWorker");
+    await user.type(input, "  provider/id:max  ");
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", { name: "Set model for ProbeWorker" }),
+    );
+
+    expect(onSetModel).toHaveBeenCalledWith("a2", "provider/id:max");
+    expect(rowFor("ProbeWorker").querySelector('[data-model-editor="ProbeWorker"]')).toBeNull();
+  });
+
+  it("Clear sends null (harness default) and closes on success", async () => {
+    const user = userEvent.setup();
+    const onSetModel = vi.fn(async () => true);
+    renderPanel({
+      onSetModel,
+      agents: [agent({ id: "a2", name: "ProbeWorker", model: "provider/id" })],
+    });
+
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", {
+        name: "Model for ProbeWorker: provider/id",
+      }),
+    );
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", { name: "Clear model for ProbeWorker" }),
+    );
+
+    expect(onSetModel).toHaveBeenCalledWith("a2", null);
+    expect(rowFor("ProbeWorker").querySelector('[data-model-editor="ProbeWorker"]')).toBeNull();
+  });
+
+  it("keeps the editor open when the board refuses the model, and renders AGENT_MODEL_INVALID", async () => {
+    const user = userEvent.setup();
+    const onSetModel = vi.fn(async () => false);
+    renderPanel({
+      onSetModel,
+      refusal: {
+        code: "AGENT_MODEL_INVALID",
+        message:
+          "A model cannot contain whitespace inside — write one token (provider/id, optionally :<thinking>).",
+      },
+    });
+
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", {
+        name: "Model for ProbeWorker: default",
+      }),
+    );
+    const input = within(rowFor("ProbeWorker")).getByLabelText("Model for ProbeWorker");
+    await user.type(input, "two tokens");
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", { name: "Set model for ProbeWorker" }),
+    );
+
+    expect(onSetModel).toHaveBeenCalledWith("a2", "two tokens");
+    // The refusal surface shows the named code and the board's sentence.
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("AGENT_MODEL_INVALID");
+    expect(alert.textContent).toContain("A model cannot contain whitespace inside");
+    // A refusal keeps the editor open with what was typed so it can be fixed.
+    expect(rowFor("ProbeWorker").querySelector('[data-model-editor="ProbeWorker"]')).not.toBeNull();
+    expect((input as HTMLInputElement).value).toBe("two tokens");
   });
 });
 

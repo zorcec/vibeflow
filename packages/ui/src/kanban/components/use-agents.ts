@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The board's agent list, with the four acts the Team panel offers
+ * The board's agent list, with the acts the Team panel offers
  * (ADR-0009; tickets plzvokfp, mdih5iqhx). Shared with the panel (ADR-0008
  * item 6; ticket qns74pma): the local board and the hosted board read the SAME
  * endpoint and therefore use the same hook.
@@ -25,6 +25,12 @@ export interface TeamAgent {
   role: "orchestrator" | "worker";
   harness: "pi" | "hosted" | "custom";
   harnessVersion: string | null;
+  /**
+   * The per-agent harness model override, derived from `settings.model` by the
+   * board on every read. `null` means "the harness default" — never absent and
+   * never a substituted default (the panel renders it as `default`).
+   */
+  model: string | null;
   notify: boolean;
   settings: Record<string, unknown>;
   createdAt: string;
@@ -86,6 +92,8 @@ export interface UseAgentsResult {
   promote: (agentId: string) => Promise<boolean>;
   remove: (agentId: string) => Promise<boolean>;
   setNotify: (agentId: string, notify: boolean) => Promise<boolean>;
+  /** Set (`string`) or clear (`null` → harness default) one agent's model. */
+  setModel: (agentId: string, model: string | null) => Promise<boolean>;
 }
 
 export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsResult {
@@ -214,6 +222,15 @@ export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsRes
     [act],
   );
 
+  const setModel = React.useCallback(
+    (agentId: string, model: string | null): Promise<boolean> =>
+      act(`/${encodeURIComponent(agentId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ model }),
+      }),
+    [act],
+  );
+
   return {
     agents,
     orchestrator,
@@ -225,5 +242,6 @@ export function useAgents({ endpoint, headers }: UseAgentsOptions): UseAgentsRes
     promote,
     remove,
     setNotify,
+    setModel,
   };
 }

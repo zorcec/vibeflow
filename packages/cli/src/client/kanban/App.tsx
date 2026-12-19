@@ -2198,6 +2198,7 @@ function BoardApp() {
           onPromote={agentsApi.promote}
           onRemove={agentsApi.remove}
           onToggleNotify={agentsApi.setNotify}
+          onSetModel={agentsApi.setModel}
           // The panel's chat button opens the SAME 1-1 chat the Watching row
           // does — one entry point, so the two cannot diverge.
           onOpenChat={(agentName) => void openAgentChatFor(agentName)}

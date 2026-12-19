@@ -63,6 +63,13 @@ export interface TeamPanelProps {
   onPromote: (agentId: string) => Promise<boolean>;
   onRemove: (agentId: string) => Promise<boolean>;
   onToggleNotify: (agentId: string, notify: boolean) => Promise<boolean>;
+  /**
+   * Set (or clear, with `null`) one agent's model override — the per-agent
+   * harness `--model`. Optional so a host that never wired the field still
+   * renders the minimal roster; both boards pass it, and the row then shows
+   * the model spec or `default` and opens an inline editor on click.
+   */
+  onSetModel?: (agentId: string, model: string | null) => Promise<boolean>;
   /** Open the 1-1 chat for a worker — the deliberate path, never a broadcast. */
   onOpenChat: (agentName: string) => void;
   /**
@@ -212,6 +219,48 @@ const actionStyle: React.CSSProperties = {
 };
 
 /**
+ * The model affordance: a tiny quiet chip that shows the override or `default`
+ * and opens the inline editor. Kept narrow (the row is one line in a 320px
+ * panel) — the full spec is in the tooltip and in the input when editing.
+ */
+const modelChipStyle: React.CSSProperties = {
+  flexShrink: 0,
+  maxWidth: 72,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  padding: "1px 4px",
+  borderRadius: 4,
+  border: "1px solid var(--t-border)",
+  background: "transparent",
+  color: "var(--t-text-muted)",
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  fontSize: 9.5,
+  lineHeight: 1.4,
+  cursor: "pointer",
+};
+
+/** The inline model editor sits under its row (flex-basis: 100%). */
+const modelInputStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  padding: "3px 6px",
+  borderRadius: 5,
+  border: "1px solid var(--t-border)",
+  background: "var(--t-bg, transparent)",
+  color: "var(--t-text)",
+  fontSize: 10.5,
+};
+
+const modelButtonStyle: React.CSSProperties = {
+  ...actionStyle,
+  width: "auto",
+  padding: "3px 7px",
+  border: "1px solid var(--t-border)",
+  fontSize: 10.5,
+};
+
+/**
  * Render a refusal as TEXT, whatever shape reached this component.
  *
  * `useAgents.readTeamRefusal` already narrows both fields to strings, so this
@@ -250,6 +299,10 @@ function sessionTitle(session: LiveSession): string | undefined {
 export function TeamPanel(props: TeamPanelProps): React.ReactElement {
   const [name, setName] = React.useState("");
   const [busy, setBusy] = React.useState<string | null>(null);
+  /** The row whose inline model editor is open (agent id), or null. */
+  const [modelEditing, setModelEditing] = React.useState<string | null>(null);
+  const [modelDraft, setModelDraft] = React.useState("");
+  const onSetModel = props.onSetModel;
 
   const run = async (key: string, act: () => Promise<boolean>): Promise<void> => {
     setBusy(key);
@@ -382,18 +435,20 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {props.agents.map((agent) => {
             const isOrchestrator = agent.role === "orchestrator";
+            const model = agent.model ?? null;
+            const editingModel = modelEditing === agent.id;
             return (
               <li
                 key={agent.id}
                 data-agent-row={agent.name}
                 title={
                   agent.harness !== undefined
-                    ? `${agent.harness}${agent.harnessVersion ? ` ${agent.harnessVersion}` : ""} · ${
-                        agent.notify ? "wakes on work" : "not woken"
-                      }`
+                    ? `${agent.harness}${agent.harnessVersion ? ` ${agent.harnessVersion}` : ""} · model ${
+                        model ?? "default"
+                      } · ${agent.notify ? "wakes on work" : "not woken"}`
                     : undefined
                 }
-                style={rowStyle}
+                style={editingModel ? { ...rowStyle, flexWrap: "wrap" } : rowStyle}
               >
                 <span
                   aria-hidden="true"
@@ -416,6 +471,32 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                   </span>
                 )}
                 <span style={presenceTextStyle}>{agent.live ? "online" : "offline"}</span>
+
+                {onSetModel && (
+                  <button
+                    type="button"
+                    data-agent-model={model ?? "default"}
+                    aria-label={`Model for ${agent.name}: ${model ?? "default"}`}
+                    aria-expanded={editingModel}
+                    title={
+                      model
+                        ? `Model: ${model} — click to edit or clear (cleared = harness default)`
+                        : "Model: default (the harness default) — click to set one"
+                    }
+                    disabled={busy !== null}
+                    onClick={() => {
+                      if (editingModel) {
+                        setModelEditing(null);
+                        return;
+                      }
+                      setModelDraft(model ?? "");
+                      setModelEditing(agent.id);
+                    }}
+                    style={modelChipStyle}
+                  >
+                    {model ?? "default"}
+                  </button>
+                )}
 
                 <div style={actionsStyle}>
                   <button
@@ -500,6 +581,74 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                     <Trash2 size={12} />
                   </button>
                 </div>
+
+                {editingModel && onSetModel && (
+                  <form
+                    data-model-editor={agent.name}
+                    aria-label={`Model editor for ${agent.name}`}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const draft = modelDraft.trim();
+                      const next = draft === "" ? null : draft;
+                      void run(`model:${agent.id}`, async () => {
+                        const ok = await onSetModel(agent.id, next);
+                        // A refusal keeps the editor open with what was typed:
+                        // the refusal banner shows the board's own words.
+                        if (ok) setModelEditing(null);
+                        return ok;
+                      });
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 4,
+                      flexBasis: "100%",
+                      marginTop: 2,
+                      paddingTop: 2,
+                    }}
+                  >
+                    <input
+                      value={modelDraft}
+                      onChange={(event) => setModelDraft(event.target.value)}
+                      placeholder="provider/model — empty = default"
+                      aria-label={`Model for ${agent.name}`}
+                      maxLength={120}
+                      style={modelInputStyle}
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy !== null}
+                      aria-label={`Set model for ${agent.name}`}
+                      style={modelButtonStyle}
+                    >
+                      Set
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      aria-label={`Clear model for ${agent.name}`}
+                      onClick={() =>
+                        void run(`model:${agent.id}`, async () => {
+                          const ok = await onSetModel(agent.id, null);
+                          if (ok) setModelEditing(null);
+                          return ok;
+                        })
+                      }
+                      style={modelButtonStyle}
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      aria-label={`Cancel model edit for ${agent.name}`}
+                      onClick={() => setModelEditing(null)}
+                      style={modelButtonStyle}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
               </li>
             );
           })}
