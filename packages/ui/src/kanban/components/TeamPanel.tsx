@@ -59,7 +59,6 @@ export interface TeamPanelProps {
   orchestrator: string | null;
   loading: boolean;
   refusal: TeamRefusal | null;
-  onAdd: (name: string) => Promise<boolean>;
   onPromote: (agentId: string) => Promise<boolean>;
   onRemove: (agentId: string) => Promise<boolean>;
   onToggleNotify: (agentId: string, notify: boolean) => Promise<boolean>;
@@ -306,20 +305,37 @@ function sessionTitle(session: LiveSession): string | undefined {
 }
 
 export function TeamPanel(props: TeamPanelProps): React.ReactElement {
-  const [name, setName] = React.useState("");
   const [busy, setBusy] = React.useState<string | null>(null);
   /** The row whose inline model editor is open (agent id), or null. */
   const [modelEditing, setModelEditing] = React.useState<string | null>(null);
   const [modelDraft, setModelDraft] = React.useState("");
   const onSetModel = props.onSetModel;
+  const panelRef = React.useRef<HTMLDivElement>(null);
+
+  // Outside-click close (owner ticket ejd4n3bochyz5blb0vzwp9aw, 2026-12-20):
+  // mousedown, not click — the press must be handled before anything it
+  // triggers re-reads state. The header Team toggle (#btn-team-panel, same id
+  // on both boards) sits OUTSIDE the panel but toggles on `click`: closing on
+  // its mousedown would let that click re-open the panel (bounce), so its
+  // presses are ignored — impact: both boards dismiss on any press outside.
+  React.useEffect(() => {
+    const onDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (panelRef.current?.contains(target) === true) return;
+      if (target.closest("#btn-team-panel") !== null) return;
+      props.onClose();
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [props]);
 
   const run = async (key: string, act: () => Promise<boolean>): Promise<void> => {
     setBusy(key);
     try {
-      const ok = await act();
-      // A successful ADD clears the box; a refusal keeps what was typed, because
-      // the fix is usually one character in that same name.
-      if (ok && key === "add") setName("");
+      // A refusal leaves the editor open with what was typed: the banner shows
+      // the board's own words and the fix is usually one character away.
+      await act();
     } finally {
       setBusy(null);
     }
@@ -348,6 +364,7 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
     // and came under the stories' a11y gate). The panel is a floating panel, not
     // a modal — the board behind it stays usable, so no `aria-modal`.
     <div
+      ref={panelRef}
       id="team-panel"
       role="dialog"
       aria-label="Team"
@@ -746,47 +763,13 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
         </div>
       )}
 
-      <form
-        style={{ marginTop: 8, display: "flex", gap: 4 }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const trimmed = name.trim();
-          if (trimmed === "") return;
-          void run("add", () => props.onAdd(trimmed));
-        }}
-      >
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="name — it is the identifier"
-          aria-label="New agent name"
-          maxLength={64}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            padding: "4px 7px",
-            borderRadius: 6,
-            border: "1px solid var(--t-border)",
-            background: "var(--t-bg, transparent)",
-            color: "var(--t-text)",
-            fontSize: 11.5,
-          }}
-        />
-        <button
-          type="submit"
-          disabled={busy !== null || name.trim() === ""}
-          style={{
-            ...actionStyle,
-            width: "auto",
-            padding: "4px 9px",
-            border: "1px solid color-mix(in srgb, var(--t-agent) 30%, transparent)",
-            color: "var(--t-agent)",
-          }}
-        >
-          Add
-        </button>
-      </form>
-
+      {/*
+        NO ADD FORM (ticket odt4voc9wd858a0gx4g1fa2f): agents are created with
+        `vibeflow agents add --name <name>` — the MCP surface has no add-agent
+        tool, so the panel's name input duplicated the CLI write path. The
+        copyable command below (and in the empty state) is the ONLY discovery
+        path left, and it stays.
+      */}
       <p
         style={{
           margin: "6px 0 0",

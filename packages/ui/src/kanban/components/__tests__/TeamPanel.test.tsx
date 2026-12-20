@@ -6,10 +6,12 @@
  * Owner decision (2026-12-19): the panel is MINIMAL — agents as compact rows in
  * a narrow panel, not cards. The assertions cover:
  *
- *  - BEHAVIOUR the human drives: a successful Add clears the box, a REFUSED Add
- *    keeps what was typed (the fix is usually one character of that same name),
- *    and the board's named refusal (`AGENT_NAME_TAKEN`) is shown verbatim rather
- *    than replaced by "something went wrong";
+ *  - BEHAVIOUR the human drives: a REFUSED act keeps what was typed (the fix is
+ *    usually one character away) and the board's named refusal
+ *    (`AGENT_NAME_TAKEN`) is shown verbatim rather than replaced by "something
+ *    went wrong". There is NO add form (ticket odt4voc9wd858a0gx4g1fa2f) —
+ *    agents are created with `vibeflow agents add`, and the panel only renders
+ *    that command;
  *  - LAYOUT the browser measured: the row is one compact hairline-separated
  *    line (no card box), all icon actions live in one non-shrinking group, and
  *    the panel stays 320px wide. jsdom has no layout engine, so this pins the
@@ -51,7 +53,6 @@ interface Overrides {
   orchestrator?: string | null;
   refusal?: TeamRefusal | null;
   sessions?: readonly LiveSession[];
-  onAdd?: (name: string) => Promise<boolean>;
   onPromote?: (agentId: string) => Promise<boolean>;
   onRemove?: (agentId: string) => Promise<boolean>;
   onToggleNotify?: (agentId: string, notify: boolean) => Promise<boolean>;
@@ -65,7 +66,6 @@ function renderPanel(over: Overrides = {}) {
     orchestrator: over.orchestrator ?? "Ada",
     loading: false,
     refusal: over.refusal ?? null,
-    onAdd: over.onAdd ?? vi.fn(async () => true),
     onPromote: over.onPromote ?? vi.fn(async () => true),
     onRemove: over.onRemove ?? vi.fn(async () => true),
     onToggleNotify: over.onToggleNotify ?? vi.fn(async () => true),
@@ -174,41 +174,33 @@ describe("TeamPanel — what the panel shows", () => {
   });
 });
 
-describe("TeamPanel — the add form keeps or clears the typed name", () => {
-  it("adds the trimmed name and clears the box on success", async () => {
-    const user = userEvent.setup();
-    const onAdd = vi.fn(async () => true);
-    renderPanel({ onAdd });
-
-    const input = screen.getByLabelText("New agent name") as HTMLInputElement;
-    await user.type(input, "  ProbeAdded  ");
-    await user.click(screen.getByRole("button", { name: "Add" }));
-
-    expect(onAdd).toHaveBeenCalledWith("ProbeAdded");
-    expect(input.value).toBe("");
+/**
+ * The CLI is the ONLY door that adds an agent (ticket odt4voc9wd858a0gx4g1fa2f):
+ * the panel's name input + Add button duplicated `vibeflow agents add` and the
+ * MCP surface has no add-agent tool, so the UI door was removed. What must stay
+ * is pinned here: no name box anywhere, and the copyable command — now the only
+ * discovery path — in the empty state.
+ */
+describe("TeamPanel — the CLI is the only way to add an agent", () => {
+  it("offers NO name input and NO Add button anywhere in the panel", () => {
+    renderPanel();
+    const panel = screen.getByRole("dialog", { name: "Team" });
+    expect(within(panel).queryByLabelText("New agent name")).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Add" })).toBeNull();
+    // The roster's own acts are untouched: chat, notify, promote, remove, model.
+    expect(within(rowFor("ProbeWorker")).queryByRole("button", { name: "Chat with ProbeWorker" })).not.toBeNull();
+    expect(within(rowFor("ProbeWorker")).queryByRole("switch")).not.toBeNull();
+    expect(within(rowFor("ProbeWorker")).queryByRole("button", { name: /^Promote/ })).not.toBeNull();
+    expect(within(rowFor("ProbeWorker")).queryByRole("button", { name: "Remove ProbeWorker" })).not.toBeNull();
+    expect(within(rowFor("ProbeWorker")).queryByRole("button", { name: "Model for ProbeWorker: default" })).not.toBeNull();
   });
 
-  it("KEEPS the typed name when the board refuses it", async () => {
-    const user = userEvent.setup();
-    const onAdd = vi.fn(async () => false);
-    renderPanel({ onAdd });
-
-    const input = screen.getByLabelText("New agent name") as HTMLInputElement;
-    await user.type(input, "Ada");
-    await user.click(screen.getByRole("button", { name: "Add" }));
-
-    expect(onAdd).toHaveBeenCalledWith("Ada");
-    expect(input.value).toBe("Ada");
-  });
-
-  it("does not call onAdd for a blank name", async () => {
-    const user = userEvent.setup();
-    const onAdd = vi.fn(async () => true);
-    renderPanel({ onAdd });
-
-    await user.type(screen.getByLabelText("New agent name"), "   ");
-    await user.click(screen.getByRole("button", { name: "Add" }));
-    expect(onAdd).not.toHaveBeenCalled();
+  it("shows the copyable `vibeflow agents add` command in the empty state", () => {
+    renderPanel({ agents: [] });
+    expect(screen.getByText("No agents yet.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Copy: vibeflow agents add --name <name>" }),
+    ).toBeTruthy();
   });
 });
 

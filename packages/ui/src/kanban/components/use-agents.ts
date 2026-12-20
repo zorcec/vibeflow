@@ -104,7 +104,6 @@ export interface UseAgentsResult {
   refusal: TeamRefusal | null;
   clearRefusal: () => void;
   refresh: () => Promise<void>;
-  add: (name: string) => Promise<boolean>;
   promote: (agentId: string) => Promise<boolean>;
   remove: (agentId: string) => Promise<boolean>;
   setNotify: (agentId: string, notify: boolean) => Promise<boolean>;
@@ -205,7 +204,8 @@ export function useAgents({
 
   /**
    * Run one mutation and re-read. Returns whether it succeeded so the panel can
-   * keep its form open on a refusal (a name that is taken must not clear the box).
+   * keep its editor open on a refusal (a model that is invalid must not clear
+   * the box).
    */
   const act = React.useCallback(
     async (path: string, init: RequestInit): Promise<boolean> => {
@@ -231,12 +231,6 @@ export function useAgents({
       }
     },
     [request, refresh],
-  );
-
-  const add = React.useCallback(
-    (name: string): Promise<boolean> =>
-      act("", { method: "POST", body: JSON.stringify({ name }) }),
-    [act],
   );
 
   const promote = React.useCallback(
@@ -279,7 +273,6 @@ export function useAgents({
     refusal,
     clearRefusal: React.useCallback(() => setRefusal(null), []),
     refresh,
-    add,
     promote,
     remove,
     setNotify,

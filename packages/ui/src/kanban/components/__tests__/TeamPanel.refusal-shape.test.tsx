@@ -52,7 +52,7 @@ const agent: TeamAgent = {
   live: false,
 };
 
-/** A fetch whose GET lists one agent and whose POST refuses with `refusal`. */
+/** A fetch whose GET lists one agent and whose PATCH refuses with `refusal`. */
 function stubFetch(refusal: unknown): void {
   vi.stubGlobal(
     "fetch",
@@ -94,7 +94,6 @@ function renderPanel(refusal: unknown): void {
       orchestrator={agent.name}
       loading={false}
       refusal={refusal as never}
-      onAdd={vi.fn(async () => false)}
       onPromote={vi.fn(async () => true)}
       onRemove={vi.fn(async () => true)}
       onToggleNotify={vi.fn(async () => true)}
@@ -115,7 +114,7 @@ describe("useAgents keeps a refusal readable", () => {
     });
     const hook = renderAgentsHook();
     await act(async () => {
-      await hook.current().add("Ada");
+      await hook.current().promote("a1");
     });
 
     const refusal = hook.current().refusal;
@@ -133,7 +132,7 @@ describe("useAgents keeps a refusal readable", () => {
     });
     const hook = renderAgentsHook();
     await act(async () => {
-      await hook.current().add("Ada");
+      await hook.current().promote("a1");
     });
 
     const refusal = hook.current().refusal;
@@ -145,7 +144,7 @@ describe("useAgents keeps a refusal readable", () => {
     stubFetch({ error: { nothing: "useful" }, code: 42 });
     const hook = renderAgentsHook();
     await act(async () => {
-      await hook.current().add("Ada");
+      await hook.current().promote("a1");
     });
 
     const refusal = hook.current().refusal;

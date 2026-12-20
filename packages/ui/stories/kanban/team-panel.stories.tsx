@@ -58,7 +58,6 @@ const meta: Meta<typeof TeamPanel> = {
     orchestrator: "Ada",
     loading: false,
     refusal: null,
-    onAdd: noop,
     onPromote: noop,
     onRemove: noop,
     onToggleNotify: noop,

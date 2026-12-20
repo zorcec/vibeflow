@@ -2193,7 +2193,6 @@ function BoardApp() {
           orchestrator={agentsApi.orchestrator}
           loading={agentsApi.loading}
           refusal={agentsApi.refusal}
-          onAdd={agentsApi.add}
           onPromote={agentsApi.promote}
           onRemove={agentsApi.remove}
           onToggleNotify={agentsApi.setNotify}
