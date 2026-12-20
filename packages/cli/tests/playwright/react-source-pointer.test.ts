@@ -144,6 +144,8 @@ async function waitForShadowRoot(page: Page): Promise<void> {
 interface SavedTask {
   id: string;
   title: string;
+  selector?: string;
+  cssSelector?: string;
   file?: string;
   line?: number;
   col?: number;
@@ -314,6 +316,8 @@ describe("React source pointer — line numbers persisted in task files", () => 
     const submitTask = await waitForSavedTask(tempDir, "Fix submit button styling");
     expect(submitTask).toBeDefined();
 
+    expect(submitTask?.selector).toBe("/src/components/SubmitButton.tsx:42");
+    expect(submitTask?.cssSelector).toBe("#submit-btn");
     expect(submitTask?.file).toBe("/src/components/SubmitButton.tsx");
     expect(submitTask?.line).toBe(42);
     expect(submitTask?.col).toBe(7);
