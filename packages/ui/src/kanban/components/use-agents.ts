@@ -31,6 +31,17 @@ export interface TeamAgent {
    * never a substituted default (the panel renders it as `default`).
    */
   model: string | null;
+  /**
+   * The stored BOARD filter (`settings.notify.filter`), derived by the server
+   * on every read — `null` when the row stores none, never a substituted
+   * default (P3-2). The panel renders THIS and nothing else: the effective
+   * filter is the server's own ladder (`--filter-*` flags > filter files >
+   * this row > shipped default) and is never resolved in the browser.
+   *
+   * Optional like `status`: a board that predates the field answers without it
+   * and the panel reads that as "no filter stored".
+   */
+  notificationFilter?: TeamNotificationFilter | null;
   notify: boolean;
   settings: Record<string, unknown>;
   createdAt: string;
@@ -48,6 +59,13 @@ export interface TeamRefusal {
   code: string;
   message: string;
 }
+
+/**
+ * One agent's stored notification filter as the wire carries it: dimension →
+ * token or OR-list of tokens. `null` means "the board said nothing" — never a
+ * substituted default, because the follower needs to tell those apart.
+ */
+export type TeamNotificationFilter = Record<string, string | string[]>;
 
 /**
  * Read the board's refusal into `{ code, message }` — STRINGS, always.
@@ -109,6 +127,15 @@ export interface UseAgentsResult {
   setNotify: (agentId: string, notify: boolean) => Promise<boolean>;
   /** Set (`string`) or clear (`null` → harness default) one agent's model. */
   setModel: (agentId: string, model: string | null) => Promise<boolean>;
+  /**
+   * Write (or, with `null`, clear) one agent's stored board filter. The
+   * answer is the server's own read-back, never a client-side resolution of
+   * the effective filter.
+   */
+  setNotificationFilter: (
+    agentId: string,
+    filter: TeamNotificationFilter | null,
+  ) => Promise<boolean>;
 }
 
 export function useAgents({
@@ -266,6 +293,24 @@ export function useAgents({
     [act],
   );
 
+  /**
+   * Write (or, with `null`, clear) the row's board filter — ONE wire field on
+   * BOTH boards. The local PATCH learned `notificationFilter` for this
+   * (ticket d7hb4f5i) precisely because `settings: { notify: { filter } }`
+   * replaces the whole settings blob on both surfaces and would erase
+   * `settings.model`; this field is the only spelling that deep-merges.
+   * The answer is the server's own read-back (`refresh` below), never a
+   * client-side tally.
+   */
+  const setNotificationFilter = React.useCallback(
+    (agentId: string, filter: TeamNotificationFilter | null): Promise<boolean> =>
+      act(`/${encodeURIComponent(agentId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ notificationFilter: filter }),
+      }),
+    [act],
+  );
+
   return {
     agents,
     orchestrator,
@@ -277,5 +322,6 @@ export function useAgents({
     remove,
     setNotify,
     setModel,
+    setNotificationFilter,
   };
 }

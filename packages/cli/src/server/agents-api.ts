@@ -29,7 +29,16 @@ import {
   serializeAgentRow,
   updateAgentSchema,
   type ListAgentsResponse,
+  type UpdateAgentInput,
 } from "@vibeflow-tools/shared";
+import {
+  NOTIFICATION_FILTER_ERROR_CODE,
+  NOTIFICATION_FILTER_FIELD,
+  NOTIFICATION_FILTER_SETTINGS_PATH,
+  NotificationFilterError,
+  parseNotificationFilter,
+  writeNotificationFilterIntoSettings,
+} from "../core/agents/notification-filter.js";
 import {
   AgentRegistryError,
   addAgent,
@@ -161,20 +170,100 @@ export function createAgentRoutes(projectDir: string): AgentRoutes {
   };
 
   const patchAgent = (req: express.Request, res: express.Response): void => {
-    const parsed = updateAgentSchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      refuse(res, 422, "INVALID_AGENT", parsed.error.issues[0]?.message ?? "Invalid agent");
+    // Read the body ONCE. The shared update schema has no `notificationFilter`
+    // (it is this surface's own field, the local twin of the hosted one), so the
+    // filter is taken out first and the rest is validated when anything is left
+    // — a filter-only body would otherwise fail the schema's `Nothing to update.`
+    const raw: unknown = req.body ?? {};
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      refuse(res, 422, "INVALID_AGENT", "Body must be a JSON object.");
       return;
     }
+    const body = raw as Record<string, unknown>;
+    const hasFilterField = Object.prototype.hasOwnProperty.call(
+      body,
+      NOTIFICATION_FILTER_FIELD,
+    );
+    const rest: Record<string, unknown> = { ...body };
+    delete rest[NOTIFICATION_FILTER_FIELD];
+    if (!hasFilterField && Object.keys(rest).length === 0) {
+      refuse(res, 422, "INVALID_AGENT", "Nothing to update.");
+      return;
+    }
+    // Two spellings of one filter are refused, never resolved: whichever won,
+    // the other would have been silently ignored (the hosted route refuses the
+    // same pair, for the same reason).
+    const restSettings = rest.settings;
+    const restNotify =
+      typeof restSettings === "object" && restSettings !== null && !Array.isArray(restSettings)
+        ? (restSettings as Record<string, unknown>).notify
+        : undefined;
+    if (
+      hasFilterField &&
+      typeof restNotify === "object" &&
+      restNotify !== null &&
+      !Array.isArray(restNotify) &&
+      Object.prototype.hasOwnProperty.call(restNotify, "filter")
+    ) {
+      refuse(
+        res,
+        400,
+        NOTIFICATION_FILTER_ERROR_CODE,
+        `Send either ${NOTIFICATION_FILTER_SETTINGS_PATH} or ${NOTIFICATION_FILTER_FIELD} — not both. Two spellings of one filter would make one of them silently ignored.`,
+      );
+      return;
+    }
+
+    const patchData: UpdateAgentInput | null =
+      Object.keys(rest).length === 0
+        ? {}
+        : (() => {
+            const parsed = updateAgentSchema.safeParse(rest);
+            if (!parsed.success) {
+              refuse(res, 422, "INVALID_AGENT", parsed.error.issues[0]?.message ?? "Invalid agent");
+              return null;
+            }
+            return parsed.data;
+          })();
+    if (patchData === null) return;
+
     try {
+      const id = params(req);
+      const filter = hasFilterField
+        ? parseNotificationFilter(NOTIFICATION_FILTER_FIELD, body[NOTIFICATION_FILTER_FIELD])
+        : undefined;
+      // THE DEEP-MERGE (ticket d7hb4f5i): the filter is written into the row's
+      // OWN settings, so `settings.model` and every other key survive. A `settings`
+      // key in the same body keeps its historical FULL-REPLACE meaning — only
+      // this field merges, which is why the shared panel sends this one.
+      const patch: UpdateAgentInput =
+        filter === undefined
+          ? patchData
+          : {
+              ...patchData,
+              settings: writeNotificationFilterIntoSettings(
+                patchData.settings ?? findAgentById(projectDir, id)?.settings ?? {},
+                filter,
+              ),
+            };
+
       // A role change to orchestrator is a SWAP, not a field update — the same
-      // rule the hosted route enforces, in one write.
+      // rule the hosted route enforces, in one write. A filter sent WITH the
+      // promotion rides a second write right after the swap, so the field the
+      // caller sent is not silently dropped (hosted does it in one UPDATE).
+      const promoted = patch.role === "orchestrator" ? promoteAgent(projectDir, id) : null;
       const row =
-        parsed.data.role === "orchestrator"
-          ? promoteAgent(projectDir, params(req))
-          : updateAgent(projectDir, params(req), parsed.data);
+        promoted === null
+          ? updateAgent(projectDir, id, patch)
+          : filter === undefined
+            ? promoted
+            : updateAgent(projectDir, id, { settings: patch.settings ?? {} });
       res.json(serializeAgentRow(row, false));
     } catch (err) {
+      if (err instanceof NotificationFilterError) {
+        refuse(res, 400, err.code, err.message);
+        return;
+      }
       if (err instanceof AgentRegistryError) {
         refuseRegistryError(res, err);
         return;

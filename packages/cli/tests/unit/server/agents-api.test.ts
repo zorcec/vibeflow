@@ -374,3 +374,133 @@ describe("per-agent model on the local v0 route", () => {
     expect((post.out.body as { code: string }).code).toBe("AGENT_MODEL_INVALID");
   });
 });
+
+describe("PATCH notificationFilter — the local twin of the hosted field (d7hb4f5i)", () => {
+  /**
+   * A row carrying a model AND an unrelated settings key, so a write that
+   * REPLACED the blob would lose them both and the test could not pass by
+   * accident. This is the acceptance line the ticket's premise got wrong: the
+   * local PATCH accepts `settings`, but `settings` is a full replacement.
+   */
+  const seeded = (): { dir: string; id: string } => {
+    const dir = project();
+    const ada = addAgent(dir, {
+      name: "Ada",
+      settings: { model: "provider/id:max", timezone: "Europe/Zagreb" },
+    });
+    return { dir, id: ada.id };
+  };
+
+  it("stores the filter at settings.notify.filter by DEEP-MERGE — the model survives", () => {
+    const { dir, id } = seeded();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(
+      req({ notificationFilter: { type: ["task.comment"], status: "in-progress" } }, id),
+      res,
+    );
+    expect(out.status).toBe(200);
+    // The SERVER's own read-back, on the wire field both boards answer.
+    expect((out.body as { notificationFilter: unknown }).notificationFilter).toEqual({
+      type: ["task.comment"],
+      status: "in-progress",
+    });
+    expect((out.body as { model: unknown }).model).toBe("provider/id:max");
+    // `settings` was never sent as a whole, so nothing in it was replaced —
+    // the filter went INTO the existing blob.
+    expect(listAgents(dir)[0]?.settings).toEqual({
+      model: "provider/id:max",
+      timezone: "Europe/Zagreb",
+      notify: { filter: { type: ["task.comment"], status: "in-progress" } },
+    });
+  });
+
+  it("clearing ONE dimension leaves the model and the other dimensions intact", () => {
+    const { dir, id } = seeded();
+    const routes = createAgentRoutes(dir);
+    const set = fakeRes();
+    routes.patchAgent(
+      req({ notificationFilter: { type: "task.comment", status: "in-progress" } }, id),
+      set.res,
+    );
+    expect(set.out.status).toBe(200);
+
+    const cleared = fakeRes();
+    routes.patchAgent(req({ notificationFilter: { status: "in-progress" } }, id), cleared.res);
+    expect(cleared.out.status).toBe(200);
+    expect((cleared.out.body as { notificationFilter: unknown }).notificationFilter).toEqual({
+      status: "in-progress",
+    });
+    expect(listAgents(dir)[0]?.settings).toEqual({
+      model: "provider/id:max",
+      timezone: "Europe/Zagreb",
+      notify: { filter: { status: "in-progress" } },
+    });
+  });
+
+  it("clearing the LAST dimension answers null and still keeps the model", () => {
+    const { dir, id } = seeded();
+    const routes = createAgentRoutes(dir);
+    const set = fakeRes();
+    routes.patchAgent(req({ notificationFilter: { status: "in-progress" } }, id), set.res);
+    expect(set.out.status).toBe(200);
+
+    const cleared = fakeRes();
+    routes.patchAgent(req({ notificationFilter: null }, id), cleared.res);
+    expect(cleared.out.status).toBe(200);
+    expect((cleared.out.body as { notificationFilter: unknown }).notificationFilter).toBeNull();
+    // The key is REMOVED, not stored as null, and the rest of the blob is whole.
+    expect(listAgents(dir)[0]?.settings).toEqual({
+      model: "provider/id:max",
+      timezone: "Europe/Zagreb",
+    });
+  });
+
+  it("refuses an unknown dimension BY NAME — 400 INVALID_FILTER, nothing written", () => {
+    const { dir, id } = seeded();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ notificationFilter: { bogus: "x" } }, id), res);
+    expect(out.status).toBe(400);
+    expect((out.body as { code: string }).code).toBe("INVALID_FILTER");
+    expect(JSON.stringify(out.body)).toContain("unknown dimension");
+    expect(JSON.stringify(out.body)).toContain("bogus");
+    // The refusal names the accepted vocabulary, like the hosted route.
+    expect(JSON.stringify(out.body)).toContain("taskId");
+    expect(listAgents(dir)[0]?.settings).toEqual({
+      model: "provider/id:max",
+      timezone: "Europe/Zagreb",
+    });
+  });
+
+  it("refuses BOTH spellings of one filter in one body instead of picking a winner", () => {
+    const { dir, id } = seeded();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(
+      req(
+        {
+          settings: { notify: { filter: { status: "in-progress" } } },
+          notificationFilter: { status: "in-progress" },
+        },
+        id,
+      ),
+      res,
+    );
+    expect(out.status).toBe(400);
+    expect((out.body as { code: string }).code).toBe("INVALID_FILTER");
+    // NEITHER spelling was applied.
+    expect(listAgents(dir)[0]?.settings).toEqual({
+      model: "provider/id:max",
+      timezone: "Europe/Zagreb",
+    });
+  });
+
+  it("a filter-ONLY body is an update, not `Nothing to update.`", () => {
+    const { dir, id } = seeded();
+    const { res, out } = fakeRes();
+    createAgentRoutes(dir).patchAgent(req({ notificationFilter: { status: "todo" } }, id), res);
+    expect(out.status).toBe(200);
+    expect((out.body as { notificationFilter: unknown }).notificationFilter).toEqual({
+      status: "todo",
+    });
+    expect((out.body as { model: unknown }).model).toBe("provider/id:max");
+  });
+});

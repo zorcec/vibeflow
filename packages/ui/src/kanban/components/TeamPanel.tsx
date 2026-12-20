@@ -50,7 +50,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { TeamAgent, TeamRefusal } from "./use-agents";
+import type { TeamAgent, TeamNotificationFilter, TeamRefusal } from "./use-agents";
 import type { LiveSession } from "./use-live-sessions";
 
 export interface TeamPanelProps {
@@ -69,6 +69,18 @@ export interface TeamPanelProps {
    * the model spec or `default` and opens an inline editor on click.
    */
   onSetModel?: (agentId: string, model: string | null) => Promise<boolean>;
+  /**
+   * Set (or clear, with `null`) one agent's stored NOTIFICATION FILTER — the
+   * board rung of the follower's precedence ladder (`settings.notify.filter`,
+   * wire name `notificationFilter`). Optional for the same reason as
+   * `onSetModel`: a host that never wired the field still renders the minimal
+   * roster. Both boards pass it, and the row then shows the stored dimensions
+   * and opens an inline editor on click.
+   */
+  onSetNotificationFilter?: (
+    agentId: string,
+    filter: TeamNotificationFilter | null,
+  ) => Promise<boolean>;
   /** Open the 1-1 chat for a worker — the deliberate path, never a broadcast. */
   onOpenChat: (agentName: string) => void;
   /**
@@ -269,6 +281,49 @@ const modelButtonStyle: React.CSSProperties = {
 };
 
 /**
+ * The filter affordance — the model chip's quiet shape, a touch wider because
+ * a dimension list is longer than a model spec. Ellipsised like the model: the
+ * FULL value lives in the tooltip, in the editor's `stored:` line and in the
+ * chip's aria-label.
+ */
+const filterChipStyle: React.CSSProperties = {
+  ...modelChipStyle,
+  maxWidth: 88,
+};
+
+/** The editor's own note lines — full width, never a second row of chrome. */
+const editorNoteStyle: React.CSSProperties = {
+  flexBasis: "100%",
+  margin: 0,
+  fontSize: 9.5,
+  lineHeight: 1.4,
+  color: "var(--t-text-faint)",
+};
+
+/** One dimension as the operator reads it — an OR-list joined by `|`. */
+function describeFilterValue(value: string | string[]): string {
+  return Array.isArray(value) ? value.join("|") : value;
+}
+
+/**
+ * The row's STORED filter as one compact line, or `no filter`.
+ *
+ * This is `notificationFilter` exactly as the server answered it. The panel
+ * NEVER resolves the effective filter (flags > filter files > this row >
+ * shipped default) — that ladder belongs to the server, and a browser that
+ * applied it would show a value the agent may not actually get.
+ */
+function describeNotificationFilter(
+  filter: TeamNotificationFilter | null | undefined,
+): string {
+  if (filter === null || filter === undefined) return "no filter";
+  const parts = Object.entries(filter).map(
+    ([dimension, value]) => `${dimension}=${describeFilterValue(value)}`,
+  );
+  return parts.length > 0 ? parts.join(", ") : "no filter";
+}
+
+/**
  * Render a refusal as TEXT, whatever shape reached this component.
  *
  * `useAgents.readTeamRefusal` already narrows both fields to strings, so this
@@ -309,7 +364,13 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
   /** The row whose inline model editor is open (agent id), or null. */
   const [modelEditing, setModelEditing] = React.useState<string | null>(null);
   const [modelDraft, setModelDraft] = React.useState("");
+  /** The row whose inline notification-filter editor is open, or null. */
+  const [filterEditing, setFilterEditing] = React.useState<string | null>(null);
+  const [filterDraft, setFilterDraft] = React.useState("");
+  /** Why the last draft was not sent — a note INSIDE the editor, never a panel. */
+  const [filterHint, setFilterHint] = React.useState<string | null>(null);
   const onSetModel = props.onSetModel;
+  const onSetNotificationFilter = props.onSetNotificationFilter;
   const panelRef = React.useRef<HTMLDivElement>(null);
 
   // Outside-click close (owner ticket ejd4n3bochyz5blb0vzwp9aw, 2026-12-20):
@@ -464,6 +525,8 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
             const status = agentStatus(agent);
             const model = agent.model ?? null;
             const editingModel = modelEditing === agent.id;
+            const filter = agent.notificationFilter ?? null;
+            const editingFilter = filterEditing === agent.id;
             return (
               <li
                 key={agent.id}
@@ -475,7 +538,9 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                       } · ${agent.notify ? "wakes on work" : "not woken"}`
                     : undefined
                 }
-                style={editingModel ? { ...rowStyle, flexWrap: "wrap" } : rowStyle}
+                style={
+                  editingModel || editingFilter ? { ...rowStyle, flexWrap: "wrap" } : rowStyle
+                }
               >
                 <span
                   aria-hidden="true"
@@ -531,6 +596,29 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                     style={modelChipStyle}
                   >
                     {model ?? "default"}
+                  </button>
+                )}
+
+                {onSetNotificationFilter && (
+                  <button
+                    type="button"
+                    data-agent-filter={describeNotificationFilter(filter)}
+                    aria-label={`Notification filter for ${agent.name}: ${describeNotificationFilter(filter)}`}
+                    aria-expanded={editingFilter}
+                    title={`Stored board filter: ${describeNotificationFilter(filter)} — click to set or clear one dimension. CLI flags / filter files override this row.`}
+                    disabled={busy !== null}
+                    onClick={() => {
+                      if (editingFilter) {
+                        setFilterEditing(null);
+                        return;
+                      }
+                      setFilterDraft("");
+                      setFilterHint(null);
+                      setFilterEditing(agent.id);
+                    }}
+                    style={filterChipStyle}
+                  >
+                    {describeNotificationFilter(filter)}
                   </button>
                 )}
 
@@ -683,6 +771,121 @@ export function TeamPanel(props: TeamPanelProps): React.ReactElement {
                     >
                       Cancel
                     </button>
+                  </form>
+                )}
+
+                {editingFilter && onSetNotificationFilter && (
+                  <form
+                    data-filter-editor={agent.name}
+                    aria-label={`Notification filter editor for ${agent.name}`}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const draft = filterDraft.trim();
+                      const equals = draft.indexOf("=");
+                      if (equals <= 0) {
+                        setFilterHint(
+                          "Use dim=value[,value] — or dim= to clear that one dimension.",
+                        );
+                        return;
+                      }
+                      const dimension = draft.slice(0, equals).trim();
+                      if (dimension === "") {
+                        setFilterHint("Name the dimension first — e.g. type=task.comment");
+                        return;
+                      }
+                      const values = draft
+                        .slice(equals + 1)
+                        .trim()
+                        .split(",")
+                        .map((value) => value.trim())
+                        .filter((value) => value !== "");
+                      // ONE dimension at a time, applied to the row's OWN stored
+                      // filter as the server last reported it — never to the
+                      // effective filter, which the panel does not compute.
+                      const next: TeamNotificationFilter = { ...(filter ?? {}) };
+                      if (values.length === 0) delete next[dimension];
+                      else next[dimension] = values;
+                      // Clearing the last dimension clears the whole row filter,
+                      // so the wire answers `null` instead of an empty object.
+                      const payload =
+                        Object.keys(next).length === 0 ? null : next;
+                      setFilterHint(null);
+                      void run(`filter:${agent.id}`, async () => {
+                        const ok = await onSetNotificationFilter(agent.id, payload);
+                        // A refusal keeps the editor open with what was typed —
+                        // the banner shows the board's own words (an unknown
+                        // dimension is refused BY NAME). A write keeps it open
+                        // too: the `stored:` line below is the server's own
+                        // read-back, refreshed by the same re-read every act
+                        // ends with, which is the whole point of this editor.
+                        if (ok) setFilterDraft("");
+                        return ok;
+                      });
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 4,
+                      flexWrap: "wrap",
+                      flexBasis: "100%",
+                      marginTop: 2,
+                      paddingTop: 2,
+                    }}
+                  >
+                    <span
+                      data-filter-stored={describeNotificationFilter(filter)}
+                      title="The row's stored filter, read back from the server"
+                      style={{
+                        flexBasis: "100%",
+                        fontSize: 10,
+                        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                        color: "var(--t-text-muted)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      stored: {describeNotificationFilter(filter)}
+                    </span>
+                    <input
+                      value={filterDraft}
+                      onChange={(event) => setFilterDraft(event.target.value)}
+                      placeholder="dim=value[,value] — dim= clears"
+                      aria-label={`Set one notification filter dimension for ${agent.name}`}
+                      maxLength={300}
+                      style={modelInputStyle}
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy !== null}
+                      aria-label={`Set notification filter dimension for ${agent.name}`}
+                      style={modelButtonStyle}
+                    >
+                      Set
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      aria-label={`Cancel notification filter edit for ${agent.name}`}
+                      onClick={() => {
+                        setFilterEditing(null);
+                        setFilterHint(null);
+                      }}
+                      style={modelButtonStyle}
+                    >
+                      Cancel
+                    </button>
+                    {filterHint !== null && (
+                      <p
+                        role="alert"
+                        style={{ ...editorNoteStyle, color: "var(--t-danger, #c0392b)" }}
+                      >
+                        {filterHint}
+                      </p>
+                    )}
+                    <p style={editorNoteStyle}>
+                      CLI flags / filter files override this row.
+                    </p>
                   </form>
                 )}
               </li>

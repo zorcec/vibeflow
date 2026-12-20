@@ -57,6 +57,10 @@ interface Overrides {
   onRemove?: (agentId: string) => Promise<boolean>;
   onToggleNotify?: (agentId: string, notify: boolean) => Promise<boolean>;
   onSetModel?: (agentId: string, model: string | null) => Promise<boolean>;
+  onSetNotificationFilter?: (
+    agentId: string,
+    filter: Record<string, string | string[]> | null,
+  ) => Promise<boolean>;
   adSlot?: React.ReactNode;
 }
 
@@ -70,6 +74,9 @@ function renderPanel(over: Overrides = {}) {
     onRemove: over.onRemove ?? vi.fn(async () => true),
     onToggleNotify: over.onToggleNotify ?? vi.fn(async () => true),
     onSetModel: over.onSetModel ?? vi.fn(async () => true),
+    // Both boards pass it, so the DEFAULT roster renders the chip — the layout
+    // contract below therefore sees the real row, not a stripped one.
+    onSetNotificationFilter: over.onSetNotificationFilter ?? vi.fn(async () => true),
     onOpenChat: vi.fn(),
     onClearRefusal: vi.fn(),
     onClose: vi.fn(),
@@ -222,15 +229,19 @@ describe("TeamPanel — minimal rows, not cards", () => {
   it("keeps every action in one non-shrinking icon group and never squeezes the name", () => {
     renderPanel();
     const row = rowFor("ProbeWorker");
-    // The model chip is its own affordance on the row (not one of the four
-    // icons): chat, notify (switch), promote, remove stay in one group.
+    // The model chip and the filter chip are their own affordances on the row
+    // (not among the four icons): chat, notify (switch), promote, remove stay
+    // in one group.
     const modelChip = within(row).getByRole("button", {
       name: "Model for ProbeWorker: default",
+    });
+    const filterChip = within(row).getByRole("button", {
+      name: "Notification filter for ProbeWorker: no filter",
     });
     const actions = [
       ...within(row).getAllByRole("button"),
       within(row).getByRole("switch"),
-    ].filter((element) => element !== modelChip);
+    ].filter((element) => element !== modelChip && element !== filterChip);
     expect(actions).toHaveLength(4);
     const group = actions[0]?.parentElement as HTMLElement;
     for (const action of actions) {
@@ -238,6 +249,7 @@ describe("TeamPanel — minimal rows, not cards", () => {
     }
     expect(group.style.flexShrink).toBe("0");
     expect(modelChip.parentElement).toBe(row);
+    expect(filterChip.parentElement).toBe(row);
 
     // The identifier is the only shrinkable child, with ellipsis overflow.
     const nameSpan = within(row).getByText("ProbeWorker");
@@ -339,6 +351,180 @@ describe("TeamPanel — the per-agent model field", () => {
     // A refusal keeps the editor open with what was typed so it can be fixed.
     expect(rowFor("ProbeWorker").querySelector('[data-model-editor="ProbeWorker"]')).not.toBeNull();
     expect((input as HTMLInputElement).value).toBe("two tokens");
+  });
+});
+
+describe("TeamPanel — the notification-filter editor (d7hb4f5i)", () => {
+  /** Open the inline editor on `name`'s row (the chip, by its aria-label prefix). */
+  const openEditor = async (
+    user: ReturnType<typeof userEvent.setup>,
+    name: string,
+  ): Promise<HTMLElement> => {
+    const row = rowFor(name);
+    await user.click(
+      within(row).getByRole("button", { name: new RegExp(`^Notification filter for ${name}`) }),
+    );
+    return row;
+  };
+
+  it("shows the row's stored filter on the chip and reads the SERVER's value back in the editor", async () => {
+    const user = userEvent.setup();
+    renderPanel({
+      agents: [
+        agent({
+          id: "a2",
+          name: "ProbeWorker",
+          notificationFilter: { type: ["task.comment"], status: "in-progress" },
+        }),
+      ],
+    });
+    const row = rowFor("ProbeWorker");
+    expect(
+      within(row).getByRole("button", {
+        name: "Notification filter for ProbeWorker: type=task.comment, status=in-progress",
+      }).textContent,
+    ).toBe("type=task.comment, status=in-progress");
+
+    await openEditor(user, "ProbeWorker");
+    const editor = row.querySelector('[data-filter-editor="ProbeWorker"]');
+    expect(editor).not.toBeNull();
+    // The stored value AS THE SERVER ANSWERED IT. The panel never resolves the
+    // effective filter — flags and filter files beat this row, and only the
+    // server owns that ladder.
+    expect(row.querySelector("[data-filter-stored]")?.textContent).toBe(
+      "stored: type=task.comment, status=in-progress",
+    );
+    // The one-line precedence hint the ticket asks for.
+    expect(editor?.textContent).toContain("CLI flags / filter files override this row.");
+  });
+
+  it("sets ONE dimension at a time, applied to the row's own stored filter", async () => {
+    const user = userEvent.setup();
+    const onSetNotificationFilter = vi.fn(async () => true);
+    renderPanel({
+      onSetNotificationFilter,
+      agents: [
+        agent({ id: "a2", name: "ProbeWorker", notificationFilter: { status: "in-progress" } }),
+      ],
+    });
+    await openEditor(user, "ProbeWorker");
+    const input = within(rowFor("ProbeWorker")).getByLabelText(
+      "Set one notification filter dimension for ProbeWorker",
+    );
+    await user.type(input, "type=task.comment,task.patch");
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", {
+        name: "Set notification filter dimension for ProbeWorker",
+      }),
+    );
+    // The OTHER dimension survives: one change touches one dimension.
+    expect(onSetNotificationFilter).toHaveBeenCalledWith("a2", {
+      status: "in-progress",
+      type: ["task.comment", "task.patch"],
+    });
+  });
+
+  it("`dim=` clears ONE dimension and leaves the rest of the stored filter", async () => {
+    const user = userEvent.setup();
+    const onSetNotificationFilter = vi.fn(async () => true);
+    renderPanel({
+      onSetNotificationFilter,
+      agents: [
+        agent({
+          id: "a2",
+          name: "ProbeWorker",
+          notificationFilter: { type: "task.comment", status: "in-progress" },
+        }),
+      ],
+    });
+    await openEditor(user, "ProbeWorker");
+    const input = within(rowFor("ProbeWorker")).getByLabelText(
+      "Set one notification filter dimension for ProbeWorker",
+    );
+    await user.type(input, "type=");
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", {
+        name: "Set notification filter dimension for ProbeWorker",
+      }),
+    );
+    expect(onSetNotificationFilter).toHaveBeenCalledWith("a2", { status: "in-progress" });
+  });
+
+  it("clearing the LAST dimension sends null, so the row answers null and not an empty object", async () => {
+    const user = userEvent.setup();
+    const onSetNotificationFilter = vi.fn(async () => true);
+    renderPanel({
+      onSetNotificationFilter,
+      agents: [
+        agent({ id: "a2", name: "ProbeWorker", notificationFilter: { type: "task.comment" } }),
+      ],
+    });
+    await openEditor(user, "ProbeWorker");
+    const input = within(rowFor("ProbeWorker")).getByLabelText(
+      "Set one notification filter dimension for ProbeWorker",
+    );
+    await user.type(input, "type=");
+    await user.click(
+      within(rowFor("ProbeWorker")).getByRole("button", {
+        name: "Set notification filter dimension for ProbeWorker",
+      }),
+    );
+    expect(onSetNotificationFilter).toHaveBeenCalledWith("a2", null);
+  });
+
+  it("keeps the editor open on a refusal and shows the board's own words", async () => {
+    const user = userEvent.setup();
+    const onSetNotificationFilter = vi.fn(async () => false);
+    renderPanel({
+      onSetNotificationFilter,
+      refusal: {
+        code: "INVALID_FILTER",
+        message:
+          'notificationFilter names an unknown dimension "bogus". A stored filter is refused rather than ignored.',
+      },
+    });
+    const row = rowFor("ProbeWorker");
+    await openEditor(user, "ProbeWorker");
+    const input = within(row).getByLabelText(
+      "Set one notification filter dimension for ProbeWorker",
+    );
+    await user.type(input, "bogus=x");
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Set notification filter dimension for ProbeWorker",
+      }),
+    );
+
+    expect(onSetNotificationFilter).toHaveBeenCalledWith("a2", { bogus: ["x"] });
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("INVALID_FILTER");
+    expect(alert.textContent).toContain('unknown dimension "bogus"');
+    // A refusal keeps the editor open with what was typed.
+    expect(row.querySelector('[data-filter-editor="ProbeWorker"]')).not.toBeNull();
+    expect((input as HTMLInputElement).value).toBe("bogus=x");
+  });
+
+  it("a draft with no `=` is never sent — the editor says how to write it", async () => {
+    const user = userEvent.setup();
+    const onSetNotificationFilter = vi.fn(async () => true);
+    renderPanel({ onSetNotificationFilter });
+    await openEditor(user, "ProbeWorker");
+    const row = rowFor("ProbeWorker");
+    const input = within(row).getByLabelText(
+      "Set one notification filter dimension for ProbeWorker",
+    );
+    await user.type(input, "type");
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Set notification filter dimension for ProbeWorker",
+      }),
+    );
+
+    expect(onSetNotificationFilter).not.toHaveBeenCalled();
+    const editor = row.querySelector('[data-filter-editor="ProbeWorker"]');
+    expect(editor?.textContent).toContain("Use dim=value[,value]");
+    // The precedence hint stays even while the input is being corrected.
+    expect(editor?.textContent).toContain("CLI flags / filter files override this row.");
   });
 });
 

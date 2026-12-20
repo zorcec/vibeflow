@@ -2197,6 +2197,9 @@ function BoardApp() {
           onRemove={agentsApi.remove}
           onToggleNotify={agentsApi.setNotify}
           onSetModel={agentsApi.setModel}
+          // The board rung of the follower's filter ladder — one wire field on
+          // both boards; the server's read-back is what the editor shows.
+          onSetNotificationFilter={agentsApi.setNotificationFilter}
           // The panel's chat button opens the SAME 1-1 chat the Watching row
           // does — one entry point, so the two cannot diverge.
           onOpenChat={(agentName) => void openAgentChatFor(agentName)}
