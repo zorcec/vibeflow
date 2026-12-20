@@ -142,13 +142,33 @@ export async function resolveAgentRoster(opts: {
     }
   }
 
+  // THE BOARD SCOPE (ticket at96t1kc0pqoakmuh0qn8zg1): every other hosted
+  // read resolves the board with `resolveBoardScope` first (the project
+  // pointer, else single-board auto-select, else a 2+ board refusal) and
+  // sends it as `X-Vibeflow-Scope`. Without it the header builder fell back to
+  // the CREDENTIAL's workspace id, which on a multi-board account is not the
+  // board — the server answered an empty roster and `agents list` claimed
+  // "No agents registered on this board". An explicit per-call `boardId`
+  // (MCP tool input) still wins.
+  let boardId = opts.boardId ?? null;
+  if (boardId === null) {
+    const { resolveBoardScope, BoardScopeRequiredError } = await import(
+      "../../auth/board-scope.js"
+    );
+    try {
+      boardId = await resolveBoardScope(null, opts.projectDir);
+    } catch (err) {
+      // 2+ boards and nothing selected: stay unscoped and let the server
+      // answer authoritatively (422 SCOPE_REQUIRED) — never guess a board.
+      if (!(err instanceof BoardScopeRequiredError)) throw err;
+      boardId = null;
+    }
+  }
+
   // Dynamic import: the saas client is the wire layer, and the roster module is
   // reached from operations that must not drag it in (same rule as assignments).
   const { fetchSaasAgents } = await import("../../saas/client.js");
-  const fetched = await fetchSaasAgents(
-    opts.projectDir,
-    opts.boardId ?? undefined,
-  );
+  const fetched = await fetchSaasAgents(opts.projectDir, boardId ?? undefined);
   if (!fetched.ok) {
     return {
       ok: false,

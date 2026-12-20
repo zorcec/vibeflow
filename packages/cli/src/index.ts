@@ -135,6 +135,7 @@ import {
 import { checkDecomposedChild } from "./core/agents/decompose.js";
 import { delegateTask } from "./core/operations.js";
 import { resolveLivePresence } from "./core/agents/presence.js";
+import { resolveAgentRoster } from "./core/agents/roster.js";
 import {
   agentRefusalCode,
   agentRefusalHint,
@@ -9702,6 +9703,89 @@ agentsCommand
         return;
       }
       const projectDir = target.projectDir;
+      // THE BOARD'S ROSTER, WHEN THE PROJECT IS ONLINE (ticket
+      // at96t1kc0pqoakmuh0qn8zg1): a hosted board's registry lives on the
+      // board, not in this checkout — `.vibeflow/agents/` is empty and the
+      // local listing below would answer "No agents registered on this board"
+      // for a board that has a team. Read it through the ONE roster helper the
+      // MCP `list_agents` tool uses (same rows, same board scope), then print
+      // it with the same table. A local project keeps the file listing
+      // untouched.
+      const roster = await resolveAgentRoster({ projectDir });
+      if (!roster.ok) {
+        outputEnvelope({
+          ok: false,
+          code: roster.error.code,
+          message: roster.error.message,
+          suggestion: roster.error.suggestion,
+          json: opts.json,
+        });
+        process.exitCode = ExitCode.GENERAL;
+        return;
+      }
+      if (roster.roster.source === "online") {
+        const onlineRows = roster.roster.agents;
+        const onlineFront = roster.roster.frontDoor;
+        if (opts.json) {
+          const onlineBackend = onlineBackendFields({
+            id: target.boardId,
+            apiUrl: getApiUrl(),
+          });
+          console.log(
+            JSON.stringify(
+              {
+                agents: onlineRows,
+                orchestrator: roster.roster.orchestrator,
+                frontDoor: onlineFront,
+                source: "online",
+                ...onlineBackend,
+                // The shared fields (id, apiUrl) plus which pointer answered.
+                board: {
+                  ...onlineBackend.board,
+                  projectDir: target.projectDir,
+                  source: target.source,
+                },
+              },
+              null,
+              2,
+            ),
+          );
+          return;
+        }
+        console.log(`Board: ${target.line}`);
+        console.log(`  ${onlineModeTag({ id: target.boardId })}`);
+        if (onlineRows.length === 0) {
+          console.log(
+            "No agents registered on this board.\n" +
+              "  Add one:  vibeflow agents add --name <name> [--role orchestrator]",
+          );
+          return;
+        }
+        const onlineLocalHarness = onlineRows.some(
+          (r) => harnessVersionLabel(r.harnessVersion) !== UNKNOWN_HARNESS_VERSION,
+        )
+          ? resolveHarnessVersion()
+          : null;
+        for (const row of onlineRows) {
+          const dot = row.live ? "●" : "○";
+          const role = row.role === "orchestrator" ? "  (orchestrator)" : "";
+          const notify = row.notify ? "" : "  · notifications off";
+          const harness = `  · ${row.harness} ${harnessVersionLabel(row.harnessVersion)}`;
+          const model = agentModelFromSettings(row.settings);
+          const modelPart = model === null ? "" : `  · model ${model}`;
+          const drift =
+            harnessVersionDrift(row.harnessVersion, onlineLocalHarness) === "drift"
+              ? `  · drift: this machine runs ${row.harness} ${harnessVersionLabel(onlineLocalHarness)}`
+              : "";
+          console.log(`  ${dot} ${row.name}${role}${harness}${modelPart}${drift}${notify}`);
+        }
+        console.log(
+          onlineFront
+            ? `\nFront door: ${onlineFront.name}`
+            : "\nFront door: none — the header shows no agent chip until one is chosen (the roster is the board's Team panel).",
+        );
+        return;
+      }
       const rows = listAgents(projectDir);
       // Presence is asked of whoever actually knows (ticket ys2l3vqv): the board
       // process answers first-hand, a CLI process asks the board. This is a READ,
