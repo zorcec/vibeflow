@@ -277,6 +277,11 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
       await team.click();
       const panel = page.locator("#team-panel");
       await panel.waitFor({ timeout: 10_000 });
+      // The panel paints its loading line ("Reading the board…") while the
+      // agents fetch is in flight; under a parallel suite that line can be on
+      // screen the instant the panel is visible. Wait for the roster to
+      // settle before reading it — the assertion below is unchanged.
+      await panel.getByText("No agents yet").waitFor({ state: "visible", timeout: 10_000 });
       // An EMPTY roster, named as empty — not a placeholder agent.
       expect(await panel.innerText()).toContain("No agents yet");
       expect(await page.locator("[aria-label^=\"Chat with \"]").count()).toBe(0);
