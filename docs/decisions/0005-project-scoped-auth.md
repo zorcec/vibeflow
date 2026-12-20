@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-25
 - Governed: `packages/cli/src/auth/`
+- Reviewed: 2026-12-20 (re-read after `auth logout` started resolving the enclosing project the same way as `resolveProjectAuth`, ticket jqo1ywl9m2g6yfrdd0bfnh69: logout now follows the 2026-12-10 walk-up instead of reading only the cwd's pointer, so it clears the credential for — and with `--unlink` removes — the nearest ancestor's pointer; resolution itself is unchanged)
 - Reviewed: 2026-12-13 (re-read after the legacy-token notice moved from stdout to stderr, ticket utmnjlcvwsv5ofyy51s6yu5b: the notice still names the retired `~/.vibeflow/token` and nothing reads it, so resolution is unchanged — only the stream the diagnostic uses, so `--json` stdout and the MCP stdio protocol stay clean)
 - Reviewed: 2026-12-10 (a subdirectory resolves to its ENCLOSING project, ticket jnvy30lo180ttvxklp0m9vai: `resolveProjectAuth(dir)` still reads a pointer and never an ambient token, but when `dir` itself holds none it now walks up like git and adopts the nearest ancestor's pointer + credential — the scope uncle changed: the resolved `projectDir` is that ancestor, so the board-scope header and the feed's board id follow it. Explicit flags and env vars still win, and a directory with no linked ancestor still resolves local)
 - Reviewed: 2026-11-27 (re-read after the push surfaces in `auth/login.ts` began stamping `X-Vibeflow-Agent`, ticket uge57p8j — that header names the caller's agent for echo suppression and never feeds `resolveProjectAuth`, so the decision is unchanged)
@@ -18,7 +19,7 @@ One `~/.vibeflow/token` flipped every project on the machine online. Resolution 
 
 `resolveProjectAuth(projectDir)` is the only resolution: repo pointer plus user-scoped credentials keyed by apiUrl. No pointer means local; a pointer without a credential refuses, never silent local.
 
-A directory INSIDE a linked project is part of that project: when `projectDir` holds no pointer of its own, resolution walks up to the nearest ancestor that does (2026-12-10, ticket jnvy30lo180ttvxklp0m9vai) and adopts BOTH its pointer and its project dir, so every downstream board-scoped read agrees. This refines "project-scoped" rather than weakening it: it still never falls back to a machine-global token.
+A directory INSIDE a linked project is part of that project: when `projectDir` holds no pointer of its own, resolution walks up to the nearest ancestor that does (2026-12-10, ticket jnvy30lo180ttvxklp0m9vai) and adopts BOTH its pointer and its project dir, so every downstream board-scoped read agrees. `auth logout` resolves its target the same way (2026-12-20, ticket jqo1ywl9m2g6yfrdd0bfnh69): the directory's own pointer, else the nearest ancestor's — default logout clears that pointer's credential, `--unlink` removes that pointer. This refines "project-scoped" rather than weakening it: it still never falls back to a machine-global token.
 
 ## What follows from it
 
