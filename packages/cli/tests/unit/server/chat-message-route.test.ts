@@ -209,38 +209,39 @@ describe("POST /api/notifications/message", () => {
 
   it("rate-limits one subscriber to a message per 5 s, then admits again", async () => {
     followAs("sub-spammer");
-    const first = await send(chatBody("first", "sub-spammer"));
-    expect(first.status).toBe(200);
+    // The limiter compares Date.now() (the wall clock) — drive it by hand.
+    // Sleeping past the window was flaky on a loaded host: even a 5 s sleep
+    // still answered 429 in the 5-lane pre-push / publish-dry-run runs. A
+    // stepped clock pins the exact boundaries and needs no sleep at all.
+    const base = Date.now();
+    let clockNow = base;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => clockNow);
+    try {
+      const first = await send(chatBody("first", "sub-spammer"));
+      expect(first.status).toBe(200);
 
-    const second = await send(chatBody("second", "sub-spammer"));
-    expect(second.status).toBe(429);
-    const body = (await second.json()) as {
-      code: string;
-      details?: { retryAfterMs?: number };
-    };
-    expect(body.code).toBe("RATE_LIMITED");
-    const retryAfterMs = body.details?.retryAfterMs ?? 0;
-    expect(retryAfterMs).toBeGreaterThan(0);
-    expect(retryAfterMs).toBeLessThanOrEqual(CHAT_RATE_LIMIT_MS);
+      clockNow = base + 1_000; // 1 s later — inside the 5 s window
+      const second = await send(chatBody("second", "sub-spammer"));
+      expect(second.status).toBe(429);
+      const body = (await second.json()) as {
+        code: string;
+        details?: { retryAfterMs?: number };
+      };
+      expect(body.code).toBe("RATE_LIMITED");
+      const retryAfterMs = body.details?.retryAfterMs ?? 0;
+      expect(retryAfterMs).toBeGreaterThan(0);
+      expect(retryAfterMs).toBeLessThanOrEqual(CHAT_RATE_LIMIT_MS);
 
-    // The window is measured on the server's wall clock (Date.now() stamped at
-    // request time) while this test sleeps on the monotonic timer; a loaded
-    // host can slew the wall clock, so a 5001 ms sleep once still answered 429
-    // in the 5-lane pre-push / dry-run runs. Wait out the server's own
-    // retryAfterMs with a margin and re-ask if the clock stepped — the window
-    // itself stays pinned by the 429 above and by the admit below.
-    let third = second;
-    let waitMs = retryAfterMs + 250;
-    for (let attempt = 0; attempt < 4 && third.status === 429; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, waitMs));
-      third = await send(chatBody("third", "sub-spammer"));
-      waitMs = 500;
+      clockNow = base + 1_000 + CHAT_RATE_LIMIT_MS; // past the window
+      const third = await send(chatBody("third", "sub-spammer"));
+      expect(third.status).toBe(200);
+    } finally {
+      clock.mockRestore();
     }
-    expect(third.status).toBe(200);
 
     // Only the two admitted sends became comments — the 429 was not stored.
     expect(await commentsOnTask()).toHaveLength(2);
-  }, 30_000);
+  }, 20_000);
 
   it("a FAILED write does not consume the sender's 5 s budget", async () => {
     followAs("sub-flaky");
