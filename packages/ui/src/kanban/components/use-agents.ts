@@ -209,16 +209,28 @@ export function useAgents({
     }
   }, [request]);
 
+  const hydratedRef = React.useRef(false);
+
   React.useEffect(() => {
+    // READ ONCE ON MOUNT EVEN WHEN THE PANEL IS CLOSED (ticket
+    // k7d4lf89fn9qaskd7b7cz4mv): the header's "Team N" count is this roster, and
+    // it read 0 until the panel was opened because `enabled: false` returned
+    // before any read. The idle invariant is about POLLING — no timer runs while
+    // the panel is closed (the stage idle spec pins zero requests in a 30 s
+    // window after the board settles, and this one read lands with the
+    // board's own first paint).
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      void refresh();
+    } else if (enabled) {
+      // Opening the panel reads immediately; closing it never triggers a read.
+      void refresh();
+    }
     if (!enabled) {
-      // Closed panel: read nothing and poll nothing. The idle board must make
-      // ZERO requests (stage-board-idle spec); the header chip has its own
-      // mount+focus read and never runs a timer either.
       setLoading(false);
       return;
     }
     setLoading(true);
-    void refresh();
     // Presence flips while the panel is open (a killed harness turns
     // unavailable). Refresh the same roster gently ONLY while the panel is
     // open; state is replaced only when the answer differs, so no per-heartbeat

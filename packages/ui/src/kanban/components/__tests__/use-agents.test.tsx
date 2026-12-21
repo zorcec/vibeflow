@@ -24,10 +24,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("useAgents reads only while the Team panel is open", () => {
-  it("makes ZERO requests while disabled (closed panel), even across a long idle window", async () => {
+describe("useAgents reads once on mount and polls only while the Team panel is open", () => {
+  it("reads ONCE on mount while disabled (the header Team count) and then makes ZERO further requests over a long idle window", async () => {
     vi.useFakeTimers();
-    const fetchImpl = vi.fn(async () => response({ agents: [], orchestrator: null }));
+    const fetchImpl = vi.fn(async () =>
+      response({ agents: [{ id: "a1", name: "Ada" }], orchestrator: "Ada" }),
+    );
     vi.stubGlobal("fetch", fetchImpl);
 
     const { result } = renderHook(() =>
@@ -37,7 +39,10 @@ describe("useAgents reads only while the Team panel is open", () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
 
-    expect(fetchImpl).not.toHaveBeenCalled();
+    // ONE mount read gives the header its "Team N" count; the closed panel runs
+    // no timer, so the rest of the idle window stays silent (stage-board-idle).
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(result.current.agents).toHaveLength(1);
     expect(result.current.loading).toBe(false);
   });
 
@@ -51,31 +56,41 @@ describe("useAgents reads only while the Team panel is open", () => {
         useAgents({ endpoint: "/api/v0/agents", enabled }),
       { initialProps: { enabled: false } },
     );
-    expect(fetchImpl).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // The mount read (header count) — no polling while closed.
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
 
+    // Opening reads immediately.
     await act(async () => {
       rerender({ enabled: true });
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
 
     // 5 s interval while open: two more reads over 10 s.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
 
-    // Closing the panel cancels the interval: no further reads. Rerender in its
-    // own act so the effect cleanup commits BEFORE the timers advance.
+    // Closing the panel cancels the interval: no further reads, and closing
+    // itself triggers no read either. Rerender in its own act so the effect
+    // cleanup commits BEFORE the timers advance.
     await act(async () => {
       rerender({ enabled: false });
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
   it("still reads once on mount when a host omits enabled (default true)", async () => {
