@@ -49,9 +49,16 @@ export const ASSET_WARN_BYTES = 2_097_152;
 // +34 KB over the old cap. Top chunk unchanged at 4.94 MiB (still under the single-file cap),
 // no media, no .map. The gate still fails MB-scale junk dumps; it no longer blocks a
 // deliberate, measured feature by 34 KB.
-export const PACK_UNPACKED_BUDGET_BYTES = 10.75 * 1024 * 1024;
-/** Shared client/CLI chunk currently measures ~4.1 MiB; 5 MiB still catches accidental bundle growth. */
-export const PACK_SINGLE_FILE_BUDGET_BYTES = 5 * 1024 * 1024;
+// Budget raise 10.75 -> 11.5 MiB and single-file 5 -> 5.25 MiB (2026-12-21, publish-cli.sh --dry-run
+// during the 0.30 release; precedent 620c0ac6, 2026-11-21 and 2026-12-08): the measured artifact is
+// 11,640,351 B unpacked (+368 KB over the old cap) and the top chunk dist/chunk-*.js is 5,296,612 B
+// (+54 KB over the 5 MiB cap), from genuine feature growth since 0.29.0 (shared Team panel, chat
+// dock, agent wire, heartbeat all bundled into the client) — no media, no .map; next files are
+// overlay-browser.js 2.06 MB and kanban-browser.js 1.19 MB. Impact: the gate still fails MB-scale
+// junk dumps while not blocking the measured release.
+export const PACK_UNPACKED_BUDGET_BYTES = 11.5 * 1024 * 1024;
+/** Shared client/CLI chunk currently measures ~5.05 MiB; 5.25 MiB still catches accidental bundle growth. */
+export const PACK_SINGLE_FILE_BUDGET_BYTES = 5.25 * 1024 * 1024;
 /** Media in the tarball is always a mistake — the README links the deployed copies. */
 const PACK_FORBIDDEN_MEDIA_RX = /\.(gif|mp4|webm|mov|avi|psd)$/i;
 

@@ -180,10 +180,10 @@ describe("check-readme-assets — package size guard", () => {
 
   it("pins intended package size ceilings while allowing measured bundle growth", async () => {
     const pack = writePack("pack-allowed-size.json", {
-      size: 2_000_000,
-      unpackedSize: 9_120_186,
+      size: 2_900_000,
+      unpackedSize: 11_500_000,
       entryCount: 1,
-      files: [{ path: "dist/chunk-large.js", size: 4_273_452 }],
+      files: [{ path: "dist/chunk-large.js", size: 5_400_000 }],
     });
     expect((await runScript(["--readme", README, "--pack-json", pack, "--json"])).status).toBe(0);
   });
@@ -193,7 +193,7 @@ describe("check-readme-assets — package size guard", () => {
       size: 2_000_000,
       unpackedSize: 4_000_000,
       entryCount: 1,
-      files: [{ path: "dist/chunk-huge.js", size: 5_300_000 }],
+      files: [{ path: "dist/chunk-huge.js", size: 5_600_000 }],
     });
     const { status, json } = await runScript(["--readme", README, "--pack-json", pack, "--json"]);
     expect(status).toBe(1);
