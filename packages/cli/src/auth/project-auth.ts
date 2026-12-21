@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { PROTO_DIR } from "../core/types.js";
 import { getApiUrl } from "../core/api-url.js";
 import {
   getCredentialsPath,
@@ -79,6 +81,20 @@ export async function resolveProjectAuth(
     pointer = null;
   }
   if (!pointer) {
+    // A DIRECTORY THAT CARRIES ITS OWN `.vibeflow` STORE IS A PROJECT OF ITS
+    // OWN (ticket jtpq1sf10m3zxl8flrhu14hv): it declares no link, so it is
+    // LOCAL and must never inherit an enclosing project's board pointer —
+    // `demo-board` nested in an online repository is its own local board.
+    if (hasOwnStore(abs)) {
+      return {
+        ...base,
+        mode: "local",
+        unlinked: false,
+        token: null,
+        workspaceId: null,
+        notice: null,
+      };
+    }
     // WALK UP, like git (ticket jnvy30lo180ttvxklp0m9vai). A CLI started inside
     // a subdirectory of a project is still IN that project: without this, a
     // follower launched with cwd=<repo>/packages/cli read no pointer, sent no
@@ -172,6 +188,14 @@ export async function resolveProjectAuth(
  * The nearest ANCESTOR (never `dir` itself) holding a project pointer. Bounded
  * so a pathological tree cannot make this walk forever, and never past the
  * filesystem root.
+ *
+ * A directory that carries its OWN `.vibeflow` store is a project boundary —
+ * like `.git` for git, the walk STOPS there and never inherits an enclosing
+ * project's board (ticket jtpq1sf10m3zxl8flrhu14hv): `demo-board` nested in an
+ * online repository is its own LOCAL board, not part of the enclosing project.
+ * A boundary that holds a pointer still answers itself (the pointer check comes
+ * first), and a plain subdirectory with no store of its own still resolves the
+ * enclosing pointer.
  */
 export function findEnclosingProject(dir: string): string | null {
   let current = dir;
@@ -184,8 +208,18 @@ export function findEnclosingProject(dir: string): string | null {
     } catch {
       // an unreadable pointer is not this walk's problem
     }
+    if (hasOwnStore(current)) return null;
   }
   return null;
+}
+
+/** True when `dir` is itself a vibeflow project (carries its own `.vibeflow/`). */
+function hasOwnStore(dir: string): boolean {
+  try {
+    return existsSync(resolve(dir, PROTO_DIR));
+  } catch {
+    return false;
+  }
 }
 
 // ── Legacy global token: ignored, announced once ──────────────────────────

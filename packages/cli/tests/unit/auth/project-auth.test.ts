@@ -61,6 +61,24 @@ describe("findEnclosingProject — a subdirectory belongs to its project (jnvy30
     const { root } = verify("root");
     expect(findEnclosingProject(root)).not.toBe(root);
   });
+
+  it("stops the walk at a nested project that carries its own .vibeflow store (jtpq1sf10m3zxl8flrhu14hv)", () => {
+    // A frozen demo board nested inside an online repository is its OWN local
+    // project: it has its own .vibeflow store and no pointer, so a walk started
+    // below it must not climb out into the enclosing project's board pointer.
+    const { root } = verify("root");
+    const demo = join(root, "demo-board");
+    mkdirSync(join(demo, ".vibeflow", "tasks"), { recursive: true });
+    expect(findEnclosingProject(join(demo, "sub", "dir"))).toBeNull();
+  });
+
+  it("still returns a nested project's OWN pointer when it has one", () => {
+    const { root } = verify("root");
+    const demo = join(root, "demo-board");
+    mkdirSync(join(demo, ".vibeflow"), { recursive: true });
+    writeProjectPointer(demo, { apiUrl: "https://app.vibeflow.tools", id: "board-2" });
+    expect(findEnclosingProject(join(demo, "sub"))).toBe(demo);
+  });
 });
 
 describe("red proof: global credential must not hijack a pointer-less project", () => {
@@ -88,6 +106,22 @@ describe("red proof: global credential must not hijack a pointer-less project", 
     });
     const { getMode } = await import("../../../src/auth/mode.js");
     expect(await getMode(projectDir)).toBe("local");
+  });
+
+  it("a nested project with its own .vibeflow store stays local, never inherits the enclosing pointer (jtpq1sf10m3zxl8flrhu14hv)", async () => {
+    await fs.mkdir(path.join(home, ".vibeflow"), { recursive: true });
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "vibeflow-nested-root-"));
+    const demo = path.join(root, "demo-board");
+    await fs.mkdir(path.join(demo, ".vibeflow", "tasks"), { recursive: true });
+    writeProjectPointer(root, { apiUrl: getApiUrl(), id: "board-1" });
+    try {
+      const auth = await resolveProjectAuth(demo);
+      expect(auth.mode).toBe("local");
+      expect(auth.workspaceId).toBeNull();
+      expect(auth.projectDir).toBe(demo);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 });
 
