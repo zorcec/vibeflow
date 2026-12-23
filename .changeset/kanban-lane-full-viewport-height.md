@@ -2,4 +2,6 @@
 "@vibeflow-tools/ui": patch
 ---
 
-The kanban board drops its bottom gutter and pins `min-height: 0`, so every lane fills the full viewport height below the header and the lane container bottom meets the viewport bottom (owner bug freexczpmuqzcvzxdtgimm2o).
+The kanban board fills the full viewport height.
+
+The board drops its bottom gutter, so every lane extends to the bottom of the viewport below the header instead of leaving a strip of dead space under the columns.

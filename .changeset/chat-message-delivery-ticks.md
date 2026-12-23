@@ -6,8 +6,6 @@
 
 Agent chat messages show sent / delivered / read ticks.
 
-A line you send in an agent chat now carries WhatsApp-style delivery ticks on your message row: one tick = sent (the board accepted the line), two ticks = delivered (the agent's harness took it), two accent-blue ticks = read (the harness has seen it). Hovering the row reveals a small toolbar naming the status; the tick itself carries the status for screen readers.
+A line you send in an agent chat now carries WhatsApp-style delivery ticks on your message: one tick = sent (the board accepted the line), two ticks = delivered (the agent's harness took it), two accent-blue ticks = read (the harness has seen it). Hovering the message reveals the status word, and the tick carries the status for screen readers.
 
-Status is never guessed by the page. The board owns a closed vocabulary (`sent`, `delivered`, `read`) and writes it as server-generated `receipt` frames: `sent` when it stores your line, `delivered`/`read` only when the harness acks the input frame it received (`agents chat --stream` and the pi extension both ack). A harness that does not ack leaves the line at one tick. Receipts ride the per-chat ring, so reconnecting or reloading keeps the same ticks.
-
-Viewer input frames also gain an optional stable `clientId`, echoed on the stored line, so a send can be correlated with its server confirmation.
+Status is never guessed by the page. The board writes `sent` when it stores your line and `delivered` / `read` only when the harness acknowledges it; a harness that does not acknowledge leaves the line at one tick. Receipts are part of the chat history, so reconnecting or reloading shows the same ticks.

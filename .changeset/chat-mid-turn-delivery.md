@@ -2,6 +2,6 @@
 "@vibeflow-tools/cli": patch
 ---
 
-Chat messages typed while an agent is working are no longer dropped; refusals are visible.
+Chat messages typed while an agent is working are no longer dropped, and refusals are visible.
 
-The `agents chat` stream adapter now sends every prompt with `streamingBehavior: "steer"` (the same always-steer rule the pi extension uses — pi ignores it when idle and injects it into the live turn when busy) and waits for pi's correlated `{type:"response", command:"prompt"}` answer before acking `delivered`. A refused prompt (or a line arriving before the chat session exists) is shown to the viewer as a `system` frame naming the failure and never advances the delivery receipt. Input lines queued with no live transport are refused visibly instead of being discarded silently on the next agent reconnect.
+If the agent's harness was busy, a line typed into its chat could be silently discarded. Every prompt is now delivered with "steer" semantics — ignored when the agent is idle, injected into the running turn when it is busy — and `delivered` is only shown after the harness accepts it. A refused prompt, or a line arriving before the chat session exists, appears in the transcript as a system notice naming the failure and never advances the delivery receipt. Lines queued while the agent is briefly disconnected are refused visibly instead of being dropped on reconnect.
