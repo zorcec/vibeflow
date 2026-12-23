@@ -75,7 +75,15 @@ export function extractReleaseNotes(changelogText, version) {
 }
 
 function sh(cmd, args, cwd) {
-  return execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+  // `git push origin <tag>` runs the pre-push hook, whose five test lanes print
+  // far more than execFileSync's 1 MiB default maxBuffer: it threw ENOBUFS and
+  // the GitHub release was never created (v0.30.0). Give it room.
+  return execFileSync(cmd, args, {
+    cwd,
+    encoding: "utf8",
+    stdio: "pipe",
+    maxBuffer: 64 * 1024 * 1024,
+  }).trim();
 }
 
 function tagExists(root, tag) {
