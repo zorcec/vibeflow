@@ -1,5 +1,152 @@
 # @vibeflow-tools/ui
 
+## 0.7.0
+
+### Minor Changes
+
+- 3d72964: The board header can show the board's front door.
+
+  If your board names a front-door agent, the header shows one chip for it — the agent's name and a presence dot — and clicking it opens that agent's chat. A board that has not chosen one shows the header it always had: no chip, and no agent invented to fill the gap.
+
+  Presence has three states: online, offline, and unknown while the first roster read is still in flight, so a slow load never flashes a live agent as offline. A front door named only in config has no role, and the chip stays quiet about it.
+
+- 82bbadd: Chat state: one minimal activity status line.
+
+  The chat now says what the agent is doing without adding noise: one small status line above the composer, driven only by the stream ("thinking", "reading file…", "running a command…", "writing…", "waiting for approval"). Idle renders the same reserved slot empty and still — no fake animation, no layout shift — and the transcript's tool runs and reasoning markers no longer pulse on their own, so only one moving indicator exists at a time. The dots stop animating under `prefers-reduced-motion`.
+
+- 007688d: Images pasted into a chat now reach the agent.
+
+  The image bytes travel with the message, once: up to three images per message (`png`, `jpeg` or `webp`, about 1 MB each) through the connection the board already has — no upload store, no signed URL, no second fetch that can fail. The board enforces the caps, keeps the bytes out of the transcript replay, hands them to the harness, and the agent receives the image itself, so you can show a screenshot instead of describing it.
+
+- 2ac73ac: Chat: the delivery status sits inline with the user message, and the user bubble is darker.
+
+  The sent / delivered / read ticks used to sit in their own footer row under the text, adding a line of height to every user message. They now trail the last text line inside the message, with the hover status word floating above the ticks so it never re-wraps the message. The tick meanings are unchanged, and screen readers still announce `Message status: …`. The user bubble is now a clear accent-tinted bubble in both themes (11.5:1 text contrast in dark, 10.1:1 in light) instead of a near-invisible wash.
+
+- 812a617: Agent chat messages show sent / delivered / read ticks.
+
+  A line you send in an agent chat now carries WhatsApp-style delivery ticks on your message: one tick = sent (the board accepted the line), two ticks = delivered (the agent's harness took it), two accent-blue ticks = read (the harness has seen it). Hovering the message reveals the status word, and the tick carries the status for screen readers.
+
+  Status is never guessed by the page. The board writes `sent` when it stores your line and `delivered` / `read` only when the harness acknowledges it; a harness that does not acknowledge leaves the line at one tick. Receipts are part of the chat history, so reconnecting or reloading shows the same ticks.
+
+- c4adb01: The header's Watching badge is removed — the Team panel is the roster.
+
+  The badge ("Watching N", with a popover listing every follower) was built when the roster lived nowhere else. The board now has a **Team** button in the same header that opens the Team panel: the agents, their presence, harness, notify state, plus add / promote / remove / chat. Keeping both meant two answers to one question in one header, so the thinner one is gone: no badge, no popover, and no subscribers poll from the header.
+
+  What that changes for a board with **no chosen front door**: the header shows no agent chip at all instead of falling back to the Watching list. The roster is one click away in the Team panel on every board, and the header never invents an agent to fill the slot.
+
+  Two smaller consequences:
+
+  - A chat target is a **board agent**, so a raw feed follower with no registry row (`notifications --follow`, or a pi session attaching under a per-process alias) is no longer clickable anywhere in the UI. `vibeflow agents add --name <name>` (or attaching under `VIBEFLOW_ACTOR=<name>`) is what makes such a session a chat target.
+  - The free-text `vibeflow agents status` line was only ever painted by that popover. The write still works; nothing on the board renders it.
+
+- 2edabaa: The local board gets the Team panel — and a local team of one orchestrator + one worker.
+
+  The panel already existed on a linked board; a local board only had the roster popover. The local board now renders the same shared Team panel from a new header **Team** button: agents, presence, harness, notify, model, notification filter, chat, promote and remove — the same acts in the same panel.
+
+  **The local cap: `LOCAL_TEAM_FULL`.** A local board runs one orchestrator + one worker. A third agent is refused by the board itself with `LOCAL_TEAM_FULL` (409); the message names the cap and the way out — remove a row, or run a bigger team on a linked board.
+
+  **Existing teams are grandfathered.** The cap refuses a NEW addition only: a registry that already holds three agents keeps all three, lists all three and refuses a fourth. Nothing is ever deleted or hidden by the cap.
+
+- 5b43047: The agent chat says how many tickets are queued for that agent.
+
+  When you open an agent's chat, the panel's header now states `Queued N tickets` when the board has work waiting for it — the tickets assigned to that agent that are still `todo`. An agent with nothing queued shows nothing: there is no "Queued 0 tickets", because the absence of the line is the honest state.
+
+  `in-progress` is deliberately not counted — a ticket already being worked on is not queued — and neither are `review`, `done` or `backlog`.
+
+- 893ac43: The Team panel shows a live, honest per-agent status: working, available or unavailable.
+
+  The board pings each attached agent over the existing stream socket (about every 10-15 s, jittered) and timestamps each pong; the harness answers `pong`. `working` is derived from stream activity (an active turn or running tool), `available` means attached and answering pings, and `unavailable` means no pong for three intervals (about 36 s) or a closed socket — the registry row stays listed. Attaching also reconciles the registry: an authenticated attach guarantees a Team panel row. `agents list --json` carries the same `status` field as the panel.
+
+- 698665b: The Team panel lists live sessions that have no registry row.
+
+  A pi session attached under an alias (`pi-1479`) registers nothing by design — an alias names this process, a name names an agent — so the roster never had a row for it, and since the header's Watching badge was deleted there was nowhere a human could see it or open its chat. The Team panel now has a **Live sessions** section for exactly those sockets: the name, the harness/pid when the board reports them, an explicit _unregistered session_ label, and the same chat entry a row offers.
+
+  Two lists, one entry per name: an agent that HAS a row is still shown once, as a row, and the section disappears when every live socket has a row. Nothing is written — presence stays computed at read time — and a closed panel reads no roster at all.
+
+- beca4e3: The Team panel shows and edits each agent's model.
+
+  Every agent row now carries its harness model override, or the word `default` when the agent uses the harness default, and clicking it opens a small inline editor with Set and Clear. A blank or unusable value is refused with `AGENT_MODEL_INVALID` and leaves the row's model untouched; clearing sends `null` and returns the agent to the harness default. The same value is readable from the agents API and CLI, and the agent's next chat spawn uses it.
+
+### Patch Changes
+
+- ae22666: The board's agent list only offers agents that can actually answer.
+
+  A follower whose stream socket is gone stays registered for up to 90 seconds, and its row used to stay in the watching list after that — looking like a live target for a click that could only fail. The list now shows agents that are streaming, the badge counts them, and any hidden follower is still accounted for ("N not streaming", with the agents named in the tooltip).
+
+  The chat panel's stylesheet is also published as a package entry point (`@vibeflow-tools/ui/chat-panel.css`) so a host rendering `ChatPanel` itself can load the one source of its rules instead of shipping an unstyled panel.
+
+- 102caa0: Every action in a task card's cluster is now the same control.
+
+  The copy-id pill, the advance-to-next-lane chevron and the send-to-agent trigger each carried their own box, colour, hover well and focus ring, so three controls with the same intent read as three different widgets. They now share one look: the same 22 px in-flow box, faint glyph, lit hover well, one focus ring, the same reveal on card hover (opacity only — never a layout shift, always reachable by Tab), the same visible-and-tappable branch on touch, and the same suppression mid-drag. The detail panel's header twin keeps the look without the reveal.
+
+- 1e65a78: The board chat now has a thinking pulse, docks on the right, and scrolls a long transcript.
+
+  - While the model reasons, the chat shows an animated "thinking" indicator again; it ends as soon as text or a tool call follows.
+  - The chat panel docks on the right edge of the board inside the board row. Its height is bounded by that row and the transcript list scrolls vertically instead of the panel growing past the viewport and being cut off. Opening a chat dismisses the floating Team roster so it cannot cover the dock.
+
+- d65479c: The board chat dock no longer hides behind overlay panels, and switching agents ends the previous chat.
+
+  - With a chat docked open on the right, the task detail and activity panels now sit to the left of the dock instead of covering it.
+  - Opening another agent's chat while one is already open closes the previous chat first, so its session ends instead of staying alive behind the new one.
+
+- 67d13f5: A message you sent shows the images you pasted with it.
+
+  The transcript renders them as small thumbnails inside your own bubble — wrapped, one click to enlarge in a lightbox, Escape or × to close — so what you attached is still visible after the composer has cleared. Only image types are drawn, and a thumbnail whose file fails to load removes itself instead of leaving a hole.
+
+- eaf4d5a: The chat panel's chrome steps out of the way of the reply.
+
+  Tool calls are one muted line with a dot that turns green when the call finished — no card, no border, no fill — and their arguments are one click away. The thinking indicator is three hairline dots with nothing around them, so it costs the transcript no space and disappears the moment text arrives.
+
+  A pasted image is part of the composer rather than a sticker over it: the attachment strip sits below the field, and each chip holds its own thumbnail with the remove control inside it.
+
+- bede778: A chat panel remembers what was said.
+
+  Closing the panel and opening the agent again shows the conversation instead of an empty window, and reloading the page keeps it: the transcript is cached per agent for the life of the tab, so it never leaves the machine and never outlives the browser session. An earlier conversation stays above a newly opened one, and a browser where storage is full or disabled degrades to the previous behaviour instead of breaking the panel.
+
+- 715b327: `ChatPanel` gains three streaming primitives for chat hosts: an optional `thinking` prop that shows the animated pulsing-dots indicator while the host waits on the agent, a view-only hint that replaces the dead send button when the panel is disabled ("view only — the agent accepts no input here"), and markdown replies — message text and streaming text render a safe subset (bold, italic, inline code, fenced code blocks, lists, links) parsed to React elements with no HTML passthrough, so HTML-looking input always renders as literal text.
+- 67c4f72: The copy-id pill works in the detail panel again, and a refused copy says so.
+
+  The pill shared the card-action styling, whose resting state is hidden until a task card is hovered — but the detail panel's ID tile has no task card above it, so the pill was painted and dead to every click. It now uses the same always-visible variant the other out-of-card controls use, so the look stays consistent and the button is pressable.
+
+  Second half, same defect: copying used to report success even when the clipboard refused, so the pill painted a green "copied" check over an empty clipboard. A failed copy now keeps the copy glyph in a danger tint, sets `data-copy-failed="true"`, and its name and tooltip say the copy failed and quote the id so you can copy it by hand.
+
+- 9c12dc9: The header chat badge now matches the other header buttons, and every enabled button shows a pointer cursor.
+
+  - The front-door chat badge renders with the same ghost button styling as the Team and Members buttons, so it sits in the header row as a peer instead of a differently-shaped control.
+  - Every enabled `button` (and `[role="button"]`) now shows `cursor: pointer` on the board and the overlay; disabled controls keep a non-pointer cursor.
+
+- 05efc0a: The kanban board fills the full viewport height.
+
+  The board drops its bottom gutter, so every lane extends to the bottom of the viewport below the header instead of leaving a strip of dead space under the columns.
+
+- 14607c0: The duplicate floating chat launcher is removed from the board.
+
+  The fixed bottom-right agent pill (the floating intercom) is gone from the board. The header chat badge is now the single front-door chat entry.
+
+- 9798a36: The Team panel is minimal, and the header's front-door chip is a chat badge.
+
+  - The Team panel lists agents as compact single-line rows in a narrow panel: presence, name, role, and small icon actions (chat, notify, promote, remove), with harness detail moved to tooltips and the long explanation reduced to one line.
+  - The header's front-door chip is now the chat badge style (chat glyph and the agent's name, no presence dot) and is shown only while the orchestrator is connected; an offline or seed-only front door renders nothing.
+
+- 81ad792: The stream panel now separates thinking from the reply. The extension reads each chunk's stream type, so reasoning arrives as an animated "thinking" status instead of being streamed as the answer — and the settled message carries only the actual reply text. Consecutive output chunks render as one flowing block of text instead of a line per chunk, and a final message that repeats what you already read is not shown twice.
+- 99de79f: The header's Team count is right on the first paint: the roster is read once on mount even while the team panel is closed, and only the gentle 5 s refresh stays gated on the panel being open (the idle board still makes no further requests).
+- d839506: The Team panel reads and refreshes the agent roster only while the panel is open. A closed panel makes zero requests, so an idle board stays silent instead of polling the agents endpoint every 5 s; statuses still flip live while the panel is open.
+- ebc6107: Finished tool calls in an agent chat now show as finished.
+
+  Each tool execution arrives as two events — start and end — and the transcript drew them as two rows, leaving a forever-running row behind every completed call. The chat now pairs an end event (`ok` / `error`) with its start (`running`) into ONE call, so a completed tool shows as done, the grouped run's count is the real number of calls, and the pulse stops when the call settles. An end event whose start was trimmed from the replay window still renders as a settled call.
+
+- 697b031: A run of tool calls is one line, and it counts.
+
+  Repeated calls of the same tool collapse into a counter (`bash ×4`), so a long agent turn cannot bury the reply under a row per call — different tools share the same line, separated by dots. The thinking indicator now also says the word beside its three dots, which were too easy to miss on a dark panel.
+
+- c5646e1: Tool calls now belong to the agent message they came from.
+
+  A turn's tool calls render inside its bubble as a quiet footer instead of as their own line between messages, so a conversation is one row per thing the agent said — not an alternating stack of "2 tools" lines and blank bubbles. A turn that has produced only tools still gets one row (there is no message yet to belong to), and the empty settle frame a harness sends at the end of a turn no longer draws an empty bubble at all.
+
+- 0c72efb: `/api/notifications/subscribers` (and its `/api/v0` twin) now reports which rows are actually streaming.
+
+  Each row carries a socket-backed `streaming` flag, so a reader can tell a follower apart from a clickable chat instead of letting a click end in "no such streaming agent". A board that does not report streaming keeps the previous shape.
+
 ## 0.6.0
 
 ### Minor Changes

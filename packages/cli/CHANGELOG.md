@@ -1,5 +1,433 @@
 # Changelog
 
+## 0.30.0
+
+### Minor Changes
+
+- 3f70d19: Per-agent model: choose which model an agent runs on.
+
+  An agent can now carry an optional model of its own. Unset means the harness default.
+
+  - `vibeflow agents model <name> <model>` sets it; `--clear` returns the agent to the harness default. `vibeflow agents add --model <model>` starts a new agent with a model already set. `vibeflow agents list` prints `· model <model>` only when one is set, and `vibeflow agents list --json` carries `model`.
+  - A model that is not one non-empty token (whitespace, control characters, more than 120 characters) is refused with `AGENT_MODEL_INVALID` (422), on the command line and on the board API alike. The board keeps no list of models: a model the harness does not know is the harness's refusal to report.
+  - `vibeflow agents chat` and `vibeflow agents run` start the harness with `--model <value>` when the agent has a model; an agent without one starts exactly as before.
+
+- 8a5a21c: The local board can now hold agents, and its front door is a decision.
+
+  A board's agents used to be an inference — whichever sockets happened to be connected, whichever name a chat resolved to. They are now entries in `.vibeflow/agents.json`, listed and edited in the board's Team panel.
+
+  - `vibeflow agents list` shows every agent, who is live right now, and the front door.
+  - `vibeflow agents add --name <name> [--role orchestrator] [--notify off]` registers one. Names are identifiers, so a second "Ana" — in any casing or spacing — is refused with the reason instead of quietly splitting your routing.
+  - `vibeflow agents promote <name>` moves the front door, demoting the current orchestrator in the same write: never two, never none.
+  - `vibeflow agents remove <name>` takes an agent out and returns its tickets to the pool. An agent that is streaming is refused — stop it first.
+  - `vibeflow agents front [<name> | --clear]` sets or shows the front-door seed the registry later replaces.
+
+  Presence is never stored: a row with no socket reads offline, and there is no last-seen that outlives a crash.
+
+- b825b57: `vibeflow agents run` — the attach you start once and forget.
+
+  `vibeflow agents chat` is a conversation command: an envelope, notes on stderr and a flag for every decision. `agents run` is the one you leave in a terminal tab:
+
+  ```sh
+  vibeflow agents run --name Ana
+  # Ana · local board · view-only (stream.input off) · pid 41233 · registered (worker) · Ctrl-C to stop
+  ```
+
+  It presents `Ana` on the board (registering the row the first time), holds the same agent socket `agents chat` opens, prints **one** line of state, and on Ctrl-C or `SIGTERM` exits **0** with nothing left behind: the socket closes, the board lists the agent as offline, and this project's attach lock is released, so the next start is accepted immediately.
+
+  It is not a daemon and it spawns no harness — your shell is the supervisor. `--quiet` prints nothing and `--json` carries the same sentence in one document. Typing into the session is opt-in per project (`stream.input`, default off) and the line says so; the project's `stream: false` opt-out is still refused by name. One agent per project: a second `agents run` refuses naming the one already attached, and `--force` attaches anyway without taking the first agent's claim.
+
+- 34069d0: `vibeflow agents run` / `agents chat`: **an authenticated attach registers the agent.**
+
+  There is no longer a manual step. Attaching as a name the board does not know creates the row on that board and then attaches, so the agent appears in the Team panel, the header chip, `list_agents` and `delegate_task` targets with nothing done by hand:
+
+  ```sh
+  vibeflow agents run --name Ana
+  # registered Ana (worker) — the board lists it now · local board · view-only (stream.input off) · pid 41233 · Ctrl-C to stop
+  vibeflow agents run --name Ana
+  # attached as Ana · local board · view-only (stream.input off) · pid 41234 · Ctrl-C to stop
+  ```
+
+  - an auto-created row is a **worker**, never an orchestrator — the front door stays a human decision (`vibeflow agents promote`, or an explicit `--role orchestrator`);
+  - it follows the **by-role wake default**, so a new worker is muted and wakes nobody;
+  - an agent the board already knows is **presented, not rewritten**: `role` and `notify` are untouched, and only a differing harness or version is refreshed so drift stays visible;
+  - a **refused** registration fails the attach with the board's own code and hint instead of attaching to a row that does not exist — and a name already live on another machine is still refused (`AGENT_ALREADY_LIVE`);
+  - read-only commands (`agents list`, `tasks`, `notifications`) register nothing.
+
+  The pi extension keeps registering nothing on purpose: it attaches as `pi-<pid>`, a per-process alias that dies with the session, not a name a human chose. A named attach (`--name`, or `agents chat` under `VIBEFLOW_ACTOR=ada`) is what registers.
+
+- 6df5ee8: A board can now carry its own standing instructions, and a session starts with them.
+
+  Until now the board itself had no brief: what it is, who its front door is, and which conventions hold arrived as whatever a session happened to inherit, or as a human pasting instructions. The brief is stored on the board with its agent data in `.vibeflow/agents.json` and is authored like any other board configuration:
+
+  - `vibeflow agents brief --set "<instructions>"` (or `--file <path>` for a long markdown brief) writes it in place — setting it twice leaves one brief, not two.
+  - `vibeflow agents brief` shows it; `vibeflow agents brief --clear` removes it.
+  - `vibeflow agents run` injects it **once at session start**, before its state line, together with the `## Brief` of every unfinished ticket assigned to that agent. Each block is labelled with its source — the board's file, or the ticket id — so a confusing instruction is traceable instead of a mystery.
+
+  It is not a message channel: there is no recipient, no queue and no delivery, and the durable handoff between agents remains the ticket. Nothing is written back when the brief is injected, so resuming a session reads the same single block instead of stacking copies. A board with no brief injects nothing — no heading, no placeholder — and an unreadable brief never blocks an attach.
+
+- 01a76b1: `--board` on the agents commands is a project pointer, not a global selector.
+
+  A `--board` that picks a board out of thin air is a silent-wrong-board bug wearing a flag, so `vibeflow agents list` and `vibeflow agents run` resolve their board **from the project** and the flag can only confirm that or re-root the command:
+
+  ```sh
+  # this project's own board — printed, so "which board" is never a guess
+  $ vibeflow agents list
+  Board: board-aaa (this project's pointer)
+
+  # a directory is a pointer to a PROJECT: the whole command moves (like git -C)
+  $ vibeflow agents list --board ../beta
+  Board: board-bbb (the project at ../beta)
+
+  # a board id naming a DIFFERENT board is refused, never adopted
+  $ vibeflow agents list --board board-bbb
+  ✗ --board board-bbb names a different board than this project is linked to
+    (board-aaa) — refusing instead of switching boards silently.
+  ```
+
+  Refusals are named for the fix:
+
+  - `BOARD_POINTER_MISMATCH` — the id disagrees with this project's pointer; both ids are printed and the fix is running it in the right project (or `vibeflow login`).
+  - `NOT_CONNECTED` — this project has no pointer, so an id cannot be confirmed against anything. The fix is the act that creates the link, not another flag.
+  - `BOARD_POINTER_NOT_A_PROJECT` — a path spelling that is not a vibeflow project.
+
+  Nothing is cached and nothing is written: the project link stays the only record of which board a directory belongs to. `--json` carries `board: { id, projectDir, source }` so a script sees the same answer.
+
+- 007688d: Images pasted into a chat now reach the agent.
+
+  The image bytes travel with the message, once: up to three images per message (`png`, `jpeg` or `webp`, about 1 MB each) through the connection the board already has — no upload store, no signed URL, no second fetch that can fail. The board enforces the caps, keeps the bytes out of the transcript replay, hands them to the harness, and the agent receives the image itself, so you can show a screenshot instead of describing it.
+
+- 812a617: Agent chat messages show sent / delivered / read ticks.
+
+  A line you send in an agent chat now carries WhatsApp-style delivery ticks on your message: one tick = sent (the board accepted the line), two ticks = delivered (the agent's harness took it), two accent-blue ticks = read (the harness has seen it). Hovering the message reveals the status word, and the tick carries the status for screen readers.
+
+  Status is never guessed by the page. The board writes `sent` when it stores your line and `delivered` / `read` only when the harness acknowledges it; a harness that does not acknowledge leaves the line at one tick. Receipts are part of the chat history, so reconnecting or reloading shows the same ticks.
+
+- 01007d9: `claim_next_task` now honours assignment. Your own tickets come first, then the unassigned pool, and a ticket assigned to a different agent is refused with `ASSIGNED_TO_OTHER`, which names the holder and counts their todo tickets — so "nothing to claim" can never be mistaken for an empty board. Take it anyway with `override: true` (MCP) or `vibeflow tasks --next --override` (CLI), only when that agent is gone and the work must move.
+
+  The claiming identity is the agent's board name, read from `VIBEFLOW_ACTOR`. Without an identity only unassigned tickets are claimable, and the refusal says to set it. Names are compared case-insensitively, so `VIBEFLOW_ACTOR=bo` claims the ticket delegated to `Bo`.
+
+- 7666755: **A muted agent's follower is now actually muted**, and `list_agents` answers on a linked board.
+
+  `vibeflow notifications --follow` now says which agent it is reading for — `$VIBEFLOW_ACTOR`, the same identity `claim_next_task` and `tasks --mine` use — so a muted agent's follower is refused with `NOTIFY_DISABLED` and a line naming the agent and the change that ends the mute; the follower keeps retrying every 60 seconds instead of looping. With no identity set, nothing is sent and the read stays anonymous. A local board enforces the same rule from `.vibeflow/agents.json`.
+
+  `list_agents` now reads the project's own board — the linked board when the project is linked, the local file otherwise — and returns the same rows, the same computed `live` and the same `frontDoor`. An offline agent is still listed with `live: false`: presence never filters the roster. `delegate_task` validates its target against that same roster before it writes, so a name from a stale local list no longer assigns a ticket to nobody; a board that cannot be read is a refusal, never an empty roster.
+
+- 01c3368: Harness version on the agent row, so drift is visible.
+
+  A row already said which harness an agent runs, never which version, so an agent on an old harness failed in ways nobody could see from the board. `agents run` now records the harness version on the row at registration and refreshes it on every later attach, and `agents list` prints it:
+
+  ```sh
+  vibeflow agents list
+  #   ○ Ada  · pi 1.5.0  · notifications off
+  #   ○ Bo   · pi unknown  · notifications off
+  ```
+
+  Three rules:
+
+  - **It is a row fact, never presence.** `live` is still computed at read time and stored nowhere; a stale version never means "this agent is gone".
+  - **Unknown is an answer.** No `pi` on `PATH`, a probe that times out, a `--version` that prints nothing recognisable: the row stores `null` and every surface renders `unknown`. Never a fabricated number, never "up to date".
+  - **Drift is a warning, not a lock.** When the row's version differs from the harness on this machine, `agents list` appends `· drift: this machine runs pi 1.5.1`. A row is still listed, still usable, still attachable.
+
+- d7944f1: `list_tasks` and `vibeflow tasks` can now filter by who a ticket is ASSIGNED to, and `user` says what it actually does.
+
+  The board has two people-shaped fields and the tooling described them as one: `author` is who created the ticket, `agent` is who the ticket is delegated to. `user` has always filtered the author, but `list_tasks` called it an "assignee match" — so an agent that asked "what is assigned to Ana" got the tickets Ana _wrote_, which is a different set and silently so.
+
+  - `vibeflow tasks --assignee <name>` / `list_tasks {assignee}` filters the ticket's `agent` field, normalised like the agent registry (trimmed, inner whitespace collapsed, lowercased), so `' Ada '` and `ada` are one agent on both sides.
+  - `vibeflow tasks --mine` / `list_tasks {mine}` is shorthand for `assignee = $VIBEFLOW_ACTOR` — your board identity, the same one `tasks --next` claims with. With `VIBEFLOW_ACTOR` unset it is refused (`MINE_REQUIRES_ACTOR`) instead of answering with the whole board, which a caller could not tell apart from "all of this is mine".
+  - `user` keeps filtering the author, unchanged on purpose. Only the description was wrong, and it now says "author".
+
+- 2edabaa: The local board gets the Team panel — and a local team of one orchestrator + one worker.
+
+  The panel already existed on a linked board; a local board only had the roster popover. The local board now renders the same shared Team panel from a new header **Team** button: agents, presence, harness, notify, model, notification filter, chat, promote and remove — the same acts in the same panel.
+
+  **The local cap: `LOCAL_TEAM_FULL`.** A local board runs one orchestrator + one worker. A third agent is refused by the board itself with `LOCAL_TEAM_FULL` (409); the message names the cap and the way out — remove a row, or run a bigger team on a linked board.
+
+  **Existing teams are grandfathered.** The cap refuses a NEW addition only: a registry that already holds three agents keeps all three, lists all three and refuses a fourth. Nothing is ever deleted or hidden by the cap.
+
+- a21115f: The board's notification filter, applied under the file that overrides it.
+
+  The filter used to live only on the machine: `.vibeflow/notifications-filter.json` and the `--filter-*` flags. A follower on a linked board now also reads what the **board** says for it — the filter stored on the agent's row — and resolves one effective filter from all of them, in this order:
+
+  ```
+  --filter-* flag  >  machine file  >  user file  >  board  >  shipped default
+  ```
+
+  The machine file **wins over the board** on purpose: "no account, no server" is what the file is for, and a board that beat it would make the file advisory.
+
+  - **A board that says nothing overrides nothing.** An unset board filter never replaces a file and is never read as "no filter at all" — the shipped default still applies underneath.
+  - **The order lives in one place**, so the command that REPORTS the filter and the follower that SENDS it cannot disagree.
+  - **`vibeflow notifications filter --show` names the layer that won**, and prints the board's value even when a file beat it:
+
+  ```sh
+  vibeflow notifications filter --show
+  # board (online) for "Ada": type=task.comment, status=in-progress
+  # type = task.comment  (board)
+  # status = review  (project)
+  ```
+
+  The filter's meaning is unchanged — same dimensions, same parameters, same server-side matching. Only where the constraint comes from is new. `--no-filter` / `--filter-reset` bypass every layer including the board; an anonymous read (no `$VIBEFLOW_ACTOR`) asks no board at all.
+
+- ec8cfcd: `tasks --mine`, `tasks --next` / `claim_next_task` and `steer_agent` resolve the board identity from the attach, not only from the environment.
+
+  The defect: `vibeflow agents run --name Ada` registers Ada and writes the project's attach lock, and then in the same project
+
+  ```sh
+  vibeflow tasks --mine
+  # ✗ Cannot list "mine": VIBEFLOW_ACTOR is not set, so this process has no board identity.
+  ```
+
+  The identity was on disk and the CLI refused to read it, so a worker that attached normally could not act as itself without the human also exporting the variable — and `agents run` never said so.
+
+  One resolver, three steps, in this order:
+
+  1. `$VIBEFLOW_ACTOR` when set — the explicit choice still wins, and is still the documented way;
+  2. otherwise the **live attach's** own name from this project's lock — only when the lock is trustworthy: the same project, a pid that is ALIVE on this machine, and one name in it. A stale lock (crashed attach, rebooted box) is ignored, never trusted;
+  3. otherwise it refuses exactly as before, with the same hint.
+
+  The paths that now succeed say **which source answered** — `identity: env` / `identity: attach` on the `tasks --mine` summary line, an `IDENTITY_SOURCE` notice on a claim (and in `--json` `notices`), and an `identity` field on `steer_agent`'s answer — so a wrong identity is traceable instead of mysterious.
+
+  The `pi-<pid>` alias an unnamed attach writes is still NOT a board identity: an alias-only session refuses, exactly as before.
+
+- f2af6b8: Task reads and writes against a linked remote board now say which backend answered.
+
+  The remote success print used to be byte-identical to the local one, so a remote `--add` or `--edit` looked like a local write that had left a task file somewhere. Every remote task read/write now carries one shared backend signal, and nothing changes for local projects:
+
+  - `tasks --json` envelopes for `--add`, `--edit`, `--get` and the listing carry `mode: "online"`, `board: { id, apiUrl }` and `localFile: false`.
+  - The success line for a remote `--add` / `--edit` ends with `[online · board o9qu6m9… · no local file]`, `--get` prints the same tag, and the remote listing footer prints it as a one-line banner.
+  - Local output — text and JSON — is unchanged, byte for byte. Write semantics are untouched: this is a signal only.
+
+- 0c72efb: Stream a running pi session from the board, with no second process.
+
+  The package now ships a pi extension (`dist/extensions/vibeflow-pi.js`, declared in a `pi.extensions` manifest). When pi starts inside a project with a `.vibeflow/`, the session registers on the board's Watching list and a chat binds to the session you already have — board input goes in through the running session instead of a fresh one, which is what makes this different from `vibeflow agents chat`.
+
+  - Nothing starts until `session_start`, nothing is created in the factory, and no code path throws into pi: an unreachable board, a missing credential or a refused input is reported, never raised.
+  - Closing a chat stops the stream and leaves the session alone.
+  - Typing from the board is opt-in (`stream.input: "on"`); the default is view-only. `stream: false` (or `VIBEFLOW_PI_EXTENSION=off`) disables attach for a project or a single run.
+  - Non-interactive modes (`--mode json`, `--mode print`) never attach.
+
+  Registration is one line in `~/.pi/agent/settings.json`; the README documents the npm and absolute-path forms. Verified against pi 1.5.0.
+
+- cbedbda: The result block is read now, not just taught.
+
+  A worker submitting a ticket has always been asked to end its comment with a fenced `{done, changed[], blocked, verify}` block. Nothing parsed it, so "required" was a sentence in a skill and the review step had nothing to check a claim against.
+
+  - **`tasks --edit --set-status review` parses the block** in `--comment` and, when there is none, prints a warning naming exactly what is missing (or which field is broken) plus the required shape. It **does not block**: a human typing a comment is not submitting machine work and must not be stopped by a format.
+  - **`--require-result-block`** is the opt-in gate for callers that do want it (CI, a hook, an agent harness): the same code — `RESULT_BLOCK_MISSING` / `RESULT_BLOCK_MALFORMED` — becomes a refusal, and nothing is written.
+  - **Research tasks are exempt** from the strict flag: the `.md` report is the artifact and the review gate already requires it.
+  - The last usable block wins (a report may quote the shape before writing its own), an unparseable block naming a block key is MALFORMED rather than MISSING (the worker did write one), and `blocked: ""` is malformed — it says "blocked" and then tells the reader nothing.
+
+- 8a5a21c: Agents now ship with their role instructions.
+
+  Two skills — `vibeflow-orchestrator` and `vibeflow-worker` — travel inside the package so installing `@vibeflow-tools/cli` delivers the pi extension and the role instructions as one unit. `vibeflow setup pi` also copies them into the agent's skill directory, and `--check` names a missing skill instead of printing a version mismatch that is not one.
+
+- 0c72efb: A follower no longer reports work on tasks that are already closed: the default subscription skips events whose task is done or cancelled, so the feed carries only things you can still act on. It is a default, not a rule — `vibeflow notifications filter --set status=…` (or `--no-filter`) overrides it, and `notifications filter` now says when a dimension came from the shipped default.
+- e7185f2: `steer_agent` — a correction into a worker's RUNNING turn, and the rule that keeps it honest.
+
+  The tool is live only and stores nothing: there is no message store and no queue, so a target with no live socket is answered with the two board acts that replace a message — `delegate_task` to assign the work, or a ticket/brief edit — and that answer is a success, not an error. Every refusal has a name:
+
+  - `STEER_NOT_DOWNWARD` — resolved from the caller's own registry row via `$VIBEFLOW_ACTOR`, so worker → orchestrator and worker → peer are refused rather than dropped;
+  - `STEER_INPUT_DISABLED` — the same `stream.input` permission the human chat path needs, off by default;
+  - `STEER_ALREADY_THIS_TURN` — one per turn; a second correction waits instead of piling up;
+  - `STEER_TASK_NOT_STATED` — a scope-changing steer must name a ticket the worker already owns, and the caller edits it in the same act — the tool never writes the ticket.
+
+  The steer reaches the agent on the same path human chat input uses, so a harness needs no second code path to be steerable; the transcript shows it as a system frame naming the caller, never as a line the human typed.
+
+  Also fixed on the way: `.vibeflow/config.json`'s `stream` field is now typed as the two shapes it actually has (`boolean` or `{ extension, input }`), and `agents chat --stream/--no-stream` no longer collapses the object shape to a boolean — which would have silently wiped the project's `input` permission.
+
+- c4135b5: `tasks --add --decompose` creates a child that keeps the workflow's promise — or refuses by name.
+
+  A decomposed child is a child of the epic, assigned, `todo`, and carries an outcome, its constraints, its acceptance and the evidence shape expected back. That was prose only: nothing created the child or guaranteed the rest.
+
+  Now it is checkable, in the create act:
+
+  - `--decompose` asserts "this is a decomposed child" and the command **refuses, before anything is written**, with one code per missing piece: `DECOMPOSE_NO_PARENT` (no `--parent`), `DECOMPOSE_NO_ASSIGNEE` (no `--assignee`), `DECOMPOSE_UNKNOWN_ASSIGNEE` (a name this board does not have — the refusal lists the roster), `DECOMPOSE_NOT_TODO` (a status other than `todo`; claiming is the assignee's act), `DECOMPOSE_MISSING_SECTIONS` (naming which of `## Outcome` / `## Constraints` / `## Acceptance` / `## Evidence` the body lacks, heading on its own line, the same way `## Brief` is read).
+  - `--assignee` with `--add` is the create-time setter, the same double meaning `--type` and `--tag` already carry. An unknown name is refused (`AGENT_NOT_FOUND`) even without `--decompose`, because an assignment to nobody is invisible work. The canonical registry spelling is what gets stored, so `--assignee "  ADA "` and `ada` are one agent on the ticket too.
+  - On a linked board, `--add --assignee` (and therefore `--decompose`) is refused with `ASSIGNEE_ONLINE_UNSUPPORTED`: the online create has no assignee field yet, so the honest answer is a refusal rather than a child that lands unassigned while the command reports success.
+
+  The dry-run preview carries the same assignee the write stores, so a preview cannot bless a child the write refuses.
+
+- 1418e00: `vibeflow tasks --aggregate <parent>` — "what came back from the children?" in one read.
+
+  "What is happening?" used to mean opening tickets one by one, and a claim of success was checked against prose. `--aggregate` prints ONE report for a parent — one line per child with its id, status, the board's verdict and the `changed[]` summary from its result block, or `NO RESULT BLOCK YET — <why>` when the child has none (never a blank line). A block whose verdict contradicts the board's badge is printed _as a disagreement_ — that is the case the report exists to surface.
+
+  - **One answer, two renderings.** The report is assembled once and printed twice (text and `--json`), so the two cannot disagree about order.
+  - **Read-only, exclusively.** `--aggregate` refuses every write flag (`--edit`, `--set-status`, `--add`, `--commit`, `--delete`, …) _before_ anything is resolved, with `E_USAGE` and "nothing was changed". A report that silently performs the write it is reporting on is worse than no report.
+  - **Order is the report's decision, not the store's**: what waits on a human first (`review` → `in-progress` → `todo` → `backlog` → `done`), then id.
+  - **Board-only, nothing stored.** The parent resolves through the same one-id rule as `--get` (exact, unique prefix, ambiguous prefix refused naming the candidates). No queue, no state file — the board stays the state.
+
+- 893ac43: The Team panel shows a live, honest per-agent status: working, available or unavailable.
+
+  The board pings each attached agent over the existing stream socket (about every 10-15 s, jittered) and timestamps each pong; the harness answers `pong`. `working` is derived from stream activity (an active turn or running tool), `available` means attached and answering pings, and `unavailable` means no pong for three intervals (about 36 s) or a closed socket — the registry row stays listed. Attaching also reconciles the registry: an authenticated attach guarantees a Team panel row. `agents list --json` carries the same `status` field as the panel.
+
+- 698665b: The Team panel lists live sessions that have no registry row.
+
+  A pi session attached under an alias (`pi-1479`) registers nothing by design — an alias names this process, a name names an agent — so the roster never had a row for it, and since the header's Watching badge was deleted there was nowhere a human could see it or open its chat. The Team panel now has a **Live sessions** section for exactly those sockets: the name, the harness/pid when the board reports them, an explicit _unregistered session_ label, and the same chat entry a row offers.
+
+  Two lists, one entry per name: an agent that HAS a row is still shown once, as a row, and the section disappears when every live socket has a row. Nothing is written — presence stays computed at read time — and a closed panel reads no roster at all.
+
+- beca4e3: The Team panel shows and edits each agent's model.
+
+  Every agent row now carries its harness model override, or the word `default` when the agent uses the harness default, and clicking it opens a small inline editor with Set and Clear. A blank or unusable value is refused with `AGENT_MODEL_INVALID` and leaves the row's model untouched; clearing sends `null` and returns the agent to the harness default. The same value is readable from the agents API and CLI, and the agent's next chat spawn uses it.
+
+- ca2b456: Edit an agent's notification filter from its Team panel row.
+
+  The row now shows the agent's stored filter as a chip, and opens a small inline editor that sets or clears one dimension at a time (`dim=value[,value]`, `dim=` clears). After every write the editor shows the board's own read-back — the chip and the `stored:` line are what the agent will get — and a one-line hint says that CLI flags and filter files override the row.
+
+  Writing a filter never replaces the row's model or notify toggle.
+
+### Patch Changes
+
+- 65afdc3: `agents add` explains the refusal it actually made.
+
+  Every refusal used to be followed by the duplicate-name hint — "Names are identifiers: an existing name means a different agent, not a second one" — even when the real problem was that the board already has an orchestrator. The hint now matches the refusal code: a taken name keeps the identifiers line, `ORCHESTRATOR_EXISTS` points at `vibeflow agents promote <name>` (which demotes the current orchestrator and promotes its successor in the same write), and a code with no specific hint gets one plain line instead of somebody else's. `--json` carries the same per-code text in `error.suggestion`.
+
+- a8bba5f: `vibeflow agents --help` describes the registry, not the old Watching roster.
+
+  The line was written before agents became board rows and still opened with "Agent-facing helpers for the board's Watching roster". It now names what the command is: the board's agent registry — add, remove, promote, list — plus the helpers an agent's own session runs: `chat`, `run`, `status`.
+
+- b7c1dff: `vibeflow agents list` now reads a linked board's roster instead of answering "No agents registered on this board" while the board has a team.
+
+  In a project linked to a board the output carries the `[online · …]` tag, and the JSON adds `source: "online"`, `mode`, `board` and `localFile: false`. Local boards are unchanged.
+
+- 1a91e07: `agents add` now picks the `notify` default by role.
+
+  A new worker is created muted and a new orchestrator is woken; an explicit `--notify on|off` still wins in both directions. Previously the command muted nothing locally, so a locally added worker was woken for every event while the same agent created on the board was muted. `vibeflow agents add --help` no longer advertises a flat "(default on)" that contradicts what a worker gets.
+
+- d853e39: `agents remove` refuses to delete a streaming agent again.
+
+  The check used to ask only the process running the command, so it always saw zero live sockets: the "stop it first" refusal never fired and a streaming agent could be removed while its harness kept writing to a row that no longer existed.
+
+  Presence is now asked of the board — the board process itself, or the board's own agent roster — and the rule is that **"I cannot tell" is never "not streaming"**. When no board answers, the removal is refused with the origin it tried and both ways out: start the board (`vibeflow serve`), or `--force` to remove anyway (which reports `forcedWithoutPresence` in `--json`). A forced removal still refuses an agent the board reports as live — `--force` is for unknown presence, not for streaming.
+
+  `agents list` asks the same question, so its live column is correct outside the board process too (a read degrades to "nobody live" when no board answers; the destructive act does not).
+
+- 8a42fb6: The local board's agent API now answers the same contract as a linked board: one field set, one status per refusal, one row order.
+
+  - **A blank name is a validation refusal, not a conflict.** `{"name":"   "}` used to answer `409 AGENT_NAME_TAKEN` — a status that says someone else has it, for a request that collided with nothing. It now answers `422 AGENT_NAME_INVALID`, and `409 AGENT_NAME_TAKEN` is left to real collisions. The status for every refusal code is decided in one place, so no route can pick its own, and `vibeflow agents add` / `agents run` report the same code with a hint that names the actual fix.
+  - **Row order is fixed: front door first, then name.** The Team panel used to reorder the same board depending on where it ran — alphabetical on a local board, by insertion on a linked one. The orchestrator now leads (it is the board's front door, a routing decision rather than a row like the others), then every other agent by name, case-insensitively.
+  - **One field set for list, create and update.** `notificationFilter` used to be present on `GET` and absent on `POST` for the same agent; every response is now built by one builder.
+  - The published API contract and examples were regenerated to match, and the `create-worker` example no longer claims a created worker is woken — a worker is created muted by role.
+
+- 4ba8659: `vibeflow auth logout` now works from a subdirectory of a linked project.
+
+  Every other command walks up like git and finds the enclosing project's board link; `auth logout` read only the current directory, saw no link, answered "This project is not linked to a board — nothing to log out", and cleared nothing. It now resolves the same enclosing project: a plain logout removes the credential for that project's host, and `--unlink` removes the project's board link (both print which project was resolved when it differs from the working directory).
+
+- 0b206d1: The chat composer's paperclip now opens an image file picker.
+
+  Clicking the paperclip left of the chat input used to do nothing: it was a decorative element while only clipboard paste could attach an image. It is now a real **Attach images** button that opens a file picker; the chosen files join the same preview strip and send payload as pasted images, the picker resets so the same file can be chosen again, and paste keeps working. The control stays locked with the composer when chat is view-only or closed.
+
+- 1e65a78: The board chat now has a thinking pulse, docks on the right, and scrolls a long transcript.
+
+  - While the model reasons, the chat shows an animated "thinking" indicator again; it ends as soon as text or a tool call follows.
+  - The chat panel docks on the right edge of the board inside the board row. Its height is bounded by that row and the transcript list scrolls vertically instead of the panel growing past the viewport and being cut off. Opening a chat dismisses the floating Team roster so it cannot cover the dock.
+
+- d65479c: The board chat dock no longer hides behind overlay panels, and switching agents ends the previous chat.
+
+  - With a chat docked open on the right, the task detail and activity panels now sit to the left of the dock instead of covering it.
+  - Opening another agent's chat while one is already open closes the previous chat first, so its session ends instead of staying alive behind the new one.
+
+- 08f058b: A message typed into a streaming agent panel joins the turn in progress.
+
+  The input used to be queued behind the current turn, which made the panel look like it had ignored you, and the idle guess it relied on could be wrong at exactly the wrong moment. A line typed while the agent is working is now steered into the running turn instead; when the agent is idle it starts the next turn as usual.
+
+- efe3262: Chat messages typed while an agent is working are no longer dropped, and refusals are visible.
+
+  If the agent's harness was busy, a line typed into its chat could be silently discarded. Every prompt is now delivered with "steer" semantics — ignored when the agent is idle, injected into the running turn when it is busy — and `delivered` is only shown after the harness accepts it. A refused prompt, or a line arriving before the chat session exists, appears in the transcript as a system notice naming the failure and never advances the delivery receipt. Lines queued while the agent is briefly disconnected are refused visibly instead of being dropped on reconnect.
+
+- 67c4f72: The copy-id pill works in the detail panel again, and a refused copy says so.
+
+  The pill shared the card-action styling, whose resting state is hidden until a task card is hovered — but the detail panel's ID tile has no task card above it, so the pill was painted and dead to every click. It now uses the same always-visible variant the other out-of-card controls use, so the look stays consistent and the button is pressable.
+
+  Second half, same defect: copying used to report success even when the clipboard refused, so the pill painted a green "copied" check over an empty clipboard. A failed copy now keeps the copy glyph in a danger tint, sets `data-copy-failed="true"`, and its name and tooltip say the copy failed and quote the id so you can copy it by hand.
+
+- f387abf: The shipped `vibeflow-worker` skill now says what actually happens when a result block carries `blocked: ""` — the submit lands and the block is what is refused — and `vibeflow tasks --aggregate` counts that child as having no block.
+
+  The `vibeflow agents` documentation also covers the newer commands (`run`, `chat`, `brief`, `status`, `--board`, `--worktree`, the local one-orchestrator-plus-one-worker cap) and the `vibeflow notifications --filter-*` flags.
+
+- 9c12dc9: The header chat badge now matches the other header buttons, and every enabled button shows a pointer cursor.
+
+  - The front-door chat badge renders with the same ghost button styling as the Team and Members buttons, so it sits in the header row as a peer instead of a differently-shaped control.
+  - Every enabled `button` (and `[role="button"]`) now shows `cursor: pointer` on the board and the overlay; disabled controls keep a non-pointer cursor.
+
+- c4adb01: The header's Watching badge is removed — the Team panel is the roster.
+
+  The badge ("Watching N", with a popover listing every follower) was built when the roster lived nowhere else. The board now has a **Team** button in the same header that opens the Team panel: the agents, their presence, harness, notify state, plus add / promote / remove / chat. Keeping both meant two answers to one question in one header, so the thinner one is gone: no badge, no popover, and no subscribers poll from the header.
+
+  What that changes for a board with **no chosen front door**: the header shows no agent chip at all instead of falling back to the Watching list. The roster is one click away in the Team panel on every board, and the header never invents an agent to fill the slot.
+
+  Two smaller consequences:
+
+  - A chat target is a **board agent**, so a raw feed follower with no registry row (`notifications --follow`, or a pi session attaching under a per-process alias) is no longer clickable anywhere in the UI. `vibeflow agents add --name <name>` (or attaching under `VIBEFLOW_ACTOR=<name>`) is what makes such a session a chat target.
+  - The free-text `vibeflow agents status` line was only ever painted by that popover. The write still works; nothing on the board renders it.
+
+- fcb5a13: The legacy global-token notice no longer leaks onto stdout.
+
+  A machine still holding the retired `~/.vibeflow/token` got one prose line — `Legacy global token is ignored — run \`vibeflow login\` in this project to link it.`— prefixed to **every** invocation,`--json`runs included.`--json`promises stdout is empty or exactly one JSON document, so every consumer had to hunt for the first`{` before parsing; the MCP stdio transport was worse, since its stdout carries JSON-RPC frames and a prose line is protocol corruption.
+
+  The notice is a diagnostic about this process's credential resolution, not part of the answer, so it goes to **stderr** in every mode. `vibeflow tasks --json 2>/dev/null | node -e 'JSON.parse(require("fs").readFileSync(0,"utf8"))'` now succeeds, while `2>&1 >/dev/null` still shows the notice.
+
+- 14797c0: A project that carries its own `.vibeflow` store is its own board.
+
+  The enclosing-project lookup for a board link now stops at that boundary, so a local demo board nested inside a linked repository stays local instead of reading the enclosing project's board.
+
+- 1335c5f: A notification follower reports a broken feed instead of dying in a loop.
+
+  `vibeflow notifications --follow` exited on a terminal board failure (a 403 from a mis-pointed install, an expired credential), and the pi extension restarts a follower that exits — so one stale credential became an endless "stopped (exit 1) — restarting" stream in the footer. A follower now stays up, says what failed once, and retries every minute; the same process recovers as soon as the cause is fixed. The extension also reports the follower's stderr reason, waits for a child to survive fifteen seconds before resetting its restart ladder (a notice line printed just before a crash used to reset it every second), and installs for the nearest enclosing project instead of whatever directory `setup pi` happened to run in.
+
+- 778b14f: A second machine can no longer take over a live agent by reconnecting.
+
+  A second registration under a name that was already live silently _replaced_ the first: the first machine kept thinking it was attached while every click and steer went to the second, and the loser was never told.
+
+  The second registration is now **refused** with `AGENT_ALREADY_LIVE` (409). The refusal names the agent that is live and where it streams from (the harness and pid the holder reported), and the **first socket keeps the row**. The name is freed by a closed socket or an expired heartbeat, never by a rival. `agents run` now exits cleanly with the board's own refusal (code, message and hint) instead of reporting `STREAM_ATTACH_FAILED` and asking whether the board is running — it had just answered.
+
+  Re-registering after a restart also refreshes the row's `pid`, so the refusal names the process that can actually be stopped.
+
+- 83c2f81: The pi extension names its board, so an account with several boards works again.
+
+  Every request from the pi extension now carries the project's board, so a multi-board account no longer gets a scope refusal and a board registers the agent on the board the project pins instead of an arbitrary membership. A project on a local board sends neither, and its traffic is unchanged.
+
+- 14607c0: The duplicate floating chat launcher is removed from the board.
+
+  The fixed bottom-right agent pill (the floating intercom) is gone from the board. The header chat badge is now the single front-door chat entry.
+
+- 9798a36: The Team panel is minimal, and the header's front-door chip is a chat badge.
+
+  - The Team panel lists agents as compact single-line rows in a narrow panel: presence, name, role, and small icon actions (chat, notify, promote, remove), with harness detail moved to tooltips and the long explanation reduced to one line.
+  - The header's front-door chip is now the chat badge style (chat glyph and the agent's name, no presence dot) and is shown only while the orchestrator is connected; an offline or seed-only front door renders nothing.
+
+- fb7a56d: The shipped role skills now teach the model we actually built.
+
+  The rule is the same in both: the **ticket is the persistent artifact** — work definition, plan, evidence, result — and it is what the human reads. Agent-to-agent coordination is a tool call, not a conversation: work moves by `delegate_task` (a handoff is a ticket), corrections are live `steer_agent` (downward only, and if the worker is not streaming you assign or update the ticket instead of queuing a message), and a blocked worker moves its ticket to `blocked` with the question as the reason. Both skills previously documented a messaging tool that no longer exists, and a worker loop that did not claim its own assigned ticket first.
+
+- 7c44929: Messages typed into a streaming agent panel are delivered while the agent is busy instead of failing.
+
+  The extension's "is the agent idle" pre-check read a value pi only exposes per handler, so it always saw "free" and every line typed mid-turn was sent as if the session were idle — pi refused it, and the refusal surfaced in the session as an extension error. Input is now sent as a follow-up when the agent is processing (and retried the same way if a turn starts in between), so typing during a long tool run lands after the current work instead of erroring.
+
+- 81ad792: The stream panel now separates thinking from the reply. The extension reads each chunk's stream type, so reasoning arrives as an animated "thinking" status instead of being streamed as the answer — and the settled message carries only the actual reply text. Consecutive output chunks render as one flowing block of text instead of a line per chunk, and a final message that repeats what you already read is not shown twice.
+- 5a5f270: `tasks` no longer tells remote-board users to run the local-only `--normalize` for rows it cannot repair.
+
+  Remote task rows always carry `links: []` when a task has no links, and the CLI's record projection turned that empty array into an in-memory repair — so every remote listing printed a recurring "repaired in memory (disk unchanged)" notice naming row ids that local `tasks --normalize` could never touch. The projection now omits empty `links`, and compatibility repairs on remote rows are silent; genuine quarantine still warns.
+
+  When advice is shown it is board- and id-accurate: the repaired notice still appears for local drift and names exactly the ids `--normalize` can fix, while a remote quarantine notice says the record lives on the remote board and no longer points at the local normalize command.
+
+- 99de79f: The header's Team count is right on the first paint: the roster is read once on mount even while the team panel is closed, and only the gentle 5 s refresh stays gated on the panel being open (the idle board still makes no further requests).
+- 09a66a8: The Team panel no longer offers an add-agent form, and a press outside the panel dismisses it.
+
+  - The name input and Add button duplicated the CLI write path: agents are created with `vibeflow agents add --name <name>`, so the browser form was removed while the CLI door stayed. The empty state still shows the copyable `vibeflow agents add --name <name>` command — now the panel's only discovery path to adding an agent. Promote, remove, the notify toggle, the per-row model editor, chat and refusal display are unchanged.
+  - A press anywhere outside the Team panel dismisses it (inside presses — a row control, an inline editor — never do; the header Team toggle still closes it without its own mousedown reopening it).
+
+- d839506: The Team panel reads and refreshes the agent roster only while the panel is open. A closed panel makes zero requests, so an idle board stays silent instead of polling the agents endpoint every 5 s; statuses still flip live while the panel is open.
+- ebc6107: Finished tool calls in an agent chat now show as finished.
+
+  Each tool execution arrives as two events — start and end — and the transcript drew them as two rows, leaving a forever-running row behind every completed call. The chat now pairs an end event (`ok` / `error`) with its start (`running`) into ONE call, so a completed tool shows as done, the grouped run's count is the real number of calls, and the pulse stops when the call settles. An end event whose start was trimmed from the replay window still renders as a settled call.
+
+- 3d80884: The published API spec now documents the notification feed's query parameters.
+
+  `GET /api/v0/notifications` accepted `since`, `limit`, `wait` (long-poll) and the subscription filters, but the emitted OpenAPI operation declared `"parameters": []` — a client generated from the spec could not poll incrementally, could not long-poll, and could not filter.
+
+  The generated spec now declares them all: `since` (string, date-time), `limit` and `wait` (integer, with the documented default, clamp and long-poll semantics), and the seven subscription dimensions (`taskId`, `type`, `status`, `agent`, `actor`, `taskType`, `mention`) as repeatable string sets — repeats are OR within a dimension, AND across them, and a `!` prefix excludes.
+
 ## 0.29.0
 
 ### Minor Changes

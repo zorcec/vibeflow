@@ -18,6 +18,7 @@ minimumReleaseAgeExclude:
   - "@storybook/react-vite@10.6.7"
   - "@storybook/react@10.6.7"
   - storybook@10.6.7
+  - node-html-parser@9.0.23
 
 overrides:
   # Retired 2026-10 (ticket 26891800): the caret-scoped floors for fast-uri,
