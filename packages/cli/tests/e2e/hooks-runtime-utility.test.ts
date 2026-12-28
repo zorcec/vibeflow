@@ -42,6 +42,17 @@ const UTILITY_HOOK_BODY = [
   ``,
 ].join("\n");
 
+/** One write with two lines plus a final line without a newline: a deterministic
+ *  coalesced stderr chunk that must be prefixed line by line and flushed on close. */
+const MULTILINE_HOOK_BODY = [
+  `const { readEnvelope, reply } = await import(process.env.VIBEFLOW_HOOK_RUNTIME);`,
+  `await readEnvelope();`,
+  `process.stderr.write("coalesced line one\\ncoalesced line two\\n");`,
+  `process.stderr.write("tail without newline");`,
+  `reply({});`,
+  ``,
+].join("\n");
+
 describe("shipped runtime utility e2e (VIBEFLOW_HOOK_RUNTIME)", () => {
   it("readEnvelope+reply through the packaged CLI: instructions in --json, one stdout doc, chatter on stderr", async () => {
     mkdirSync(join(projectDir, ".vibeflow-hooks"), { recursive: true });
@@ -61,5 +72,32 @@ describe("shipped runtime utility e2e (VIBEFLOW_HOOK_RUNTIME)", () => {
     // Both console.log (child-side guard) and log() land on stderr prefixed.
     expect(added.stderr).toContain("hook tasks: utility hook saw task.create");
     expect(added.stderr).toContain("hook tasks: utility stderr note");
+  });
+
+  it("prefixes every line of a coalesced stderr chunk and flushes a partial final line", async () => {
+    mkdirSync(join(projectDir, ".vibeflow-hooks"), { recursive: true });
+    writeFileSync(
+      join(projectDir, ".vibeflow-hooks", "tasks.after.mjs"),
+      MULTILINE_HOOK_BODY,
+    );
+    const added = await spawnCliIsolated(
+      ["tasks", "--add", "--title", "multiline stderr hook task", "--json"],
+      { cwd: projectDir, home: cliHome, env: HOOK_ENV },
+    );
+    expect(added.code).toBe(0);
+    expect(added.stderr).toContain(
+      "hook tasks: coalesced line one\nhook tasks: coalesced line two\n",
+    );
+    expect(added.stderr).toContain("hook tasks: tail without newline");
+    const hookLines = added.stderr
+      .split("\n")
+      .filter((line) => line.startsWith("hook tasks: "));
+    expect(hookLines).toEqual([
+      "hook tasks: coalesced line one",
+      "hook tasks: coalesced line two",
+      "hook tasks: tail without newline",
+    ]);
+    expect(added.stderr).not.toContain("hook tasks: hook tasks:");
+    expect(added.stderr).not.toContain("hook tasks: \n");
   });
 });

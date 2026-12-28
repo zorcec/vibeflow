@@ -5,7 +5,8 @@
  * A hook is `process.execPath` (the running Node — not `node`, which may be
  * absent from PATH) spawned with `shell:false`, `cwd` = project root, and
  * pipes on all three fds. stdin = one envelope JSON + `\n`, then end.
- * stdout is parsed as JSON; stderr passes through prefixed `hook <tool>:`.
+ * stdout is parsed as JSON; each stderr line passes through prefixed
+ * `hook <tool>:`.
  *
  * The module mode (kept from v1): the same envelope goes to
  * stdin of the packaged `hook-loader.mjs`, which dynamic-imports the
@@ -371,9 +372,26 @@ function spawnHookProcess(
 
     let stdoutBytes = 0;
     let stderrBytes = 0;
+    let stderrPartial = "";
+    const stderrPrefix = `hook ${tool}: `;
     let stdoutTruncated = false;
     let stdout = "";
     let stdoutChunks = 0;
+
+    const writeStderrLine = (line: string): void => {
+      // Keep blank lines bare instead of emitting an empty `hook <tool>: `
+      // prefix; every non-empty line carries exactly one prefix.
+      if (line.length === 0) {
+        process.stderr.write("\n");
+        return;
+      }
+      process.stderr.write(`${stderrPrefix}${line}\n`);
+    };
+    const flushStderrPartial = (): void => {
+      if (stderrPartial.length === 0) return;
+      process.stderr.write(`${stderrPrefix}${stderrPartial}`);
+      stderrPartial = "";
+    };
 
     const killTree = (): void => {
       if (!child || child.exitCode !== null || child.signalCode !== null) return;
@@ -412,14 +430,22 @@ function spawnHookProcess(
       if (stderrBytes >= maxBytes) return;
       const slice = chunk.subarray(0, maxBytes - stderrBytes);
       stderrBytes += slice.length;
-      process.stderr.write(`hook ${tool}: ${slice.toString("utf8")}`);
+      // Pipe reads coalesce writes: buffer until `\n` so each complete line
+      // gets its own prefix instead of only the first line of a chunk.
+      stderrPartial += slice.toString("utf8");
+      const lines = stderrPartial.split("\n");
+      stderrPartial = lines.pop() ?? "";
+      for (const line of lines) writeStderrLine(line);
     });
+    // A final line without a trailing newline is still delivered on EOF.
+    child.stderr?.on("end", flushStderrPartial);
     child.on("error", (err) => {
       clearTimeout(timer);
       settle({ kind: "spawn-failed", message: err.message });
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      flushStderrPartial();
       if (settled) return;
       if (stdoutTruncated || stdoutChunks > maxBytes) {
         settle({ kind: "output-limit", maxBytes });
