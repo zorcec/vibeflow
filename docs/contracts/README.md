@@ -11,7 +11,7 @@ reads at runtime, and the guard fails when the committed artifacts drift.
 | --- | --- |
 | `docs/contracts/cli-mcp-ledger.json` | Deterministic ledger: one normalized CLI entry per command/subcommand and one MCP entry per tool, plus source digests, exit codes, deliberate-exception classifications and a v0 contract summary. |
 | `docs/contracts/cli-mcp-cases.json` | Generated table-driven case manifest. Each case points at one ledger entry (`entryId`), carries the stable `testId` prefix and describes the probe the real-subprocess harness executes. |
-| `packages/cli/tests/e2e/contract-*.generated.test.ts` | Generated Vitest specs for the case manifest. Executed by `test:e2e` and `test:contract`. |
+| `packages/cli/tests/e2e/contract-*.generated.test.ts` | Generated Vitest specs for the case manifest. Executed by `test:contract` (and by `test:e2e` after the main e2e pool) in the low-concurrency `vitest.contract.config.ts` lane (max 2 forks). |
 | `packages/cli/tests/e2e/contract-harness.ts` | Hand-written runner support. Spawns the real built CLI (`dist/index.js`) and the real local stdio MCP server (`vibeflow mcp --project <tmp>`) in isolated temporary project/HOME directories. |
 
 ## Commands
@@ -27,7 +27,8 @@ node scripts/generate-cli-mcp-ledger.mjs --check
 node scripts/check-contract-coverage.mjs
 pnpm run contract:check
 
-# Run only the generated contract specs (they are also part of test:e2e)
+# Run only the generated contract specs in their own low-concurrency lane
+# (also run by test:e2e after the main e2e pool)
 pnpm run test:contract
 pnpm --filter @vibeflow-tools/cli run build   # required before the specs: they spawn dist/index.js
 ```

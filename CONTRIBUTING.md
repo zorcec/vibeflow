@@ -79,7 +79,7 @@ behavioral suites and checks must pass before a change is committed:
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
 | `pnpm run test:integration` | integration (verify flow across a temp project) |
 | `pnpm run test:e2e` | end-to-end (CLI spawned as a child process, including the generated contract specs) |
-| `pnpm run test:contract` | generated CLI/MCP contract specs only (real spawned CLI + stdio MCP) |
+| `pnpm run test:contract` | generated CLI/MCP contract specs in their own ≤2-fork lane (real spawned CLI + stdio MCP) |
 | `pnpm run contract:check` | contract ledger drift + coverage guard (fast, also in `.husky/pre-push`) |
 | `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |

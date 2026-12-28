@@ -23,6 +23,10 @@ export default defineConfig({
       "tests/e2e/pi-extension-e2e.test.ts",
       "tests/e2e/pi-extension-stream-e2e.test.ts",
       "tests/e2e/pi-api-drift.test.ts",
+      // Generated contract specs spawn real CLI/MCP processes and run in their
+      // own low-concurrency lane (vitest.contract.config.ts) — keeping them
+      // out of this 8-fork pool prevents spawn starvation of either suite.
+      "tests/e2e/contract-*.generated.test.ts",
     ],
     setupFiles: [
       "./tests/setup/disable-telemetry.ts",
