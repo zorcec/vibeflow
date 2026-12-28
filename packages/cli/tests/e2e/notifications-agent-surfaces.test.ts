@@ -21,8 +21,7 @@
  *      board produced while the server's own `filteredCount` — the source of
  *      the honest preview arithmetic — stays truthful on both surfaces.
  *   6. the TTL case (anti-“outlives-its-process”): backdate the row's
- *      liveness past SUBSCRIBER_TTL_MS through the registry seam (the same
- *      seam `tests/unit/server/chat-message-route.test.ts` uses) and prove
+ *      liveness past SUBSCRIBER_TTL_MS through the registry seam and prove
  *      through the real routes that status, roster/activity and the claim are
  *      ALL gone — and the message route refuses the dead writer with 409 and
  *      ZERO comments written.
@@ -602,7 +601,7 @@ describe("agent-visibility across surfaces", () => {
   // BOUNDED FALLBACK (ready ⇒ sleep the poll interval ⇒ a bounded request
   // count over the window) rather than a hold, and that the cursor never
   // advances past the dropped event. The unguarded client loop for exactly
-  // this answer is the request storm AgentChatDrawer.test.tsx pins.
+  // this answer is the request storm the browser chat tests pin.
   it("the pinned-cursor filtered read answers ready forever — the client loop stays bounded and the cursor never passes the dropped event", async () => {
     await boot();
     const taskId = seedTask("Pinned cursor");
@@ -750,8 +749,8 @@ describe("agent-visibility across surfaces", () => {
     const claimsBefore = await readFeed();
     expect(claimsBefore.current?.map((claim) => claim.taskId)).toEqual([taskId]);
 
-    // ── Advance past SUBSCRIBER_TTL_MS through the registry seam (the same
-    // seam chat-message-route.test.ts uses): one write whose lastSeenAt now
+    // ── Advance past SUBSCRIBER_TTL_MS through the registry seam: one write
+    // whose lastSeenAt now
     // reads 91 s old — exactly what 91 s of silence looks like to a read.
     // identity fields are re-sent verbatim so only LIVENESS goes stale.
     registerSubscriber(

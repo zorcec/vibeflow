@@ -123,8 +123,7 @@ ADR-0022 and must not contradict items 1–8 here.
 
 ## Pins
 
-- Pins: `packages/shared/src/__tests__/agent-registry.test.ts`
 - Pins: `packages/cli/tests/unit/agent-registry.test.ts`
 - Pins: `packages/cli/tests/integration/stream-agent-identity.test.ts` (one name, one live session — local board)
-- Pins: `packages/cli/tests/unit/core/agent-identity.test.ts` (the board identity: env → live attach → none, and a stale lock is not trusted)
-- Pins: `packages/ui/src/kanban/components/__tests__/use-live-sessions.test.tsx` (a session is SHOWN, never written: presence is read per open, and an agent with a row never appears twice — ticket o7o4oj8sn3djgfr0j3wavbuq)
+- Pins: `packages/cli/tests/e2e/agents-remove-presence.test.ts` (presence is computed, never stored)
+- Pins: `packages/cli/tests/e2e/agents-list-online.test.ts` (one wire shape on the hosted surface)

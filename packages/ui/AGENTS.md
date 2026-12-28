@@ -15,7 +15,7 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
   `widgetStyles({ tone })` and merge caller overrides last:
   `cn(widgetStyles({ tone }), className)`.
 - Every key of the variant map needs a story (the story-matrix test enforces
-  the exact set) and a unit-test render (the scoped coverage gate enforces it).
+  the exact set).
 
 ## Tokens only, no raw values
 
@@ -50,42 +50,40 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
 
 ## Tests
 
-- Unit test at `src/components/__tests__/<Name>.test.tsx`: render every
-  variant, assert the resolved token classes, fire the callbacks and assert
-  payloads. This is what keeps the scoped 90% coverage gate green
-  (coverage `include` is `src/primitives/**` + `src/components/**`).
+- Behavioral tests only (owner directive 2026-12-28): render real components
+  through their real props/DOM interface with no mocks, stubs, spies or fake
+  timers, and never unit-test pure helpers/formatters for branch coverage.
 - The `test:stories` suite runs every story's `play` in headless chromium —
-  a story that passes in jsdom but breaks in a real browser fails there.
+  that is the primary behavior proof for a component, and a story that passes
+  in jsdom but breaks in a real browser fails there. The story-matrix and
+  six-theme axe guards live in the remaining behavioral unit suite.
+- The scaffold does not generate a logic unit test; the story + its `play` is
+  the behavioral coverage.
 
 ## Template — `src/templates/` (not shipped, cannot rot)
 
-- `TemplateWidget.{tsx,stories.tsx}` + `__tests__/TemplateWidget.test.tsx`
-  is the smallest correct component: typed props, `cva` tones, `cn` merge,
-  token-only classes, two stories with axe + interaction plays, unit test.
-- It is real code, not a sketch: `tsc --noEmit` typechecks the component
-  and the unit test, and the unit suite runs the test, so drift breaks the
-  build instead of rotting silently. The template *story* is the one
-  exception: it imports `stories/a11y` + `.storybook/ThemeDecorator`, which
-  live outside the tsconfig `rootDir` (`./src`), so it is excluded there
+- `TemplateWidget.{tsx,stories.tsx}` is the smallest correct component: typed
+  props, `cva` tones, `cn` merge, token-only classes, two stories with axe +
+  interaction plays.
+- It is real code, not a sketch: `tsc --noEmit` typechecks the component, so
+  drift breaks the build instead of rotting silently. The template *story* is
+  the one exception: it imports `stories/a11y` + `.storybook/ThemeDecorator`,
+  which live outside the tsconfig `rootDir` (`./src`), so it is excluded there
   and guarded instead by `__tests__/story-template.test.ts`, which asserts
-  every marker the scaffold and the matrix gate depend on (title,
-  decorator, Quiet+Loud with axe plays, the import lines the scaffold
-  rewrites). Change the template story's imports and that test tells you
-  to update the scaffold's rewrite table.
-- **Coverage:** excluded by construction — the coverage `include` covers only
-  `src/primitives/**` and `src/components/**`, so `src/templates/**` is
-  outside the gate (stating this per the P8 contract instead of covering a
-  file that never ships). Excluded from the shipped entry the same way:
-  `src/index.ts` never re-exports it.
+  every marker the scaffold and the matrix gate depend on (title, decorator,
+  Quiet+Loud with axe plays, the import lines the scaffold rewrites). Change
+  the template story's imports and that test tells you to update the
+  scaffold's rewrite table.
+- Excluded from the shipped entry: `src/index.ts` never re-exports it.
 - The scaffold copies these files with `TemplateWidget` → `<Name>` (plus the
   three import-path rewrites documented at the top of the script). Fix the
   template, not the copies — every future component inherits the fix.
 
 ## Scaffold — `scripts/scaffold-component.mjs`
 
-`node packages/ui/scripts/scaffold-component.mjs <Name>` writes four things:
+`node packages/ui/scripts/scaffold-component.mjs <Name>` writes three things:
 component (`src/components/<Name>.tsx`), story (`stories/<Name>.stories.tsx`),
-unit test (`src/components/__tests__/<Name>.test.tsx`), and the manifest entry —
-so the story-matrix guard is satisfied on the first commit, no hand edits.
+and the manifest entry — so the story-matrix guard is satisfied on the first
+commit, no hand edits.
 It refuses (non-zero exit, clear message) to overwrite an existing component
 and refuses names that aren't PascalCase (`/^[A-Z][A-Za-z0-9]*$/`).

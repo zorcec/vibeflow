@@ -17,7 +17,7 @@ import { z } from "zod";
 // NOT imported — from SEARCH_QUERY_MAX_LENGTH in @vibeflow-tools/shared:
 // api-core must stay dependency-free of shared (the private web consumes
 // api-core through a `file:` dep, and a `workspace:` edge here breaks its
-// install). Pinned equal by task-listing-search.test.ts — change both.
+// install). Keep equal — change both.
 // (Neither may drift from the web's SEARCH_TERM_MAX either: same number.)
 const SEARCH_QUERY_MAX_LENGTH = 200;
 
@@ -41,8 +41,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 //   default below, the CLI `--limit` default in packages/cli/src/index.ts
 //   via resolveListLimit in packages/cli/src/core/task-listing.ts) resolves
 //   to THIS constant. A future change to the number changes both surfaces by
-//   construction — the drift test in
-//   packages/cli/tests/unit/task-listing-limits.test.ts pins that.
+//   construction.
 // WHY 20 (measured, not guessed — DB review payload: 1,812,492 bytes for
 //   500 tasks ≈ 3.6 KB ≈ ~900 tokens per task, ESTIMATED):
 //   - 5 is too small: it under-answers the common call ("list my todo
@@ -710,7 +709,7 @@ export const StartKanbanInput = z.object({
     .describe(
       "Bind hostname. Defaults to localhost; use 0.0.0.0 to expose the board on the LAN (the tool then also returns a localhost URL). Ignored when the server is already running.",
     ),
-  // The manifest's own rule (`tests/unit/mcp/parity.test.ts`): a tool that is
+  // The manifest's own rule (a non-readOnly tool must expose a preview): a tool that is
   // not readOnly must expose a preview. Starting the board is exactly the kind
   // of side effect an agent wants to check before committing a port.
   dryRun: z

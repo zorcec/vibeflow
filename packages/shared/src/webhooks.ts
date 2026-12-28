@@ -14,8 +14,7 @@
  * The crypto below is dependency-free (no `node:crypto` import) on purpose:
  * this module is re-exported from `@vibeflow-tools/shared`, which client
  * bundles also import, so a Node-only import would break the browser build.
- * Correctness is pinned by an RFC 4231 HMAC-SHA256 test vector in the CLI
- * unit suite (`tests/unit/core/webhook-signature.test.ts`).
+ * Correctness follows the RFC 4231 HMAC-SHA256 construction.
  */
 
 const textEncoder = new TextEncoder();

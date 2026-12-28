@@ -6,8 +6,8 @@
  * a valid target must be announced as an absolute path before anything is
  * written. Like every e2e harness, run `pnpm build` first — this reads dist.
  *
- * The server-layer backstop (`serve()` called directly on `/` and `$HOME`)
- * lives in `tests/unit/project-root.test.ts`, which the pre-commit hook runs.
+ * The server-layer backstop is covered by the behavioral project-root tests
+ * (spawned CLI runs resolve the root without reading the operator HOME).
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";

@@ -2,8 +2,8 @@
  * Playwright e2e — canonical deep links `/kanban/<task-id>[/<tab>]`.
  *
  * A shared link is the main way a task leaves the browser it was opened in.
- * The parse side is pinned by unit tests (`tests/unit/kanban-deep-link.test.ts`)
- * and the route by `tests/unit/server/kanban-deep-link.test.ts`; this file
+ * The parse side is exercised by the board itself and the route by
+ * `tests/unit/server/kanban-deep-link.test.ts`; this file
  * pins the WIRING — what a cold browser does when it lands on one:
  *
  *  - `/kanban/<id>` opens the task on Details and the address bar keeps the

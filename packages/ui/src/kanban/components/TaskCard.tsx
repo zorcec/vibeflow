@@ -1154,8 +1154,7 @@ export const OVERFLOW_CHIP_FALLBACK_PX = 26;
 /**
  * Pure fit computation: how many leading badges fit in `availableWidth`
  * once the "..." chip (shown iff something is hidden) reserves its
- * width. Returns a count in [0, childWidths.length]. Unit-tested without
- * layout in TaskCard.badges.test.tsx.
+ * width. Returns a count in [0, childWidths.length].
  */
 export function computeHiddenFrom(
       childWidths: number[],

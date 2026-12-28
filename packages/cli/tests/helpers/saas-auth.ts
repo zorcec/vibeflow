@@ -17,7 +17,7 @@
  * by default. A credential whose `workspaceId` differs from a project's
  * pointer still resolves `saas` on the pointer's board (the pointer picks
  * the board; the credential only proves identity) — see
- * `tests/unit/auth/project-auth.test.ts` for the multi-board pin.
+ * the auth e2e tests for the multi-board pin.
  *
  * This is the ONE implementation — the copies that lived in
  * `auth-online-flow.test.ts` (`seedCredential`/`seedPointer`) and

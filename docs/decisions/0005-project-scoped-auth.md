@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-25
 - Governed: `packages/cli/src/auth/`
+- Reviewed: 2026-12-28 (test-pointer cleanup only — removed deleted unit-suite pins and updated a comment in `auth/login.ts`; the project-scoped auth decision is unchanged)
 - Reviewed: 2026-12-21 (the enclosing-project walk stops at a directory that carries its own `.vibeflow` store, ticket jtpq1sf10m3zxl8flrhu14hv: a nested local project — e.g. a frozen demo board inside a linked repository — resolves local instead of inheriting the enclosing pointer; a nested project with its own pointer still answers itself, and a plain subdirectory still walks up)
 - Reviewed: 2026-12-20 (re-read after `auth logout` started resolving the enclosing project the same way as `resolveProjectAuth`, ticket jqo1ywl9m2g6yfrdd0bfnh69: logout now follows the 2026-12-10 walk-up instead of reading only the cwd's pointer, so it clears the credential for — and with `--unlink` removes — the nearest ancestor's pointer; resolution itself is unchanged)
 - Reviewed: 2026-12-13 (re-read after the legacy-token notice moved from stdout to stderr, ticket utmnjlcvwsv5ofyy51s6yu5b: the notice still names the retired `~/.vibeflow/token` and nothing reads it, so resolution is unchanged — only the stream the diagnostic uses, so `--json` stdout and the MCP stdio protocol stay clean)
@@ -30,9 +31,6 @@ Reversing this needs a global read plus deleting the pins below, in the same com
 
 ## Pins
 
-- Pins: `packages/cli/tests/unit/auth/project-auth.test.ts`
-- Pins: `packages/cli/tests/unit/auth/mode.test.ts`
-- Pins: `packages/cli/tests/unit/mcp/session-retarget.test.ts`
 - Pins: `packages/cli/tests/e2e/tasks-online-write-effects.test.ts`
 - Pins: `packages/cli/tests/e2e/legacy-token-stdout-purity.test.ts`
 - Pins: `scripts/check-no-credentials.mjs`

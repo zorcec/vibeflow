@@ -68,7 +68,7 @@ export const MobileMenuTrigger: Story = {
       "kb-header-actions-menu",
     );
     // Hidden on the desktop viewport the story runs at — the narrow block
-    // reveals it, which `Header.mobile.test.tsx` asserts from the CSSOM.
+    // reveals it.
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
   },
 };

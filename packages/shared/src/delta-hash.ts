@@ -49,7 +49,7 @@ export function canonicalJson(value: unknown): string {
       // Null prototype: assigning `out["__proto__"]` on `{}` would invoke
       // the Object.prototype setter and LOSE the key (M02: a record containing
       // `{"__proto__":"lost"}` hashed like one without it). Verified by
-      // `task-record-hash.test.ts` (`__proto__` vector) and `json-domain.test.ts`.
+      // the local TaskRecord conformance suite (`__proto__` vector).
       const out: Record<string, JsonValue> = Object.create(null);
       for (const key of Object.keys(v).sort()) out[key] = walk(v[key]);
       return out;

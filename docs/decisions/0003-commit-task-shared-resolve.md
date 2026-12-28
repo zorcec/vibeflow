@@ -27,11 +27,12 @@ must never appear.
 
 Callers operate on the returned snapshot (resolved full id + file path),
 never re-derive a path later; a transient `missing` is retried once, a
-persistent miss fails loudly. The race suite spies on the shared helper —
-bypass it and the suite goes red.
+persistent miss fails loudly. Bypassing the helper turns the behavioral
+commit-path and resolution suites red.
 
 ## Pins
 
 Tests that fail if this rule is broken. Every path must exist:
 
-- Pins: `packages/cli/tests/unit/git-commit-race.test.ts`
+- Pins: `packages/cli/tests/unit/git-commit-helper.test.ts`
+- Pins: `packages/cli/tests/e2e/tasks-commit-pathspec.test.ts`

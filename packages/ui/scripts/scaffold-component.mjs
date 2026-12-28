@@ -4,19 +4,18 @@
  *
  *   node packages/ui/scripts/scaffold-component.mjs <Name>
  *
- * Writes four things so the story-matrix guard is satisfied on the first
+ * Writes three things so the story-matrix guard is satisfied on the first
  * commit with no hand edits:
  *   1. packages/ui/src/components/<Name>.tsx
  *   2. packages/ui/stories/<Name>.stories.tsx
- *   3. packages/ui/src/components/__tests__/<Name>.test.tsx
- *   4. a STORY_MATRIX entry in
+ *   3. a STORY_MATRIX entry in
  *      packages/ui/src/primitives/__tests__/story-matrix.manifest.ts
  * plus an export of the component from the package entry
  * (packages/ui/src/index.ts) so stories import it via `from "../src"`
  * per the no-deep-imports guard (P9).
  *
  * Source of truth is the template (packages/ui/src/templates/):
- * the component and test copy verbatim apart from the `TemplateWidget`
+ * the component copies verbatim apart from the `TemplateWidget`
  * rename; the story additionally needs three import-path rewrites because
  * it moves from src/templates/ to stories/:
  *   - `from "./TemplateWidget"`            -> `from "../src"` (package entry,
@@ -26,7 +25,7 @@
  *
  * Refuses (exit 1, message on stderr): missing/empty name, a name that is
  * not PascalCase (/^[A-Z][A-Za-z0-9]*$/), or any target that already
- * exists — component file, story file, test file, or manifest entry.
+ * exists — component file, story file, or manifest entry.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -82,12 +81,6 @@ const storyDir = kind === "primitive" ? ["stories", "primitives"] : ["stories"];
 const storyRel = [...storyDir, `${fileBase}.stories.tsx`].join("/");
 const componentFile = path.join(UI_ROOT, ...componentDir, `${fileBase}.tsx`);
 const storyFile = path.join(UI_ROOT, ...storyDir, `${fileBase}.stories.tsx`);
-const testFile = path.join(
-  UI_ROOT,
-  ...componentDir,
-  "__tests__",
-  `${fileBase}.test.tsx`,
-);
 const manifestFile = path.join(
   UI_ROOT,
   "src",
@@ -97,7 +90,7 @@ const manifestFile = path.join(
 );
 const entryFile = path.join(UI_ROOT, "src", "index.ts");
 
-for (const file of [componentFile, storyFile, testFile]) {
+for (const file of [componentFile, storyFile]) {
   if (existsSync(file)) {
     refuse(
       `"${name}" already exists (${path.relative(UI_ROOT, file)} is on disk) — pick another name or edit the existing component.`,
@@ -157,12 +150,6 @@ const rename = (source) =>
 const componentSource = stripTemplateNotes(
   rename(readTemplate(`${TEMPLATE_NAME}.tsx`)),
 );
-const testSource = stripTemplateNotes(
-  // The test imports the component by its FILE name: primitives use the
-  // lowercased file, components keep the PascalCase one.
-  rename(readTemplate(path.join("__tests__", `${TEMPLATE_NAME}.test.tsx`)))
-    .replaceAll(`from "../${name}"`, `from "../${fileBase}"`),
-);
 const storySource = stripTemplateNotes(
   rename(readTemplate(`${TEMPLATE_NAME}.stories.tsx`)
     .replaceAll(
@@ -209,13 +196,11 @@ const entryNext =
   `export { ${name} } from "./${path.basename(componentDir[1])}/${fileBase}";\n`;
 
 mkdirSync(path.dirname(componentFile), { recursive: true });
-mkdirSync(path.dirname(testFile), { recursive: true });
 writeFileSync(componentFile, componentSource);
 writeFileSync(storyFile, fixStoryDepth(storySource, kind === "primitive" ? 1 : 0));
-writeFileSync(testFile, testSource);
 writeFileSync(manifestFile, manifestNext);
 writeFileSync(entryFile, entryNext);
 
-for (const file of [componentFile, storyFile, testFile, manifestFile, entryFile]) {
+for (const file of [componentFile, storyFile, manifestFile, entryFile]) {
   console.log(`created: ${path.relative(UI_ROOT, file)}`);
 }

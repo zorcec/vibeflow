@@ -77,14 +77,16 @@ before a change is committed:
 | --- | --- |
 | `pnpm run lint:symbols` | ESLint over `packages/*/src/**` |
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
-| `pnpm run test` | unit |
+| `pnpm run test` | behavioral unit (no mocks, no pure-helper logic tests) |
 | `pnpm run test:integration` | integration (verify flow across a temp project) |
 | `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) |
 | `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |
 
 `lint:symbols`, `lint`, `build` and `test` are what the pre-commit hook
-runs for you. Integration, e2e and browser are not in the hook — the
+runs for you. The unit suite is behavioral only (owner directive
+2026-12-28): real code through real interfaces, no mocks/stubs/spies/fake
+timers and no pure-helper logic tests. Integration, e2e and browser are not in the hook — the
 browser suite needs a browser a contributor may not have installed, so it
 stays a documented step rather than a hook that fails locally.
 
@@ -92,7 +94,7 @@ stays a documented step rather than a hook that fails locally.
 
 - [ ] Tests added / updated for the change
 - [ ] `pnpm run lint:symbols` and `pnpm --filter @vibeflow-tools/cli run lint` pass
-- [ ] `pnpm run test` passes (unit)
+- [ ] `pnpm run test` passes (behavioral unit)
 - [ ] `pnpm run test:integration` passes
 - [ ] `pnpm run test:e2e` passes
 - [ ] `pnpm run test:browser` passes (always for UI changes)

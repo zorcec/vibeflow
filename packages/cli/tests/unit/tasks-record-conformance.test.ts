@@ -12,7 +12,7 @@
  * The recorded server raw is an equality witness, not a new database test:
  * persisted-jsonb/projection tests belong to the server integration suite.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,7 +46,7 @@ function fixedPoint(record: TaskRecord, expectedHash: string): void {
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "vf-record-conformance-")); });
-afterEach(() => { vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 function write(raw: unknown, id = "task"): string {
   const root = join(dir, ".vibeflow", "tasks", "2026-03-01");
   mkdirSync(root, { recursive: true });

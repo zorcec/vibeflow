@@ -22,7 +22,7 @@
  * (`renderAggregate`) and `--json` (the report object itself) both print that
  * ONE array, so the two forms cannot answer the same question differently.
  * They did: each rendering read the store on its own, and the text path sorted
- * what the JSON path did not (`tests/unit/tasks-aggregate.test.ts` pins it).
+ * what the JSON path did not.
  */
 import { parseResultBlock, type TaskResultBlock } from "@vibeflow-tools/shared";
 import type { Task } from "./types.js";
@@ -133,9 +133,8 @@ function oneLine(text: string): string {
 }
 
 /**
- * One line per child. The shape is pinned by
- * `tests/unit/aggregate-children.test.ts` — an orchestrator reads this and
- * nothing else, so drift here is drift in the answer.
+ * One line per child. An orchestrator reads this and nothing else, so
+ * drift in the shape is drift in the answer.
  */
 export function renderChildLine(row: ChildAggregateRow): string {
   const parts: string[] = [];

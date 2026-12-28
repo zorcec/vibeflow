@@ -2,8 +2,7 @@
  * Client-side board search — the ONE match predicate shared by the board,
  * the list view, and the header count (ticket 46e05c7b).
  *
- * SEMANTICS (pinned by search.test.ts — this ticket changes SHAPE, not
- * behaviour): case-insensitive `String.includes` over title + description,
+ * SEMANTICS (behavior, not shape): case-insensitive `String.includes` over title + description,
  * run over the tasks already fetched. An empty query matches everything.
  * There is deliberately NO fuzziness here: nothing was fuzzy before this
  * extraction, and changing matching semantics is a product decision, not a

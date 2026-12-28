@@ -259,7 +259,7 @@ function writeSeedCards(root: string): void {
         // means "my parent is that task". Writing the mirror edge on the parent
         // (as this seeder first did) means "my parent is my child", which made
         // the parent its own descendant and emptied the inline children tree —
-        // owner report 2026-11-21, pinned in ui/kanban/__tests__/task-links.
+        // owner report 2026-11-21.
         updateTask(root, childTask.id, {
           links: [{ taskId: created.id, type: "parent" }],
         });

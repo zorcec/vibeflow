@@ -17,7 +17,7 @@
  * this file guarantees the story list stays in sync.
  */
 import React from "react";
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { render as rtlRender, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import axe from "axe-core";
@@ -30,7 +30,7 @@ import { Button, Badge, Input, Textarea, Dialog, Tooltip, Popover } from "../../
 
 afterEach(cleanup);
 
-const noop = vi.fn();
+const noop = () => {};
 
 function chatReady(): React.ReactElement {
   return (

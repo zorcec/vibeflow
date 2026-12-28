@@ -70,7 +70,7 @@ function initGitRepo(): void {
 /**
  * Call a tool THROUGH createMcpServer, so the assertion sees the wire payload
  * (`formatResult`) and not just the OperationResult. `_registeredTools` is the
- * SDK's private registry — the same cast parity.test.ts uses; it breaks loudly
+ * SDK's private registry — the same cast the other MCP suites use; it breaks loudly
  * on an SDK upgrade rather than silently skipping these tests.
  */
 async function callThroughServer(

@@ -4,9 +4,7 @@
  * sorts on the board — never against a truncated first-page candidate
  * list (default display limit 20).
  *
- * The unit file `tasks-id-prefix-resolution.test.ts` pins the pure rule
- * (`resolveSaasTaskId`) on a 4-task board; it cannot see a caller feeding
- * the rule a bounded listing. This file pins the CALLER side on a
+ * This file pins the CALLER side of `resolveSaasTaskId` on a
  * 30-task board: the exact candidate shapes the CLI local `--edit`
  * branch (`resolveSaasTaskId` over the FULL `listTasks`) and the
  * operations/MCP path (`LocalTaskStore.resolveTask` → `resolveLocalTask`)

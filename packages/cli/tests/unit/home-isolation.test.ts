@@ -40,7 +40,7 @@ describe("test HOME isolation (ticket cc18a82d)", () => {
     // With the setup removed on a logged-in box, the operator's real
     // credentials file resolves saas for a pointed project — that red IS
     // the guard. A pointer-less project is local regardless (a global
-    // credential is never consulted for it — see project-auth.test.ts).
+    // credential is never consulted for it — see the auth e2e tests).
     const projectDir = mkdtempSync(join(tmpdir(), "vibeflow-home-iso-"));
     expect(await getMode(projectDir)).toBe("local");
   });

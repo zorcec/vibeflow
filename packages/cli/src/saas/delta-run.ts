@@ -46,7 +46,7 @@ export const DELTA_CHUNK_MAX_INPUT_BYTES = 10 * 1024 * 1024;
  * WHY hardcoded, not imported: no CLI-importable shared package exports
  * `V0_IMPORT_MAX_TASKS` (checked `@vibeflow-tools/shared` — absent), so
  * the server route above is the source of truth and this bound is synced
- * to it manually. See the pinning test in `delta-run.test.ts`.
+ * to it manually.
  */
 export const DELTA_CHUNK_MAX_TASKS = 100;
 

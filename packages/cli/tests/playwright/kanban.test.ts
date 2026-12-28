@@ -142,8 +142,7 @@ describe("Kanban board", () => {
       colorScheme: "dark",
     });
     // First-run tour: a board with zero tasks auto-opens the settings modal
-    // (owner feature, covered by first-run.test.ts unit tests and
-    // changelog.test.ts end-to-end). This file creates its tasks AFTER the page
+    // (owner feature, covered by the e2e/Playwright suites). This file creates its tasks AFTER the page
     // has loaded, so the board it sees is empty and the modal opens on top of
     // everything — a full-viewport backdrop that silently swallowed clicks
     // (measured: `elementFromPoint` at the Activity tab returned

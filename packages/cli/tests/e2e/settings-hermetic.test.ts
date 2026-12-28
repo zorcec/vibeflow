@@ -19,9 +19,8 @@
  * it present both pass.
  *
  * Product behaviour is deliberately NOT changed here: `loadSettings()`
- * still merges global settings for real projects (pinned by
- * `tests/unit/settings.test.ts`), and per-test local settings files keep
- * working — only the e2e worker's HOME is isolated.
+ * still merges global settings for real projects, and per-test local settings
+ * files keep working — only the e2e worker's HOME is isolated.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";

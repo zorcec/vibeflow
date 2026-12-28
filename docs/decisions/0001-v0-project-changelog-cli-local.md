@@ -34,5 +34,5 @@ scope-gate pins — a silent half-reversal fails the suite on its own.
 Tests that fail if this rule is broken. Every path must exist:
 
 - Pins: `packages/cli/tests/unit/api-v0/scope-gate.test.ts`
-- Pins: `packages/cli/tests/unit/api-v0/conformance-surfaces.test.ts`
+- Pins: `packages/cli/tests/unit/api-v0/conformance-reads.test.ts`
 - Pins: `packages/cli/tests/unit/api-v0/v0-parity.test.ts`

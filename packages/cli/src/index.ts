@@ -2740,8 +2740,7 @@ program
         // ports as MCP get_task); remote get reads through the remote
         // port's detail-first resolveTask below, NOT the relation-deriving
         // operation — the pinned `--get` contract (one detail request,
-        // raw detail shape passing through: see
-        // tests/unit/commands/saas-get-relations.test.ts) forbids both the
+        // raw detail shape passing through) forbids both the
         // operation's second (relations) request and its mapped rows. The
         // remote branch never touches local files, so the phantom class
         // (stale local data presented as current) cannot occur there;

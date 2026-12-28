@@ -3,22 +3,16 @@
  *
  * `normalizeTaskStore` and `reindexTaskSortKeys` are CLI-only local
  * maintenance (no MCP tools, no cloud normalization), driven here in local
- * mode against throwaway stores plus injected port fakes:
+ * mode against real throwaway stores:
  *
  * - normalize preview plans repairs and writes nothing; apply heals; a
  *   second apply plans zero (idempotence);
  * - `--apply --dry-run` is a preview (dryRun overrides apply — the one
  *   deliberate flip off the inline branch, which wrote through);
- * - a plan that lands zero writes is NORMALIZE_WRITE_FAILED;
- * - a partial apply is ok:true with a NORMALIZE_PARTIAL notice (never a
- *   total failure after a partial save);
  * - reindex previews without writing and without a manifest; a live run
  *   re-keys only the unordered (duplicates), preserves legacy fields, writes
  *   the manifest, and a second run plans zero (no remint of healthy keys,
- *   no manifest clobber);
- * - injected write failures map to REINDEX_WRITE_FAILED (all fail) or
- *   ok:true with counts (partial) — never a total failure after a partial
- *   save.
+ *   no manifest clobber).
  *
  * The helper-level behaviour underneath (plan/apply/backfill/minimal write)
  * stays pinned without edits by
@@ -43,8 +37,6 @@ import {
   normalizeTaskStore,
   reindexTaskSortKeys,
 } from "../../src/core/operations.js";
-import type { TaskStore } from "../../src/core/task-store.js";
-import { localTaskStore } from "../../src/core/task-store.js";
 
 let projectDir: string;
 let ctx: OperationContext;
@@ -151,85 +143,6 @@ describe("normalizeTaskStore", () => {
     else expect(r.data.dryRun).toBe(true);
     expect(readFileSync(p, "utf-8")).toBe(bytesBefore);
   });
-
-  it("a plan that lands zero writes is NORMALIZE_WRITE_FAILED", async () => {
-    // Injected store: the plan names a repair the apply cannot land.
-    const fake = {
-      planNormalize: async () => ({
-        changes: [
-          {
-            id: "stuck1",
-            filePath: join(projectDir, ".vibeflow", "tasks", "stuck1.json"),
-            changes: [{ rule: "fill", field: "status", after: "todo" }],
-          },
-        ],
-        unreadable: [],
-        quarantined: [],
-      }),
-      applyNormalize: async () => ({
-        applied: [],
-        unwritten: ["stuck1"],
-        unreadable: [],
-        quarantined: [],
-      }),
-    } as unknown as TaskStore;
-    const r = await normalizeTaskStore(
-      { projectDir, mode: "local", store: fake },
-      { apply: true },
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.error.code).toBe("NORMALIZE_WRITE_FAILED");
-      expect(r.error.message).toContain("wrote 0 of 1");
-      expect(r.error.suggestion).toContain("stuck1");
-    }
-  });
-
-  it("a partial apply is ok:true with a NORMALIZE_PARTIAL notice", async () => {
-    const fake = {
-      planNormalize: async () => ({
-        changes: [
-          {
-            id: "ok1",
-            filePath: join(projectDir, ".vibeflow", "tasks", "ok1.json"),
-            changes: [{ rule: "fill", field: "status", after: "todo" }],
-          },
-          {
-            id: "stuck2",
-            filePath: join(projectDir, ".vibeflow", "tasks", "stuck2.json"),
-            changes: [{ rule: "fill", field: "status", after: "todo" }],
-          },
-        ],
-        unreadable: [],
-        quarantined: [],
-      }),
-      applyNormalize: async () => ({
-        applied: [
-          {
-            id: "ok1",
-            filePath: join(projectDir, ".vibeflow", "tasks", "ok1.json"),
-            changes: [{ rule: "fill", field: "status", after: "todo" }],
-          },
-        ],
-        unwritten: ["stuck2"],
-        unreadable: [],
-        quarantined: [],
-      }),
-    } as unknown as TaskStore;
-    const r = await normalizeTaskStore(
-      { projectDir, mode: "local", store: fake },
-      { apply: true },
-    );
-    // The write landed, so this is success with a notice — never a total
-    // failure after a partial save.
-    expect(r.ok).toBe(true);
-    if (!r.ok || r.data.dryRun) expect.unreachable("expected a live apply");
-    else {
-      expect(r.data.plans.length).toBe(1);
-      expect(r.data.unwritten).toEqual(["stuck2"]);
-      expect(r.data.notices.map((n) => n.code)).toEqual(["NORMALIZE_PARTIAL"]);
-    }
-  });
 });
 
 describe("reindexTaskSortKeys", () => {
@@ -309,64 +222,5 @@ describe("reindexTaskSortKeys", () => {
       expect(live.data.patches).toEqual([]);
     }
     expect(existsSync(manifestPath())).toBe(false);
-  });
-
-  it("injected total write failure is REINDEX_WRITE_FAILED with no manifest", async () => {
-    seedTask(baseTask("orphan1", { sortKey: "100" }));
-    seedTask(baseTask("orphan2", { sortKey: "100" }));
-    const before1 = readFileSync(
-      join(projectDir, ".vibeflow", "tasks", "orphan1.json"),
-      "utf-8",
-    );
-    const fake = {
-      listTasks: (dir: string) => localTaskStore.listTasks(dir),
-      writeSortKey: async () => false,
-    } as unknown as TaskStore;
-    const r = await reindexTaskSortKeys(
-      { projectDir, mode: "local", store: fake },
-      {},
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.error.code).toBe("REINDEX_WRITE_FAILED");
-      expect(r.error.message).toContain("wrote 0 of");
-    }
-    expect(
-      readFileSync(
-        join(projectDir, ".vibeflow", "tasks", "orphan1.json"),
-        "utf-8",
-      ),
-    ).toBe(before1);
-    expect(existsSync(manifestPath())).toBe(false);
-  });
-
-  it("an injected partial write is ok:true with counts, never a total failure", async () => {
-    seedTask(baseTask("p1", { sortKey: "100", updated: "2026-01-01T00:00:00.000Z" }));
-    seedTask(baseTask("p2", { sortKey: "100", updated: "2026-01-01T00:00:00.000Z" }));
-    let calls = 0;
-    const fake = {
-      listTasks: (dir: string) => localTaskStore.listTasks(dir),
-      writeSortKey: async () => {
-        calls += 1;
-        return calls === 1;
-      },
-    } as unknown as TaskStore;
-    const preview = await reindexTaskSortKeys(
-      { projectDir, mode: "local", store: fake },
-      { dryRun: true },
-    );
-    expect(preview.ok).toBe(true);
-    const patchCount =
-      preview.ok && preview.data.dryRun ? preview.data.patches.length : 0;
-    expect(patchCount).toBeGreaterThan(0);
-    const r = await reindexTaskSortKeys(
-      { projectDir, mode: "local", store: fake },
-      {},
-    );
-    // One write landed, so this is success — a total failure here would
-    // claim nothing happened when a key did move.
-    expect(r.ok).toBe(true);
-    if (!r.ok || r.data.dryRun) expect.unreachable("expected a live run");
-    else expect(r.data.written).toBe(1);
   });
 });

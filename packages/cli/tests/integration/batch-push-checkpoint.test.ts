@@ -3,15 +3,16 @@
  *
  * Drives the real project-dir flow — checkpoint file on disk inside a
  * temp `.vibeflow/` project, task records shaped like `listTasksWithPaths`
- * entries — with fetch stubbed per chunk: chunk one succeeds, chunk two's
- * transport dies (retries exhaust), the push throws with progress
- * persisted; the rerun (transport healed) POSTs only the missing tail and
- * clears the checkpoint. No live board, no network.
+ * entries — over a REAL local HTTP contract server: chunk one succeeds,
+ * chunk two's connection is reset until retries exhaust, the push throws
+ * with progress persisted; the rerun (transport healed) POSTs only the
+ * missing tail and clears the checkpoint. No live board, no stubbed fetch.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { createServer, type Server } from "node:http";
 import {
   importBatchTree,
   readBatchCheckpoint,
@@ -19,9 +20,15 @@ import {
   type ImportTaskInput,
 } from "../../src/saas/batch-push.js";
 import { PROTO_DIR } from "../../src/core/types.js";
+import { getFreePort } from "../ports.js";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+let server: Server | null = null;
+
+afterEach(async () => {
+  if (server) {
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = null;
+  }
 });
 
 function projectTasks(n: number): ImportTaskInput[] {
@@ -43,29 +50,12 @@ function projectTasks(n: number): ImportTaskInput[] {
   }));
 }
 
-function manifestIds(init?: { body?: unknown }): string[] {
-  const text = String((init?.body as FormData).get("manifest"));
-  return (JSON.parse(text) as { tasks: Array<{ clientId: string }> }).tasks.map(
-    (t) => t.clientId,
-  );
-}
-
-function okFor(ids: string[]) {
-  return {
-    ok: true,
-    status: 200,
-    json: () =>
-      Promise.resolve({
-        created: ids.length,
-        existing: 0,
-        failed: 0,
-        linksApplied: 0,
-        linksFailed: 0,
-        filesUploaded: 0,
-        filesFailed: 0,
-        filesSkipped: 0,
-        results: ids.map((id) => ({ clientId: id, id: `cloud-${id}` })),
-      }),
+function manifestFromMultipart(body: string): {
+  tasks: Array<{ clientId: string }>;
+} {
+  const match = body.match(/name="manifest"\r\n\r\n([\s\S]*?)\r\n--/);
+  return JSON.parse(match?.[1] ?? '{"tasks":[]}') as {
+    tasks: Array<{ clientId: string }>;
   };
 }
 
@@ -76,18 +66,48 @@ describe("import checkpoint resume through a project dir", () => {
       const all = projectTasks(120);
       let chunkTwoDead = true;
       const postedSizes: number[] = [];
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockImplementation((url: unknown, init?: { body?: unknown }) => {
-          const ids = manifestIds(init);
-          postedSizes.push(ids.length);
-          if (ids[0] === "task-1") {
-            return Promise.resolve(okFor(ids));
+
+      const port = await getFreePort();
+      server = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          const url = new URL(req.url ?? "/", "http://127.0.0.1");
+          if (url.pathname !== "/api/v0/tasks/import" || req.method !== "POST") {
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "not found" }));
+            return;
           }
-          if (chunkTwoDead) return Promise.reject(new Error("ECONNRESET"));
-          return Promise.resolve(okFor(ids));
-        }),
+          const manifest = manifestFromMultipart(
+            Buffer.concat(chunks).toString("utf8"),
+          );
+          const ids = manifest.tasks.map((t) => t.clientId);
+          postedSizes.push(ids.length);
+          if (ids[0] !== "task-1" && chunkTwoDead) {
+            // Real transport failure: kill the connection mid-request.
+            res.destroy();
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              created: ids.length,
+              existing: 0,
+              failed: 0,
+              linksApplied: 0,
+              linksFailed: 0,
+              filesUploaded: 0,
+              filesFailed: 0,
+              filesSkipped: 0,
+              results: ids.map((id) => ({ clientId: id, id: `cloud-${id}` })),
+            }),
+          );
+        });
+      });
+      await new Promise<void>((resolve) =>
+        server!.listen(port, "127.0.0.1", resolve),
       );
+      const baseUrl = `http://127.0.0.1:${port}`;
 
       const preflight = {
         maxTasks: 100,
@@ -103,12 +123,12 @@ describe("import checkpoint resume through a project dir", () => {
       };
       // Run one: chunk one (100) lands, chunk two (20) exhausts retries.
       await expect(
-        importBatchTree("https://x.test", "tok", "board-i", all, {
+        importBatchTree(baseUrl, "tok", "board-i", all, {
           projectDir,
           preflight,
           pacingDelayMs: 0,
         }),
-      ).rejects.toThrow("ECONNRESET");
+      ).rejects.toThrow();
       const ckpt = readBatchCheckpoint(projectDir);
       expect(ckpt?.attempted).toBe(100);
       expect(Object.keys(ckpt?.idMap ?? {})).toHaveLength(100);
@@ -120,7 +140,7 @@ describe("import checkpoint resume through a project dir", () => {
       postedSizes.length = 0;
       const seen: Array<[number, number]> = [];
       const result = await importBatchTree(
-        "https://x.test",
+        baseUrl,
         "tok",
         "board-i",
         all,

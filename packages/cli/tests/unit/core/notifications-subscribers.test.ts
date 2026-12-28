@@ -1,8 +1,8 @@
 /**
  * Subscriber side-calls for `vibeflow notifications --follow` (ticket
  * cgor65lmpv31cib1ef9zce5m): identity, URL/body of the register call, and the
- * idempotent unregister. The registry itself is pinned in subscribers.test.ts;
- * the HTTP routes in tests/e2e/notifications-subscribers.test.ts.
+ * idempotent unregister. The HTTP routes are pinned in
+ * tests/e2e/notifications-subscribers.test.ts.
  *
  * Every call is BEST EFFORT — a board that is down must never stop the feed —
  * so the asserted contract is the `{ok}` result, not a thrown error.

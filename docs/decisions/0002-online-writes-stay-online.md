@@ -30,12 +30,12 @@ on the wrong backend.
 ## What follows from it
 
 A new write path must route through the same ports or throw — never a
-quiet local fallback. Each suite here runs a local dir holding a stale
-sentinel the remote never names: if any path consults local files, the
+quiet local fallback. The e2e suite runs local dirs holding stale
+sentinels the remote never names: if any path consults local files, the
 sentinel shows up and the test goes red.
 
 ## Pins
 
 Tests that fail if this rule is broken. Every path must exist:
 
-- Pins: `packages/cli/tests/unit/remote-task-store.test.ts`
+- Pins: `packages/cli/tests/e2e/tasks-online-write-effects.test.ts`

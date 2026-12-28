@@ -348,7 +348,7 @@ npx @vibeflow-tools/cli kanban
 ```bash
 pnpm install       # install dependencies
 pnpm build:cli     # build CLI
-pnpm test          # unit tests
+pnpm test          # behavioral unit tests
 pnpm test:e2e      # end-to-end tests
 ```
 

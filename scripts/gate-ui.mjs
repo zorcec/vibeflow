@@ -2,10 +2,11 @@
 /**
  * Slow-lane design-system gate (P17).
  *
- * The fast lane (`.husky/pre-push`) runs unit + stories in ~20 s. The checks
- * that do not belong there — a Storybook build (minutes), the overlay pixel
- * guard (needs a built bundle), the story-matrix/a11y sweep across all six
- * themes, and the bundle budget — live here, in one command, failing fast.
+ * The fast lane (`.husky/pre-push`) runs the behavioral unit guards + story
+ * tests. The checks
+ * that do not belong there — a Storybook build (minutes), the story-matrix /
+ * a11y sweep across all six themes, and the bundle budget — live here, in one
+ * command, failing fast.
  *
  * usage: node scripts/gate-ui.mjs [--only=budget|matrix|stories|storybook]
  */
@@ -34,11 +35,6 @@ const steps = [
     why: "browser stories in chromium — jsdom cannot drive focus/portal behaviour",
   },
   {
-    name: "ui coverage",
-    cmd: ["pnpm", "--filter", "@vibeflow-tools/ui", "run", "coverage"],
-    why: "design-system surface threshold, 100% variant branches",
-  },
-  {
     name: "storybook build",
     // The script is `storybook:build` in packages/ui/package.json; this gate
     // called `build-storybook`, which no package defines, so the gate could
@@ -46,11 +42,6 @@ const steps = [
     // reviewing the phone-width work, ticket 45a8e57c).
     cmd: ["pnpm", "--filter", "@vibeflow-tools/ui", "run", "storybook:build"],
     why: "the static build is a shipping artefact; a broken one is a broken docs surface",
-  },
-  {
-    name: "overlay pixel guard",
-    cmd: ["pnpm", "--filter", "@vibeflow-tools/ui", "run", "test", "--", "overlay"],
-    why: "hostile-host-CSS + token isolation, needs the prebuilt bundle",
   },
   {
     // The contrast ratchet used to live in `.github/workflows/a11y.yml`. GitHub

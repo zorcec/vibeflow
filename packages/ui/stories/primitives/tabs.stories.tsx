@@ -9,8 +9,8 @@ import { themeDecorator } from "../../.storybook/ThemeDecorator";
 /**
  * Tabs matrix — horizontal, vertical, both activation modes, disabled tab.
  *
- * The arrow-key model runs here: jsdom cannot drive Base UI's focus movement
- * (documented in `tabs.test.tsx`), so the browser is the honest place to assert
+ * The arrow-key model runs here: jsdom cannot drive Base UI's focus movement,
+ * so the browser is the honest place to assert
  * it, including the automatic-vs-manual distinction this component adds.
  */
 const meta: Meta<typeof Tabs> = {

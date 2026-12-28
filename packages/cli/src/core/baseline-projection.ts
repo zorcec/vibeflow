@@ -7,9 +7,8 @@
  * vibeflow-private/docs/research/baseline-compression.md). Projection is only
  * safe if it keeps EXACTLY the fields the consumers read, so this module is
  * the single source of truth for that set: `projectPageSnapshot` /
- * `projectElementSnapshot` build the projected form, and the unit suite
- * (`tests/unit/baseline-projection.test.ts`) fails if a read field is dropped
- * or an unread field creeps in.
+ * `projectElementSnapshot` build the projected form; dropping a read field or
+ * adding an unread field is a contract break.
  *
  * PAGE projection — precisely the union of fields the CLI consumers read:
  *

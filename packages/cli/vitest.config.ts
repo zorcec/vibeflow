@@ -37,10 +37,13 @@ export default defineConfig({
         // merely imports a shim would be import-only smoke, not coverage.
         // Counting browser sources in the node unit run pins them at ~0-40%
         // no matter how thorough the unit suite is. tests/unit/client/**
-        // still RUNS as regression guards; it just does not count here.
+        // still RUNS as behavioral regression guards; it just does not count here.
         "src/client/**",
       ],
-      thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
+      // Behavioral-only unit suite (owner directive 2026-12-28): the old
+      // logic/mocked unit tests that carried the 80% gate were removed, so
+      // coverage is reported without a threshold gate.
+      thresholds: { lines: 0, functions: 0, branches: 0, statements: 0 },
     },
   },
 });

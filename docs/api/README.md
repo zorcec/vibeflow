@@ -76,7 +76,7 @@ if any of the three (docs, shipped files, command stdout) drift.
   bit-identical to Phase 0; `cloud` translates case paths to the v0 base).
   Fail-fast transport (hard timeouts, named errors, never hangs), response
   normalization, explicit skip accounting.
-- **`packages/api-core/src/normalize.ts`** — the normalizer (unit-tested):
+- **`packages/api-core/src/normalize.ts`** — the normalizer:
   strips volatile fields via a per-run id table and FAILS CLOSED on
   unlisted fields. Encodes the D3/D6/cancelled/author resolutions as
   assertions, not prose.

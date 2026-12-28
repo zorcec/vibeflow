@@ -64,8 +64,8 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     await expectNoA11yViolations(canvasElement);
     const canvas = within(canvasElement);
-    // The title element is the card's identity hook, bound by
-    // CardTitle.tooltip.test.tsx and the CLI board assertions.
+    // The title element is the card's identity hook, bound by the CLI board
+    // assertions and this story.
     const title = canvasElement.querySelector('[data-role="card-title"]');
     expect(title).not.toBeNull();
     expect(title).toHaveTextContent("Rebuild the task card on primitives");

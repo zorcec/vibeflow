@@ -8,7 +8,7 @@
  * `backlog`) and never enters the agent selector. The two shapes must never
  * be reinterpreted into each other — the version field is the discriminator.
  *
- * Rules, pinned by `tests/unit/agent-claim-contract.test.ts`:
+ * Rules:
  * - `agentVersion` is the literal `1` — an unknown version REJECTS (never a
  *   silent legacy fallback, which would claim under the wrong policy and
  *   report success for it).

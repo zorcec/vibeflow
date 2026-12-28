@@ -47,7 +47,5 @@ create route — an unlimited team is the online board's whole point.
 
 ## Pins
 
-- Pins: `packages/shared/src/__tests__/agent-registry.test.ts`
 - Pins: `packages/cli/tests/unit/agent-registry.test.ts`
-- Pins: `packages/cli/tests/unit/server/agents-api.test.ts`
-- Pins: `packages/ui/src/kanban/components/__tests__/TeamPanel.test.tsx`
+- Pins: `packages/cli/tests/playwright/local-team-cap.test.ts`

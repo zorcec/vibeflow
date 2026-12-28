@@ -268,7 +268,7 @@ describe.skipIf(!HAS_PI)("pi extension in a real pi process", () => {
       // closed port is BLACK-HOLED — no RST, so `ws` sits in CONNECTING instead
       // of emitting `error`. The attach therefore reports "connect timeout" at
       // CONNECT_TIMEOUT_MS (10 s), which is unit-tested
-      // (`pi-extension-attach.test.ts`, three cases) rather than waited out here.
+      // rather than waited out here.
       // Discovering that behaviour is why this leg exists.
       expect(turn.stderr).not.toMatch(/unhandled|UnhandledPromiseRejection|ERR_UNHANDLED/);
     },

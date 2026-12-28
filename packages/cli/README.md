@@ -868,11 +868,11 @@ See [src/server/server.ts](https://github.com/zorcec/vibeflow/blob/main/packages
 ```bash
 pnpm install          # install dependencies
 pnpm build            # build CLI
-pnpm test             # unit tests
+pnpm test             # behavioral unit tests
 pnpm test:integration # integration tests (verify flow across a temp project)
 pnpm test:e2e         # end-to-end tests
 pnpm test:browser     # Playwright browser tests (kanban board, overlay)
-pnpm test:coverage    # unit coverage only
+pnpm test:coverage    # behavioral unit coverage report (no gate)
 pnpm test:coverage:e2e  # unit + e2e coverage MERGED (see below)
 ```
 
@@ -888,7 +888,7 @@ the browser suite. Before you commit a change, run all of them:
 | --- | --- |
 | `pnpm run lint:symbols` | ESLint over `packages/*/src/**` |
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
-| `pnpm run test` | unit |
+| `pnpm run test` | behavioral unit (no mocks, no pure-helper logic tests) |
 | `pnpm run test:integration` | integration (verify flow) |
 | `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) |
 | `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
@@ -898,7 +898,7 @@ The first three plus `build` are what the pre-commit hook runs. Integration,
 e2e, and browser are not in the hook, so nothing but this list will tell you
 they were skipped.
 
-`test:coverage` reports what the in-process unit tests execute. That is not the whole
+`test:coverage` reports what the in-process behavioral unit tests execute (thresholds are 0 after the logic/mocked unit suite was removed). That is not the whole
 story for this package: `src/index.ts` is almost entirely command dispatch, and the
 commands are exercised by the e2e suite, which spawns the CLI as a **child process** that
 v8 coverage cannot follow — so `src/index.ts` sat at ~16% lines while hundreds of e2e

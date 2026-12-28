@@ -477,7 +477,7 @@ async function fetchAndSelectWorkspace(
  * in-board), so it travels in phase 2 via `applyPushLinks` with resolved
  * cloud ids — never inline. Everything else unknown (`filePath`,
  * timestamps, `files[]` refs, …) the POST ignores, and the `files[]` refs
- * deliberately ride along (system-flag round-trip pin in `push.test.ts`).
+ * deliberately ride along (system-flag round-trip).
  * `undefined` values are omitted so absent stays absent.
  */
 export function toV0CreateBody(
@@ -1861,8 +1861,8 @@ export async function login(projectDir?: string): Promise<void> {
   // stays at the 3 s server-friendly cadence; unit tests pin it near-zero
   // so each device-flow test does not burn one full interval. The poll
   // COUNT per test is unchanged — the mocked first response still decides
-  // the outcome on the same poll number (see login.test.ts, which pins
-  // this to 20 ms). Precedent: VIBEFLOW_NO_BROWSER above in this file.
+  // the outcome on the same poll number (the auth e2e tests pin this to
+  // 20 ms). Precedent: VIBEFLOW_NO_BROWSER above in this file.
   const pollIntervalRaw = process.env.VIBEFLOW_DEVICE_POLL_INTERVAL_MS;
   const pollIntervalParsed = pollIntervalRaw === undefined ? NaN : Number(pollIntervalRaw);
   const POLL_INTERVAL = Number.isNaN(pollIntervalParsed) ? 3000 : Math.max(0, pollIntervalParsed);

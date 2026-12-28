@@ -56,8 +56,7 @@ export interface CliErrorContext {
 }
 
 /**
- * Scrub raw error text before it may leave the machine. Pure — unit-tested
- * with a realistic path-and-title error in cli-error-scrub.test.ts.
+ * Scrub raw error text before it may leave the machine (pure).
  */
 export function scrubErrorText(input: unknown): string {
   let text: string;

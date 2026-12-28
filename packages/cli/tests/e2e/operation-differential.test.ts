@@ -18,7 +18,7 @@
  *
  * What this file does NOT do (by design):
  * - browser verification (verify_task needs a live page; engine parity is
- *   pinned in tests/unit/mcp/parity.test.ts and verify e2e);
+ *   pinned in tests/unit/mcp/drift.test.ts and verify e2e);
  * - true concurrent claim races (pinned in mcp-claim-race.test.ts) — here
  *   sequential live claims must still hand out distinct tasks;
  * - envelope equality: CLI answers {ok:true,...namedPayload} on stdout and
