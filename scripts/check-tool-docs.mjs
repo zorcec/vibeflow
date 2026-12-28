@@ -4,7 +4,7 @@
  *
  * Compares the `Tool | What it does` table in the repo-root README.md
  * against `packages/cli/tool-catalog.json` (projected from
- * `packages/cli/src/mcp/manifest.ts` — see tests/unit/mcp/tool-catalog.test.ts).
+ * `packages/cli/src/mcp/manifest.ts`).
  * Exit non-zero on any mismatch: never edit either surface by hand without
  * regenerating the other.
  *
@@ -58,7 +58,7 @@ if (orderDrift) {
 }
 if (failed) {
   console.error(
-    "check-tool-docs: regenerate the catalog (UPDATE_TOOL_CATALOG=1 vitest run tests/unit/mcp/tool-catalog.test.ts) and update the README table to match.",
+    "check-tool-docs: update the README table and packages/cli/tool-catalog.json to match packages/cli/src/mcp/manifest.ts.",
   );
   process.exit(1);
 }

@@ -7,9 +7,8 @@
  *
  * Display fields: `id` (the `data-theme` value), `name`, `description`, `base`
  * (light/dark ink hint) and `preview` (3-4 representative swatch colours). The
- * token map itself lives in themes.css; `__tests__/theme-contract.test.ts`
- * reads that file and fails if a registered theme is missing tokens or drops
- * below a contrast floor.
+ * token map itself lives in themes.css; a registered theme must cover the
+ * full token surface and keep the contrast floor.
  */
 
 export type ThemeBase = "dark" | "light";

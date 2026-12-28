@@ -868,12 +868,9 @@ See [src/server/server.ts](https://github.com/zorcec/vibeflow/blob/main/packages
 ```bash
 pnpm install          # install dependencies
 pnpm build            # build CLI
-pnpm test             # behavioral unit tests
 pnpm test:integration # integration tests (verify flow across a temp project)
 pnpm test:e2e         # end-to-end tests
 pnpm test:browser     # Playwright browser tests (kanban board, overlay)
-pnpm test:coverage    # behavioral unit coverage report (no gate)
-pnpm test:coverage:e2e  # unit + e2e coverage MERGED (see below)
 ```
 
 `test:browser` needs a browser once: `npx playwright install chromium`.
@@ -881,35 +878,22 @@ pnpm test:coverage:e2e  # unit + e2e coverage MERGED (see below)
 ### Required checks for a change
 
 Each suite is reachable only through its own script — no script runs the
-others — so a green `pnpm test` says nothing about e2e, integration, or
-the browser suite. Before you commit a change, run all of them:
+others. The CLI/UI unit suites were removed (owner directive 2026-12-28) and
+the remaining behavioral suites are temporary until feature-list replacements
+land. Before you commit a change, run all of them:
 
 | Command | What it covers |
 | --- | --- |
 | `pnpm run lint:symbols` | ESLint over `packages/*/src/**` |
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
-| `pnpm run test` | behavioral unit (no mocks, no pure-helper logic tests) |
 | `pnpm run test:integration` | integration (verify flow) |
 | `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) |
 | `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |
 
-The first three plus `build` are what the pre-commit hook runs. Integration,
-e2e, and browser are not in the hook, so nothing but this list will tell you
-they were skipped.
-
-`test:coverage` reports what the in-process behavioral unit tests execute (thresholds are 0 after the logic/mocked unit suite was removed). That is not the whole
-story for this package: `src/index.ts` is almost entirely command dispatch, and the
-commands are exercised by the e2e suite, which spawns the CLI as a **child process** that
-v8 coverage cannot follow — so `src/index.ts` sat at ~16% lines while hundreds of e2e
-assertions ran through it. `test:coverage:e2e` fixes the measurement: it builds a
-sourcemapped, unminified CLI into `.coverage-cli/` (the shipped bundle is minified and its
-source maps are deleted, so it cannot be attributed back to `src/**`), runs the e2e suite
-against it with `NODE_V8_COVERAGE`, converts and remaps the child counters, and merges them
-with the unit counters **by source position** into `coverage/merged/` (text, json, lcov). It
-prints the unit-only / e2e-only / merged numbers for `src/index.ts` on stdout. The merge
-toolchain is already present as a transitive dependency of `@vitest/coverage-v8`; nothing
-was added to `package.json`.
+The first two plus `build` are what the pre-commit hook runs. Integration,
+e2e, and browser are not in the pre-commit hook, so nothing but this list
+will tell you they were skipped; the pre-push hook runs the affected suites.
 
 ---
 

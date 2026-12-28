@@ -75,7 +75,7 @@ export function extractReleaseNotes(changelogText, version) {
 }
 
 function sh(cmd, args, cwd) {
-  // `git push origin <tag>` runs the pre-push hook, whose five test lanes print
+  // `git push origin <tag>` runs the pre-push hook, whose four test lanes print
   // far more than execFileSync's 1 MiB default maxBuffer: it threw ENOBUFS and
   // the GitHub release was never created (v0.30.0). Give it room.
   return execFileSync(cmd, args, {

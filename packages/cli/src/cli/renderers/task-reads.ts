@@ -18,9 +18,8 @@
  * (comment/file counts for projections) arrive as caller-supplied values
  * read through the caller's ports. A renderer that reaches around the ports
  * reintroduces the phantom-record split (one surface reading local files
- * while the authority is remote), so the boundary test
- * (`tests/unit/cli/task-reads-render.test.ts`) fails any runtime import
- * from the storage or remote-client modules here.
+ * while the authority is remote), so this module must not runtime-import
+ * from the storage or remote-client modules.
  *
  * Human (non-JSON) printers stay in `src/index.ts`: they need file-local
  * display context the portable operations deliberately do not carry

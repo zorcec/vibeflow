@@ -14,8 +14,7 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
 - Visual states go in a `cva` variant map with `defaultVariants`; resolve with
   `widgetStyles({ tone })` and merge caller overrides last:
   `cn(widgetStyles({ tone }), className)`.
-- Every key of the variant map needs a story (the story-matrix test enforces
-  the exact set).
+- Every key of the variant map needs a story proving it renders.
 
 ## Tokens only, no raw values
 
@@ -41,24 +40,17 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
   (2) scopes queries to `within(canvasElement)`, never `document`/`screen`,
   (3) drives one user-visible behaviour with `userEvent` and asserts its
   effect (spy payload, text change). No `waitForTimeout`, no arbitrary sleeps.
-- Register the file in `src/primitives/__tests__/story-matrix.manifest.ts`
-  (one entry: component, storyFile, title, every story + what it covers).
-  The matrix test fails on unregistered files/stories and on stories without
-  `play`. The scaffold writes this entry; hand-added stories must add it too.
-- Recommended follow-up (not gated): mirror the new story's render in the
-  six-theme component sweep (`a11y-themes.test.tsx`), per `play-pattern.md`.
 
 ## Tests
 
-- Behavioral tests only (owner directive 2026-12-28): render real components
-  through their real props/DOM interface with no mocks, stubs, spies or fake
-  timers, and never unit-test pure helpers/formatters for branch coverage.
+- Behavioral tests only (owner directive 2026-12-28): the CLI and UI unit
+  suites (including the jsdom render tests, six-theme sweep, story-matrix and
+  template guards) were removed. The feature-list replacements are pending.
 - The `test:stories` suite runs every story's `play` in headless chromium —
   that is the primary behavior proof for a component, and a story that passes
-  in jsdom but breaks in a real browser fails there. The story-matrix and
-  six-theme axe guards live in the remaining behavioral unit suite.
-- The scaffold does not generate a logic unit test; the story + its `play` is
-  the behavioral coverage.
+  in jsdom but breaks in a real browser fails there.
+- The scaffold does not generate a unit test; the story + its `play` is the
+  behavioral coverage.
 
 ## Template — `src/templates/` (not shipped, cannot rot)
 
@@ -68,12 +60,7 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
 - It is real code, not a sketch: `tsc --noEmit` typechecks the component, so
   drift breaks the build instead of rotting silently. The template *story* is
   the one exception: it imports `stories/a11y` + `.storybook/ThemeDecorator`,
-  which live outside the tsconfig `rootDir` (`./src`), so it is excluded there
-  and guarded instead by `__tests__/story-template.test.ts`, which asserts
-  every marker the scaffold and the matrix gate depend on (title, decorator,
-  Quiet+Loud with axe plays, the import lines the scaffold rewrites). Change
-  the template story's imports and that test tells you to update the
-  scaffold's rewrite table.
+  which live outside the tsconfig `rootDir` (`./src`), so it is excluded there.
 - Excluded from the shipped entry: `src/index.ts` never re-exports it.
 - The scaffold copies these files with `TemplateWidget` → `<Name>` (plus the
   three import-path rewrites documented at the top of the script). Fix the
@@ -83,7 +70,6 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
 
 `node packages/ui/scripts/scaffold-component.mjs <Name>` writes three things:
 component (`src/components/<Name>.tsx`), story (`stories/<Name>.stories.tsx`),
-and the manifest entry — so the story-matrix guard is satisfied on the first
-commit, no hand edits.
+and the package-entry export in `src/index.ts` — so no hand edits are needed.
 It refuses (non-zero exit, clear message) to overwrite an existing component
-and refuses names that aren't PascalCase (`/^[A-Z][A-Za-z0-9]*$/`).
+or entry export and refuses names that aren't PascalCase (`/^[A-Z][A-Za-z0-9]*$/`).

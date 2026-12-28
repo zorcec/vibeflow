@@ -55,8 +55,7 @@ export interface ReviewGateContext {
  *
  * Local wrapper: reads the task record and the attachment names, then
  * delegates to the pure `decideReviewTransition`. The wrapper and the pure
- * decision return an identical matrix for identical inputs
- * (`tests/unit/review-gate.test.ts` pins it).
+ * decision return an identical matrix for identical inputs.
  */
 export function checkReviewTransition(
   projectDir: string,

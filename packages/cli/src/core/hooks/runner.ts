@@ -1,6 +1,6 @@
 /**
  * After-hook runner — child process only, never in-process JS (ADR-0006).
- * Pinned by `packages/cli/tests/unit/hooks/runner.test.ts` (see ADR-0006).
+ * See ADR-0007 for the tool-keyed hook contract.
  *
  * A hook is `process.execPath` (the running Node — not `node`, which may be
  * absent from PATH) spawned with `shell:false`, `cwd` = project root, and

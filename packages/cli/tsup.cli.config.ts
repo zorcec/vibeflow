@@ -90,7 +90,7 @@ export default defineConfig({
     // This used to be a regex allowlist
     // (`/^(chunk|workspace|files|review-gate|git|verify-attestation)-/`).
     // Forgetting to extend it when a new dynamic import landed shipped a broken
-    // dist that neither the build nor the source-importing unit tests caught:
+    // dist that neither the build nor the source-importing suites caught:
     // `verify-attestation` was emitted but never synced, so every
     // `vibeflow tasks --edit` crashed with ERR_MODULE_NOT_FOUND (ticket
     // afd745a3). A glob has no per-chunk list to forget.

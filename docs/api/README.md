@@ -98,27 +98,18 @@ if any of the three (docs, shipped files, command stdout) drift.
   `scripts/embed-swagger-ui.mjs` into `swagger-ui.gen.ts` (no CDN).
   Never auto-injects a credential; “Try it out” sends only a pasted token.
 
-## Guards (plan §6.4, Phase 1 wiring)
+## Guards
 
-Tested in `packages/cli/tests/unit/api-v0/drift-guards.test.ts`:
+The original static drift guards (registry ⇄ spec ⇄ handler, no-second-
+implementation, v0 read parity, registry/manifest coverage, docs coverage)
+lived in the CLI unit suite and were removed with it on 2026-12-28 (owner
+directive: behavioral/feature-list tests only). The feature-list plus
+OpenAPI/MCP/CLI contract replacement is pending; until it lands, behavioral
+coverage on the remaining suites is:
 
-- **#1 registry ⇄ spec ⇄ handler** — v0 set equality both directions;
-  every registry local maps to a scanned handler; every scanned `/api`
-  handler is classified (an unregistered route fails); every scanned
-  `/api/v0/*` handler matches exactly one registry op, and every mounted
-  read op has exactly one handler (one handler per resource).
-- **#2 no-second-implementation** — no `/api/cli/*` registration anywhere;
-  `/api/v0/*` registrations live only in `src/server/v0.ts`, which imports
-  no `core/*` store module (statically asserted); no new
-  bearer-accepting handler (allowlist: `src/mcp/auth.ts`).
-- **#3 one parity suite, executed twice** —
-  `v0-parity.test.ts` fetches every read from the legacy path and the v0
-  path and asserts byte-identical bodies.
-- **Coverage** — every registry route has a manifest row and vice versa.
-- **Docs coverage** (`docs-coverage-guard.test.ts`) — every registry route
-  has an examples entry and vice versa; every emitted operation carries
-  its `x-vibeflow-example-request` (method + template-matching path),
-  JSON wire-shape `examples`, and a deep-link identity
-  (`operationId` + tag); the viewer keeps `deepLinking: true` over the
-  served spec. A route missing from the docs fails, so docs cannot
-  silently rot.
+- `packages/cli/tests/e2e/openapi-ship.test.ts` — shipped OpenAPI bytes and
+  the spawned `vibeflow openapi` output match the checked-in docs.
+- `packages/cli/tests/e2e/v0-notifications-parity.test.ts` — real-server
+  `/api/v0/notifications*` answers byte-identically to the legacy routes.
+- `packages/cli/tests/e2e/serve.test.ts` — the local server boots and serves
+  the task API over real HTTP.

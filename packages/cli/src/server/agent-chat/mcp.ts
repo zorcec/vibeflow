@@ -213,7 +213,7 @@ export function createChatMcpServer(
 }
 
 /**
- * Server-side page fetch for `read_page_text` (exported for unit tests).
+ * Server-side page fetch for `read_page_text` (exported for tests).
  * Bounded (timeout + byte cap), text pages only, untrusted-wrapped.
  * SSRF-guarded (ticket 0847833f review P1): every hop's hostname is
  * checked against blocklists BEFORE resolving, every resolved IP is
@@ -330,7 +330,7 @@ async function isHostBlocked(
 }
 
 /**
- * Live-DOM read for `read_page_dom` (exported for unit tests): asks the
+ * Live-DOM read for `read_page_dom` (exported for tests): asks the
  * chat's browser tab via the hosts's round-trip hook. Deterministic
  * outcomes per ticket 658d0238: TIMEOUT when no tab answers, ELEMENT_
  * NOT_FOUND when the selector matched nothing (distinguished from an

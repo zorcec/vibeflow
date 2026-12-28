@@ -44,9 +44,8 @@ function matrixPlay(variant: string, size: string) {
   };
 }
 
-// NOTE: the story-matrix guard reads each export block as text and requires
-// a literal `play:` — so the matrix stories spell out `play:` per export
-// instead of sharing one `storyOf(...)` call site.
+// NOTE: each story spells out a literal `play:` per export so every
+// variant stays individually visible to the story suite.
 export const PrimarySm: Story = {
   args: { variant: "primary", size: "sm", children: labelFor("primary", "sm") },
   play: matrixPlay("primary", "sm"),

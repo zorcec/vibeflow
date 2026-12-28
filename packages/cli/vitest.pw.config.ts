@@ -18,7 +18,7 @@ export default defineConfig({
       "./tests/e2e/setup/hermetic-home.ts",
       "./tests/setup/disable-agent-identity.ts",
     ],
-    // Flaky-bucket reporter (child f3b5058e) — reporting only, see vitest.config.ts.
+    // Flaky-bucket reporter (child f3b5058e) — reporting only.
     reporters: ["default", "./tests/helpers/flaky-bucket.ts"],
     testTimeout: 15_000,
     hookTimeout: 30_000,

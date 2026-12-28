@@ -7,7 +7,7 @@ set -e
 # suites see a normal repo context resolved from cwd.
 unset GIT_DIR GIT_WORK_TREE
 
-# Hooks can be bypassed via --no-verify/core.hooksPath (or HUSKY=0); the unit history test is the backstop.
+# Hooks can be bypassed via --no-verify/core.hooksPath (or HUSKY=0); keep them enabled.
 node scripts/check-git-identity.mjs
 
 # ── ADR reference guard (docs/decisions) ──────────────────────────────────────
@@ -49,9 +49,5 @@ pnpm run check
 # ── Build ──────────────────────────────────────────────────────────────────────
 echo "Running build..."
 pnpm run build
-
-# ── Unit tests ─────────────────────────────────────────────────────────────────
-echo "Running unit tests..."
-pnpm run test
 
 echo "✓ All checks passed."

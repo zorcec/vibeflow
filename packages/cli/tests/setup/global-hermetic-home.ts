@@ -16,8 +16,8 @@
  * The CLI captures its token path at module-load time
  * (`src/auth/token.ts`) and `getMode()` is `token present ? "saas" :
  * "local"`, so without this a logged-in developer's real
- * `~/.vibeflow/token` flips the mode and ten mode-dependent unit tests
- * fail — green in CI, red locally. The CLI honours HOME only (no
+ * `~/.vibeflow/token` flips the mode and mode-dependent tests fail —
+ * green in CI, red locally. The CLI honours HOME only (no
  * VIBEFLOW_HOME or XDG_* override in `src/`, verified by grep), so
  * redirecting HOME alone is sufficient.
  */
@@ -26,8 +26,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 export default function hermeticHome(): void {
-  // Capture BEFORE overriding: the guard test
-  // (`tests/unit/home-isolation.test.ts`) uses it to prove the resolved
+  // Capture BEFORE overriding so child processes can prove the resolved
   // token path is NOT under the operator's real home. Never write to it.
   const realHome = process.env.HOME;
   if (realHome) {

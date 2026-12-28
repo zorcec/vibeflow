@@ -56,8 +56,7 @@ export default {
 //   inside an assertion (`toBe("rgb(2, 12, 27)")`) is not markup and is
 //   not flagged; resolving arbitrary identifiers is out of scope.
 // - `one-component-per-file` counts EXPORTED components only and skips
-//   `*.stories.*` (stories multi-export by design; the story-matrix
-//   manifest governs them instead).
+//   `*.stories.*` (stories multi-export by design).
 const CLASS_HELPERS = new Set(["cn", "cva", "clsx", "twMerge"]);
 const HEX_RE = /#[0-9a-fA-F]{3,8}\b/;
 const COLOUR_FN_RE = /(^|[^\w-])(rgba?|hsla?)\s*\(/;
@@ -331,9 +330,8 @@ export const designSystem = {
     // P9 rule 4 — one component per file (single-file components).
     // Counts EXPORTED components (Uppercase function/class/arrow containing
     // JSX, including `export default`); unexported helpers and non-JSX
-    // exports (styles, types, STORY_MATRIX) never count. `*.stories.*`
-    // files are exempt — stories multi-export by design and the
-    // story-matrix manifest governs them instead.
+    // exports (styles, types) never count. `*.stories.*` files are exempt —
+    // stories multi-export by design.
     "one-component-per-file": {
       meta: {
         type: "problem",

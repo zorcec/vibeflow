@@ -61,8 +61,7 @@ GENERATED — do not edit by hand. Regenerate after any edit to
 node packages/api-core/scripts/gen-parity-table.mjs
 \`\`\`
 
-\`--check\` (wired into \`packages/cli/tests/unit/api-v0/drift-guards.test.ts\`)
-fails when this file is stale. Source: \`docs/api/v0-contract.json\` — the
+\`--check\` fails when this file is stale. Source: \`docs/api/v0-contract.json\` — the
 single source of truth (ticket 0045949e). One row per contract operation
 (${contract.operations.length}).
 

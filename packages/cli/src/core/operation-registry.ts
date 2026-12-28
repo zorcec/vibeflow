@@ -6,8 +6,7 @@
  * MCP tools, and whether the mapping is 1:1, intentionally different, or
  * missing. This file is the DECLARED contract; the generator
  * (`scripts/generate-operation-registry.mjs`) derives the live facts from
- * the code and emits `operation-registry.gen.json`; the ratchet
- * (`tests/unit/operation-boundary.test.ts`) fails when the three disagree.
+ * the code and emits `operation-registry.gen.json`; the three must agree.
  *
  * WHY a hand-written table plus a generator (not one or the other): the
  * table records intent (mode, mapping kind) that cannot be inferred from

@@ -8,10 +8,8 @@
  * it without dragging in a runtime.
  *
  * Every entry needs a `reason` and a `ticket`: an exception without a reason
- * is a hole that reads as reviewed. The operation-boundary ratchet
- * (`packages/cli/tests/unit/operation-boundary.test.ts`) asserts every entry
- * is still live (names a real operation/tool) — a stale entry fails exactly
- * like an unclassified divergence.
+ * is a hole that reads as reviewed. Every entry must name a real
+ * operation/tool — a stale entry is as bad as an unclassified divergence.
  */
 
 /** Stable operation identities shared by every surface. */

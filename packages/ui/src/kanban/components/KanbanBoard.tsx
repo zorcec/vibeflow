@@ -68,9 +68,8 @@ export const DONE_FIT_SCROLL_PAD_BOTTOM = 8;
  * line: 11 + 11 + 12.8 + 2 * 2 = 42.8px measured in Chromium against the
  * real stylesheet (38.8 without theme vars, + 4 border with them). 44
  * adds a 1px guard so sub-pixel rounding can never push the lane back
- * into overflow. The unit test pins the inline literals this derives
- * from, so a chip restyle goes red here instead of silently clipping
- * the lane again. */
+ * into overflow. Keep this in sync with the chip's inline literals so a
+ * restyle cannot silently clip the lane again. */
 export const DONE_FIT_CHIP_H = 44;
 /** Owner reversal of s5dfufqs — wide-lane strip geometry (single source;
  * mirrors `#kanban-board` / `.board-column` in kanban.css — keep them in

@@ -11,9 +11,6 @@ pnpm install
 # Build the CLI
 pnpm build
 
-# Run unit tests
-pnpm test
-
 # Run integration tests
 pnpm test:integration
 
@@ -22,6 +19,9 @@ pnpm test:e2e
 
 # Run browser tests (needs a browser once: npx playwright install chromium)
 pnpm test:browser
+
+# Run the design-system story tests in headless chromium
+pnpm test:stories
 ```
 
 ### Secret scanning (required)
@@ -69,32 +69,29 @@ If you are a coding agent, use: `agent/feat-name` or `agent/fix-name`.
 
 ## Required checks
 
-Every suite has its own script and no script runs the others, so a green
-`pnpm test` says nothing about the other three. All of these must pass
-before a change is committed:
+Every suite has its own script and no script runs the others. The CLI/UI
+unit suites were removed (owner directive 2026-12-28); the remaining
+behavioral suites and checks must pass before a change is committed:
 
 | Command | What it covers |
 | --- | --- |
 | `pnpm run lint:symbols` | ESLint over `packages/*/src/**` |
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
-| `pnpm run test` | behavioral unit (no mocks, no pure-helper logic tests) |
 | `pnpm run test:integration` | integration (verify flow across a temp project) |
 | `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) |
 | `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |
 
-`lint:symbols`, `lint`, `build` and `test` are what the pre-commit hook
-runs for you. The unit suite is behavioral only (owner directive
-2026-12-28): real code through real interfaces, no mocks/stubs/spies/fake
-timers and no pure-helper logic tests. Integration, e2e and browser are not in the hook — the
+`lint:symbols`, `lint` and `build` are what the pre-commit hook runs for
+you. Integration, e2e and browser are not in the pre-commit hook — the
 browser suite needs a browser a contributor may not have installed, so it
-stays a documented step rather than a hook that fails locally.
+stays a documented step rather than a hook that fails locally. The
+pre-push hook runs the affected behavioral suites (`scripts/affected-suites.mjs`).
 
 ## Pull request checklist
 
 - [ ] Tests added / updated for the change
 - [ ] `pnpm run lint:symbols` and `pnpm --filter @vibeflow-tools/cli run lint` pass
-- [ ] `pnpm run test` passes (behavioral unit)
 - [ ] `pnpm run test:integration` passes
 - [ ] `pnpm run test:e2e` passes
 - [ ] `pnpm run test:browser` passes (always for UI changes)

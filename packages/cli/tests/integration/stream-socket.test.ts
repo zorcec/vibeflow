@@ -511,8 +511,8 @@ describe("/api/stream — local board websockets", () => {
    *
    * These four cases are the LIVE half of the ticket's acceptance: a real
    * socket, a real chat, the real route. The policy half (who is above whom,
-   * the input permission) is `tests/unit/agent-steer.test.ts` — it is decided in
-   * the CLI, where the registry and the config live, not here.
+   * the input permission) is decided in the CLI, where the registry and the
+   * config live, not here.
    */
   describe("POST /api/stream/agents/:agentId/steer", () => {
     const steer = (agentIdOrName: string, text: string): Promise<Response> =>

@@ -2306,7 +2306,7 @@ function registerKanbanDevRoute(app: express.Application): void {
 
 /**
  * Broadcasts the dev-mode code-reload signal (ticket 7e85c338). The single
- * choke point the bundle watcher calls after a rebuild lands — unit tests
+ * choke point the bundle watcher calls after a rebuild lands — tests
  * assert THIS signal shape, not just the watcher config.
  */
 export function notifyKanbanBundleRebuilt(

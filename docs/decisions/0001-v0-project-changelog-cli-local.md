@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-25
 - Governed: `packages/cli/src/server/v0.ts`
+- Reviewed: 2026-12-28 (unit-suite pins removed under the behavioral-only test directive; decision unchanged — feature-list replacement of the scope-gate pins pending)
 - Reviewed: 2026-12-12 (local /api/v0 gained the agent-registry paths; project/changelog stay CLI-local, ticket kotpo37lb — decision unchanged)
 - Reviewed: 2026-12-09 (local /api/v0 gained notification read+write aliases, ticket 0045949e: re-read against v0.ts — project/changelog remain CLI-local, the decision is unchanged; alias mount + contract only, no hosted surface gained these paths)
 - Reviewed: 2026-11-27 (parity phase 1, ticket 0045949e: the local v0 surface now answers the SAME error envelope as the hosted one (`{ error, code, details? }`) instead of `{ error, message, expectedFormat, example }`. Paths, success bodies and this ADR's decision — project/changelog stay CLI-local — are untouched)
@@ -26,13 +27,12 @@ bundle, the overlay, and What's New fetch them against the local origin.
 ## What follows from it
 
 A ticket that wants these paths anywhere else must reverse this ADR in the
-same commit AND drop the `local-only` conformance skip AND update the
-scope-gate pins — a silent half-reversal fails the suite on its own.
+same commit AND drop the `local-only` conformance skip AND update the pins
+below.
 
 ## Pins
 
 Tests that fail if this rule is broken. Every path must exist:
 
-- Pins: `packages/cli/tests/unit/api-v0/scope-gate.test.ts`
-- Pins: `packages/cli/tests/unit/api-v0/conformance-reads.test.ts`
-- Pins: `packages/cli/tests/unit/api-v0/v0-parity.test.ts`
+- Pins: `packages/cli/tests/e2e/openapi-ship.test.ts`
+- Pins: `packages/cli/tests/e2e/v0-notifications-parity.test.ts`

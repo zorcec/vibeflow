@@ -8,7 +8,7 @@
  * still open settings by hand at any time.
  *
  * DOM-free by design (the key + the decision live here, storage is
- * injected) so unit tests pin the matrix without a browser.
+ * injected) so the matrix can be exercised without a browser.
  */
 
 /** localStorage key marking the first-run settings tour as done. */

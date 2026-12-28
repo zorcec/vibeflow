@@ -136,7 +136,7 @@ export interface AgentRunDeps {
   readBrief: (projectDir: string, agent: string) => SessionBrief;
   /**
    * The registration seam. Absent ⇒ the real writers (the local registry, or
-   * `POST /api/v0/agents` on a hosted board). Present so a unit suite can prove
+   * `POST /api/v0/agents` on a hosted board). Present so tests can prove
    * the ATTACH treats a refusal as a failed attach without a board anywhere.
    */
   registerAttach?: RegisterAttachDeps | undefined;

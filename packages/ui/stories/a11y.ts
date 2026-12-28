@@ -1,18 +1,11 @@
 /**
  * Story-level accessibility assertion (design-system P5.2).
  *
- * WHY THIS EXISTS SEPARATELY FROM `a11y-themes.test.tsx`:
- * that sweep imports the components directly and mirrors their args by hand, so
- * it proves the *components* are accessible in all six themes — it cannot see a
- * story that renders something extra (a bare `<img>`, a decorative div with
- * text, a duplicated landmark). Measured on 2026-11-11: injecting
- * `<img src="violation.png" />` into a story's render left that "every story,
- * every theme" sweep green.
- *
- * Running axe inside `play` closes that hole: the story is the thing rendered,
- * with its own args, decorators and markup. This assertion lives in the
- * browser, so it checks STRUCTURE — names, roles, labels, landmarks — which is
- * what a component's markup introduces and what cannot vary per theme.
+ * Running axe inside `play` checks the story as rendered, with its own args,
+ * decorators and markup — not a jsdom mirror of the component. This assertion
+ * lives in the browser, so it checks STRUCTURE — names, roles, labels,
+ * landmarks — which is what a component's markup introduces and what cannot
+ * vary per theme.
  *
  * CONTRAST IS NOT CHECKED HERE, and the reason is measured rather than lazy:
  * a browser test cannot read or write files, so this helper has no way to hold

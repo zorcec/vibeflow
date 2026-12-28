@@ -10,7 +10,7 @@
  *
  * Two entry points share these rules: the `check:store` npm script
  * (scripts/check-store.mjs, dependency-free so it runs without a build)
- * and this module (importable, unit-tested). Keep the marker patterns in
+ * and this module (importable). Keep the marker patterns in
  * sync between the two: a line starting with seven `<`, `=`, or `>` chars.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";

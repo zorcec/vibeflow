@@ -150,7 +150,7 @@ export function resolveTaskCardBgColor(typeColor: string): string {
  * the control renders nothing there. Review advances into done through the
  * same column-drop status path as every other lane (the board wires
  * onAdvanceTask to onDrop), so no lane-level drop guard is bypassed.
- * Pure and unit-tested without layout.
+ * Pure and independent of layout.
  */
 const NEXT_LANE: Record<TaskStatus, TaskStatus | null> = {
       backlog: "todo",
@@ -278,10 +278,10 @@ const CARD_TITLE_TEXT_STYLE: React.CSSProperties = {
 export const CARD_TITLE_TIP_MAX_W = 240;
 /**
  * Truncation predicate for the card-title tooltip (ticket 0614a29e,
- * "Title on hover", owner request 2026-10-16). Pure so it is
- * unit-testable without layout: jsdom reports 0 for every width, so the
- * component test scripts the numbers instead. The 1px slack ignores
- * subpixel rounding — a title that fits exactly must not get a tooltip.
+ * "Title on hover", owner request 2026-10-16). Pure and independent of
+ * layout: jsdom reports 0 for every width, so callers pass the real
+ * numbers. The 1px slack ignores subpixel rounding — a title that fits
+ * exactly must not get a tooltip.
  */
 export function isTitleTruncated(
       scrollWidth: number,

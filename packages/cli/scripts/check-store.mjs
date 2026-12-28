@@ -7,7 +7,7 @@
 //
 // Dependency-free on purpose: it runs as `pnpm check:store` and inside the
 // pre-commit hook without a build. The marker patterns mirror
-// src/core/task-store-check.ts (importable, unit-tested) — keep them in sync.
+// src/core/task-store-check.ts (importable) — keep them in sync.
 //
 // Usage: node scripts/check-store.mjs [projectRoot]   (default: cwd)
 import { existsSync, readFileSync, readdirSync } from "node:fs";

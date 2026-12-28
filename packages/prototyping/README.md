@@ -330,8 +330,7 @@ function MyComponent() {
 ```bash
 pnpm install
 pnpm --filter @vibeflow-tools/prototyping run build
-pnpm --filter @vibeflow-tools/prototyping run test
-pnpm --filter @vibeflow-tools/prototyping run test:coverage
+pnpm --filter @vibeflow-tools/prototyping run lint
 ```
 
 ---

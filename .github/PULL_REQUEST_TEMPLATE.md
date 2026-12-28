@@ -10,7 +10,7 @@
 ## Testing
 
 <!-- How did you test this? -->
-- [ ] Behavioral tests pass (`pnpm test`, plus integration/e2e/browser as applicable)
+- [ ] Behavioral tests pass (`pnpm test:integration`, `pnpm test:e2e`, `pnpm test:browser` as applicable)
 - [ ] Build passes (`pnpm build`)
 - [ ] Tested manually (describe what you tested)
 

@@ -7,8 +7,8 @@ import { cn, cva, type VariantProps } from "../primitives";
  * This file is the P8 scaffold template: every scaffolded component starts
  * as a copy of src/templates/TemplateWidget.tsx with `TemplateWidget`
  * renamed, so fixes here propagate to all future components. Real code,
- * not a sketch: typechecked by `tsc --noEmit` and exercised by the test
- * beside it. This block is stripped from scaffolded copies.
+ * not a sketch: typechecked by `tsc --noEmit` and exercised by its stories.
+ * This block is stripped from scaffolded copies.
 template-note:end */
 const widgetStyles = cva(
   "inline-flex items-center rounded-md border px-3 py-1 text-sm font-medium",

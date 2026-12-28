@@ -9,9 +9,9 @@ import { themeDecorator } from "../../.storybook/ThemeDecorator";
 /**
  * Select matrix — empty, seeded, disabled, long list, and the KEYBOARD model.
  *
- * The keyboard assertions live here rather than in the unit suite because they
- * need a real input pipeline: jsdom does not implement the arrow-key/focus
- * mechanics Base UI's listbox relies on (measured).
+ * The keyboard assertions live here because they need a real input pipeline:
+ * jsdom does not implement the arrow-key/focus mechanics Base UI's listbox
+ * relies on (measured).
  */
 const meta: Meta<typeof Select> = {
   title: "Design System/Primitives/Select",
@@ -98,7 +98,7 @@ export const Keyboard: Story = {
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
 
     // Opening reset the highlight to the selected option (none → first), so
-    // Enter now commits "todo" — the same order the unit test pins.
+    // Enter now commits "todo".
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(canvas.getByText("todo")).toBeInTheDocument(),

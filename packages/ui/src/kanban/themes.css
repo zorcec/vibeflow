@@ -396,9 +396,8 @@
    `--p-*` consumers need (dashboard shell/pages, CLI board chrome) is
    derived once for all data-only themes in the "Primitive derivation"
    block below — `var(--t-*)` aliases, never copied hex — so one token
-   source styles both scopes. The contract test
-   (`__tests__/theme-contract.test.ts`) fails if any of these blocks is
-   incomplete or drops below the contrast floor. Values come from
+   source styles both scopes. Every block must stay complete and keep the
+   contrast floor. Values come from
    docs/research/theme-palettes.md §3–§5; the only deviations are documented
    there and in the task report. ───────────────────────────────── */
 

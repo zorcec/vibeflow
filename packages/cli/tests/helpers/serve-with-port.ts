@@ -70,7 +70,7 @@ async function pickFreshPort(): Promise<number> {
   }
 }
 
-/** Test seam: injectable bind + port picker so unit tests need no sockets. */
+/** Test seam: injectable bind + port picker so tests can control socket binding. */
 export interface ServeWithPortDeps {
   bind?: (
     target: ServeTarget,

@@ -102,12 +102,12 @@ export type ProjectedDomSnapshot = Omit<
   position: ProjectedElementPosition;
 };
 
-// ── The contract as data (the unit test pins these) ──────────────────────
+// ── The contract as data ──────────────────────────────────────────────────
 
 /**
- * The projected page-element key set. Sorted in the test and compared
- * EXACTLY against the projection output: a dropped read field or a crept-in
- * unread field fails the suite.
+ * The projected page-element key set. Compared exactly against the
+ * projection output: dropping a read field or adding an unread field is a
+ * contract break.
  */
 export const PROJECTED_PAGE_ELEMENT_FIELDS = [
   "after",

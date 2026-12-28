@@ -11,27 +11,25 @@ the hook runs just those.
 
 | suite | runs | measured |
 | --- | --- | --- |
-| `ui` | `check:bundle-budget` → `pnpm --filter @vibeflow-tools/ui run test` → `test:stories` | ~75 s (~15 s behavioral unit guards + ~60 s stories + <1 s budget) |
-| `unit` | `vitest run` (root; behavioral CLI unit tests) | ~45 s |
+| `ui` | `check:bundle-budget` → `pnpm --filter @vibeflow-tools/ui run test:stories` | ~60 s (~60 s stories + <1 s budget) |
 | `playwright` | browser suite | ~26 s |
 | `integration` | integration suite | ~25 s |
 | `e2e` | end-to-end suite (both lanes) | minutes on a loaded box |
 
-The six-theme axe sweep and the story-matrix discovery test live **inside** the
-unit suite (`a11y-themes.test.tsx`, `story-matrix.test.ts`), so the fast lane
-already catches an unregistered story or an unlabelled control. Unit tests are
-behavioral only (owner directive 2026-12-28); tests with mocks, spies, fake
-timers or pure-helper logic were removed.
+The CLI and UI unit suites (including the jsdom six-theme axe sweep, the
+story-matrix discovery test and the static design-system contract tests) were
+removed by owner directive 2026-12-28; the browser story suite (`test:stories`,
+each story's `play` + axe) is the remaining design-system proof until the
+feature-list replacements land.
 
 ## Slow lane — `pnpm gate:ui`
 
 `scripts/gate-ui.mjs`, fails fast, prints a per-step table:
 
 1. **bundle budget** — `packages/cli/scripts/check-bundle-budget.mjs`
-2. **ui unit suite** — behavioral guards incl. story matrix + six-theme axe
-3. **ui stories** — chromium, because jsdom cannot drive focus/portals
-4. **storybook build** — the static docs surface is a shipping artefact
-5. **contrast ratchet (a11y)** — composited contrast sweep over the storybook
+2. **ui stories** — chromium, because jsdom cannot drive focus/portals
+3. **storybook build** — the static docs surface is a shipping artefact
+4. **contrast ratchet (a11y)** — composited contrast sweep over the storybook
 
 Everything at once is minutes, not seconds — that is why it is one explicit
 command and not part of a push.

@@ -11,14 +11,12 @@ import { cn, cva, type VariantProps } from "../primitives";
  *
  * WHY THE `tone` MAP EXISTS
  * `packages/ui` already ships four bespoke badges (`StatusBadge`, `TypeBadge`,
- * `PriorityBadge`, `AttentionBadge`), and their colours are pinned by
- * `kanban/components/__tests__/StatusBadgeColors.test.ts` (canonical map:
- * backlog slate, todo amber, in-progress blue, review purple, done green — the
- * `--t-chip-*` / `--t-status-*` tiers). This primitive must be able to express
- * exactly those hues, or the migration in P16 would have to change the visuals
- * of working components. The tone names below therefore map 1:1 onto the
- * existing token names, and `badge.test.tsx` proves it by asserting the exact
- * token each tone resolves to — the same token the old badge's test names.
+ * `PriorityBadge`, `AttentionBadge`), and their colours follow the canonical
+ * map (backlog slate, todo amber, in-progress blue, review purple, done green
+ * — the `--t-chip-*` / `--t-status-*` tiers). This primitive must be able to
+ * express exactly those hues, or the migration in P16 would have to change the
+ * visuals of working components. The tone names below therefore map 1:1 onto
+ * the existing token names.
  */
 const badgeStyles = cva(
   "inline-flex items-center gap-1 rounded border font-semibold uppercase tracking-wide whitespace-nowrap",

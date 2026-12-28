@@ -239,7 +239,7 @@ export async function checkReadmeAssets(readmePath, opts = {}) {
 /**
  * @param {string} packageDir
  * @param {{ packJson?: string }} [opts] `packJson` replays a recorded `npm pack --dry-run --json`
- *   payload (used by the unit test, so the budgets are testable without a build).
+ *   payload (lets the budgets be checked without a build).
  */
 export function checkPackSize(packageDir, opts = {}) {
   if (!opts.packJson && !existsSync(path.join(packageDir, "dist"))) {

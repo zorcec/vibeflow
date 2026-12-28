@@ -4,15 +4,12 @@
  *
  *   node packages/ui/scripts/scaffold-component.mjs <Name>
  *
- * Writes three things so the story-matrix guard is satisfied on the first
- * commit with no hand edits:
+ * Writes three things with no hand edits:
  *   1. packages/ui/src/components/<Name>.tsx
  *   2. packages/ui/stories/<Name>.stories.tsx
- *   3. a STORY_MATRIX entry in
- *      packages/ui/src/primitives/__tests__/story-matrix.manifest.ts
- * plus an export of the component from the package entry
- * (packages/ui/src/index.ts) so stories import it via `from "../src"`
- * per the no-deep-imports guard (P9).
+ *   3. an export of the component from the package entry
+ *      (packages/ui/src/index.ts) so stories import it via `from "../src"`
+ *      per the no-deep-imports guard (P9).
  *
  * Source of truth is the template (packages/ui/src/templates/):
  * the component copies verbatim apart from the `TemplateWidget`
@@ -24,8 +21,8 @@
  *   - `from "../../.storybook/ThemeDecorator"` -> `from "../.storybook/ThemeDecorator"`
  *
  * Refuses (exit 1, message on stderr): missing/empty name, a name that is
- * not PascalCase (/^[A-Z][A-Za-z0-9]*$/), or any target that already
- * exists — component file, story file, or manifest entry.
+ * not PascalCase (/^[A-Z][A-Za-z0-9]*$/), or a target that already
+ * exists — component file, story file, or entry export.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -78,16 +75,8 @@ if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) {
 const fileBase = kind === "primitive" ? name.toLowerCase() : name;
 const componentDir = kind === "primitive" ? ["src", "primitives"] : ["src", "components"];
 const storyDir = kind === "primitive" ? ["stories", "primitives"] : ["stories"];
-const storyRel = [...storyDir, `${fileBase}.stories.tsx`].join("/");
 const componentFile = path.join(UI_ROOT, ...componentDir, `${fileBase}.tsx`);
 const storyFile = path.join(UI_ROOT, ...storyDir, `${fileBase}.stories.tsx`);
-const manifestFile = path.join(
-  UI_ROOT,
-  "src",
-  "primitives",
-  "__tests__",
-  "story-matrix.manifest.ts",
-);
 const entryFile = path.join(UI_ROOT, "src", "index.ts");
 
 for (const file of [componentFile, storyFile]) {
@@ -97,19 +86,10 @@ for (const file of [componentFile, storyFile]) {
     );
   }
 }
-const manifestSource = readFileSync(manifestFile, "utf8");
 const entrySource = readFileSync(entryFile, "utf8");
 if (entrySource.includes(`${path.basename(componentDir[1])}/${fileBase}`)) {
   refuse(
     `"${name}" is already exported from src/index.ts — pick another name or edit the existing entry.`,
-  );
-}
-if (
-  manifestSource.includes(`component: "${name}"`) ||
-  manifestSource.includes(storyRel)
-) {
-  refuse(
-    `"${name}" is already registered in story-matrix.manifest.ts — pick another name or edit the existing entry.`,
   );
 }
 
@@ -167,26 +147,6 @@ const storySource = stripTemplateNotes(
   ),
 );
 
-const manifestEntry =
-  `  {\n` +
-  `    component: "${name}",\n` +
-  `    storyFile: "${storyRel}",\n` +
-  `    title: "Design System/${name}",\n` +
-  `    stories: [\n` +
-  `      { name: "Quiet", covers: 'tone="quiet" default render + action interaction' },\n` +
-  `      { name: "Loud", covers: 'tone="loud" accent render + action interaction' },\n` +
-  `    ],\n` +
-  `  },\n`;
-
-const closeIndex = manifestSource.lastIndexOf("\n];");
-if (closeIndex === -1) {
-  refuse(
-    "story-matrix.manifest.ts has no closing `];` — the manifest format changed; update the scaffold to match.",
-  );
-}
-const manifestNext =
-  `${manifestSource.slice(0, closeIndex + 1)}${manifestEntry}${manifestSource.slice(closeIndex + 1)}`;
-
 // Package entry: stories import the component via `from "../src"`, so the
 // scaffold registers it here (P9 no-deep-imports guard). Appended last —
 // index.ts is legacy-tree order, not alphabetical, so position is neutral.
@@ -198,9 +158,8 @@ const entryNext =
 mkdirSync(path.dirname(componentFile), { recursive: true });
 writeFileSync(componentFile, componentSource);
 writeFileSync(storyFile, fixStoryDepth(storySource, kind === "primitive" ? 1 : 0));
-writeFileSync(manifestFile, manifestNext);
 writeFileSync(entryFile, entryNext);
 
-for (const file of [componentFile, storyFile, manifestFile, entryFile]) {
+for (const file of [componentFile, storyFile, entryFile]) {
   console.log(`created: ${path.relative(UI_ROOT, file)}`);
 }

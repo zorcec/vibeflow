@@ -23,7 +23,7 @@ function isResearchType(type: string | undefined): boolean {
  * in `core/review-gate.ts` performs the reads and delegates here, so the
  * gate matrix is defined once.
  *
- * PURITY CONTRACT (mechanically pinned by `tests/unit/review-gate.test.ts`):
+ * PURITY CONTRACT:
  * this module must not import `node:fs`, `node:path`, `core/tasks.js` or
  * `core/files.js`, statically or dynamically. If it needs a fact from disk,
  * that fact becomes an input field instead.

@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-12
 - Governed: `packages/shared/src/agent-registry.ts`, `packages/cli/src/core/agents/registry.ts`
+- Reviewed: 2026-12-28 (unit-suite pin removed under the behavioral-only test directive; decision unchanged)
 - Reviewed: 2026-12-19 (the header front-door chip is replaced by the chat badge — a chat glyph and the agent's name, no presence dot — and it is shown only while the orchestrator is connected; an offline or seed-only front door renders no header badge, and the Team panel simplified to compact rows. Item 5 is unchanged: the front door is still a decision, never an inference; owner decision, ticket zbkc70peszl0dmts6ur0htwo)
 - Reviewed: 2026-12-18 (per-agent model re-read: `settings.model` on the existing row, never a column; on the wire as `model: string | null` from `serializeAgentRow`; validated once in shared as `AGENT_MODEL_INVALID`. Item 6, decision unchanged, ticket kgtbuivd15bds6rz4o2t1xdi)
 - Reviewed: 2026-12-13 (item 6 now covers the WIRE, not just the shape: the row's field SET and ORDER are enumerated once (`AGENT_WIRE_FIELDS`, answered by one `serializeAgentRow` for list/create/patch), the status for every refusal code is decided once (`AGENT_ERROR_STATUS`, so an unusable name is `422 AGENT_NAME_INVALID` and 409 is left to real collisions), and the row ORDER is stated (`compareAgentsForList`: front door first, then name case-insensitively) — a parity probe had found five differences, all on the local side; item 6, decision unchanged, ticket broce76v)
@@ -123,7 +124,6 @@ ADR-0022 and must not contradict items 1–8 here.
 
 ## Pins
 
-- Pins: `packages/cli/tests/unit/agent-registry.test.ts`
 - Pins: `packages/cli/tests/integration/stream-agent-identity.test.ts` (one name, one live session — local board)
 - Pins: `packages/cli/tests/e2e/agents-remove-presence.test.ts` (presence is computed, never stored)
 - Pins: `packages/cli/tests/e2e/agents-list-online.test.ts` (one wire shape on the hosted surface)

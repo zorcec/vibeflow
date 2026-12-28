@@ -9,7 +9,7 @@
  * to live beside the port boundary (preview ignored unfinished blockers)
  * is fixed by construction: there is only one selector to fix.
  *
- * Selection order (exact, pinned by `tests/unit/claim-eligibility.test.ts`):
+ * Selection order (exact):
  *  1. pool = `todo` tasks matching the type/user/tag filters (exact match —
  *     the local contract; no case-folding without explicit approval);
  *  2. with `rootsOnly`, only ROOTS are candidates (a parented task is never

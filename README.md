@@ -299,7 +299,7 @@ vibeflow mcp --project /path/to/project
 | `start_kanban` | Start the local Kanban board server and return its URLs |
 | `get_integration_guide` | The overlay/bookmarklet integration instructions |
 
-The published package exposes every tool listed above. `server.json` records that count as `toolsAtPinnedVersion` for the pinned release. The table itself is generated from the code: `packages/cli/tool-catalog.json` is projected from `packages/cli/src/mcp/manifest.ts` (drift test `tests/unit/mcp/tool-catalog.test.ts` fails if they disagree), and `pnpm check:docs` fails if this table's rows drift from the catalog — never add a tool row by hand.
+The published package exposes every tool listed above. `server.json` records that count as `toolsAtPinnedVersion` for the pinned release. The table itself is generated from the code: `packages/cli/tool-catalog.json` is projected from `packages/cli/src/mcp/manifest.ts`, and `pnpm check:docs` fails if this table's rows drift from the catalog — never add a tool row by hand.
 
 ### Authentication
 
@@ -348,8 +348,8 @@ npx @vibeflow-tools/cli kanban
 ```bash
 pnpm install       # install dependencies
 pnpm build:cli     # build CLI
-pnpm test          # behavioral unit tests
 pnpm test:e2e      # end-to-end tests
+pnpm test:browser  # Playwright browser tests
 ```
 
 ---

@@ -1,9 +1,8 @@
 # Interaction `play` pattern (design-system P5.2)
 
-Every story in `packages/ui/stories/` MUST ship a `play` function. The
-story-matrix manifest test (`src/primitives/__tests__/story-matrix.test.ts`)
-fails any story without one — an interaction nobody exercised is an
-interaction nobody reviewed.
+Every story in `packages/ui/stories/` MUST ship a `play` function — an
+interaction nobody exercised is an interaction nobody reviewed. The
+`test:stories` browser suite runs each story's `play`.
 
 ## Pattern
 
@@ -60,5 +59,6 @@ Rules:
 - `stories/VibeflowIcon.stories.tsx` — `Default`/`Large` assert the icon
   renders with the right size.
 
-The a11y six-theme sweep (`a11y-themes.test.tsx`) mirrors each story's args in
-jsdom + axe; when you add a story here, add its render case there too.
+Story-level axe lives inside each story's `play` via
+`expectNoA11yViolations(canvasElement)`; the composited six-theme contrast
+sweep is `pnpm --filter @vibeflow-tools/ui run test:a11y`.

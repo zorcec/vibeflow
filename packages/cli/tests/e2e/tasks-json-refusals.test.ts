@@ -933,11 +933,10 @@ describe("tasks --json partial success is a notice, not a refusal", () => {
  *
  * Every other test in this file asks "does this path carry the RIGHT code?".
  * This one asks the weaker, broader question that all of them depend on: does
- * anything reach stdout that a `JSON.parse` cannot read? It exists because the
- * refusal guard (`tests/unit/json-refusal-guard.test.ts`) is keyed on NON-ZERO
- * exits, so it structurally cannot see prose on stdout under `--json` with
- * exit 0 — the class that hid the `--edit` usage-help block and the trailing
- * auto-push lines from the review that added that guard.
+ * anything reach stdout that a `JSON.parse` cannot read? Refusal checks are
+ * keyed on NON-ZERO exits, so they structurally cannot see prose on stdout
+ * under `--json` with exit 0 — the class that hid the `--edit` usage-help
+ * block and the trailing auto-push lines from the review that added that guard.
  *
  * The rule, applied uniformly: under `--json`, stdout is either empty or
  * exactly one JSON document. Nothing in between. Anything less specific would

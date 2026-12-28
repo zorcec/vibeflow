@@ -4,6 +4,7 @@
 - Date: 2026-10-25
 - Governed: `packages/cli/src/core/tasks.ts`
 - Governed: `packages/cli/src/core/git.ts`
+- Reviewed: 2026-12-28 (unit-suite pin removed under the behavioral-only test directive; decision unchanged)
 - Reviewed: 2026-12-12 (claim assignment touched `core/tasks.ts` with two optional `ClaimOptions` fields — no second id-resolution path, `resolveLocalTask` still the only one)
 - Reviewed: 2026-11-27
 - Decided by: owner (ticket 3bb51549f9ed825bfc8612ac181125)
@@ -34,5 +35,4 @@ commit-path and resolution suites red.
 
 Tests that fail if this rule is broken. Every path must exist:
 
-- Pins: `packages/cli/tests/unit/git-commit-helper.test.ts`
 - Pins: `packages/cli/tests/e2e/tasks-commit-pathspec.test.ts`

@@ -7,9 +7,10 @@
 // push selects every suite — never none. The hook (.husky/pre-push) consults
 // this module; it must never run suites unconditionally.
 //
-// Suites: unit (vitest run), e2e (vitest.e2e), integration
-// (vitest.integration), playwright (vitest.pw / test:browser),
-// ui (@vibeflow-tools/ui unit suite + story tests).
+// Suites: e2e (vitest.e2e), integration (vitest.integration),
+// playwright (vitest.pw / test:browser), ui (@vibeflow-tools/ui story tests
+// + bundle budget). The CLI/UI unit suites were removed by owner directive
+// 2026-12-28 (behavioral suites only until feature-list replacements land).
 //
 // Usage (review without pushing):
 //   node scripts/affected-suites.mjs --dry-run --range <base>..<head>
@@ -21,7 +22,7 @@
 
 import { execFileSync } from "node:child_process";
 
-export const ALL_SUITES = ["unit", "e2e", "integration", "playwright", "ui"];
+export const ALL_SUITES = ["e2e", "integration", "playwright", "ui"];
 const ALL = [...ALL_SUITES];
 
 // [pattern, suites]. First match wins. "none" paths (docs, changesets,
@@ -29,15 +30,15 @@ const ALL = [...ALL_SUITES];
 // anything not matched falls through to ALL (fail closed).
 const RULES = [
   // UI bundle shipped from the CLI package: exercised by the browser suite
-  // on top of the CLI suites (unit guards under tests/unit/client/** run
-  // in `unit`, so it stays selected).
-  [/^packages\/cli\/src\/client\//, ["unit", "e2e", "integration", "playwright"]],
-  // CLI sources: unit + integration + e2e (ADR-0004 pins the hook).
-  [/^packages\/cli\//, ["unit", "e2e", "integration"]],
-  // Root scripts with unit pins (check-git-identity, release-cli, this map).
-  [/^scripts\//, ["unit"]],
-  // Design-system sources: the @vibeflow-tools/ui unit suite plus the
-  // story tests (test:stories) run in the pre-push `ui` lane.
+  // on top of the CLI suites.
+  [/^packages\/cli\/src\/client\//, ["e2e", "integration", "playwright"]],
+  // CLI sources: integration + e2e (ADR-0004 pins the hook).
+  [/^packages\/cli\//, ["e2e", "integration"]],
+  // Root scripts: the unit pins that covered them were removed with the
+  // unit suite; no remaining suite exercises these directly.
+  [/^scripts\//, []],
+  // Design-system sources: the story tests (test:stories) + bundle budget
+  // run in the pre-push `ui` lane.
   [/^packages\/ui\//, ["ui"]],
   // No suite in this repo: docs, changesets, skills, web sources (n/a here).
   [/\.md$/, []],

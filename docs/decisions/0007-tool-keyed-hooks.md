@@ -4,6 +4,7 @@
 - Date: 2026-11-06
 - Supersedes: ADR-0006
 - Governed: `packages/cli/src/core/hooks/`
+- Reviewed: 2026-12-28 (unit-suite pins removed under the behavioral-only test directive; decision unchanged)
 - Reviewed: 2026-12-18 (the per-agent model added the `agents model` subcommand — a subcommand of the existing `agents` TOOL, so hooks stay keyed by tool: `agents.model` joins `HOOK_TOOLS` with `.before` refused (board configuration, not a task-store write) and `.after` narrating it. No new hook granule or phase; item 1 unchanged, ticket kgtbuivd15bds6rz4o2t1xdi)
 - Reviewed: 2026-12-13
 - Decided by: owner (ticket d552207737ba3ee1a22ad6476789fc, Hooks v2)
@@ -14,7 +15,7 @@ ADR-0006 keyed hooks by internal event (`after-task.update.mjs`) and materialise
 
 ## Decision
 
-1. **Key = tool.** One hook file per `<tool>.<phase>`; the tool set is the canonical commander command paths (`demo` added 2026-11-21 for the local demo board, `notifications` 2026-11-22 for the local notification feed, `agents`/`agents status` 2026-11-28 for the Watching roster's status ping, and `notifications filter` added 2026-12-06 for the follower's filter command — ordinary registry rows like `kanban`) plus every MCP tool name (`get_notifications` added 2026-11-22, `list_boards` added 2026-11-29 — an ordinary read row: not gateable, `.after` narrates it; `steer_agent` added 2026-12-13 — also a read-after row, because a steer writes nothing durable: no ticket, no file, no feed), with hidden aliases (`login`→`auth.login`) resolving to their canonical key and containers (`authors`) explicitly unrunnable. Adding a command/tool without adding a registry row fails the guard test.
+1. **Key = tool.** One hook file per `<tool>.<phase>`; the tool set is the canonical commander command paths (`demo` added 2026-11-21 for the local demo board, `notifications` 2026-11-22 for the local notification feed, `agents`/`agents status` 2026-11-28 for the Watching roster's status ping, and `notifications filter` added 2026-12-06 for the follower's filter command — ordinary registry rows like `kanban`) plus every MCP tool name (`get_notifications` added 2026-11-22, `list_boards` added 2026-11-29 — an ordinary read row: not gateable, `.after` narrates it; `steer_agent` added 2026-12-13 — also a read-after row, because a steer writes nothing durable: no ticket, no file, no feed), with hidden aliases (`login`→`auth.login`) resolving to their canonical key and containers (`authors`) explicitly unrunnable. Adding a command/tool requires adding its registry row.
 2. **Two granules, one execution rule.** The file granule is the tool; the payload granule is the 8 activities; one execution per (tool, activity) unit of work and exactly one null-activity execution for a successful invocation that emitted nothing.
 3. **The envelope is v2**: `tool`, `surface`, `phase: before|after`, `activity: …|null`, `payload: …|null`, and the owner generic contract `task`/`activity`/`activityObject`/`instructions`. The `event` field is removed (it always equalled `activity`); `schemaVersion` is 2.
 4. **The after-envelope carries the confirmed record.** `task.create/update/claim/comment` carry the post-write snapshot (`task.delete` carries the pre-delete row), `activityObject` carries the secondary record (changed keys, written comment, claim filters), and run intents (`push`/`pull`/`verify`) carry `task: null` by design. The same snapshot rule governs `before` envelopes (best-known intent, never a generated id).
@@ -32,14 +33,10 @@ Renaming a hook file away from `<tool>.<phase>`, gating a read, executing hooks 
 
 ## Pins
 
-- Pins: `packages/cli/tests/unit/hooks/tool-contract.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/discover.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/envelope.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/runner.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/packaged-defaults.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/emit.test.ts`
-- Pins: `packages/cli/tests/unit/notifications.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/before-gate.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/hook-runtime.test.ts`
 - Pins: `packages/cli/tests/integration/hooks-package.test.ts`
 - Pins: `packages/cli/tests/e2e/hooks-tool-keys.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-after-task-update.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-before-blocking.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-runtime-utility.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-typescript.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-after-envelope-saas.test.ts`

@@ -2,13 +2,11 @@
 /**
  * Slow-lane design-system gate (P17).
  *
- * The fast lane (`.husky/pre-push`) runs the behavioral unit guards + story
- * tests. The checks
- * that do not belong there — a Storybook build (minutes), the story-matrix /
- * a11y sweep across all six themes, and the bundle budget — live here, in one
- * command, failing fast.
+ * The fast lane (`.husky/pre-push`) runs the story tests + bundle budget.
+ * The checks that do not belong there — a Storybook build (minutes) and the
+ * contrast ratchet — live here, in one command, failing fast.
  *
- * usage: node scripts/gate-ui.mjs [--only=budget|matrix|stories|storybook]
+ * usage: node scripts/gate-ui.mjs [--only=budget|stories|storybook|contrast]
  */
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
@@ -23,11 +21,6 @@ const steps = [
     name: "bundle budget",
     cmd: ["node", "packages/cli/scripts/check-bundle-budget.mjs"],
     why: "cheap; also runs in the fast lane for cli/ui changes",
-  },
-  {
-    name: "ui unit suite",
-    cmd: ["pnpm", "--filter", "@vibeflow-tools/ui", "run", "test"],
-    why: "includes the story-matrix discovery and the six-theme a11y sweep",
   },
   {
     name: "ui stories",

@@ -28,11 +28,7 @@ Adding a 9th event, moving emission into the store layer, executing hooks in-pro
 
 ## Pins
 
-- Pins: `packages/cli/tests/unit/hooks/envelope.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/runner.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/discover.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/trust.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/emit.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/defaults.test.ts`
-- Pins: `packages/cli/tests/unit/hooks/hook-loader.test.ts`
 - Pins: `packages/cli/tests/integration/hooks-package.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-tool-keys.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-after-task-update.test.ts`
+- Pins: `packages/cli/tests/e2e/hooks-before-blocking.test.ts`

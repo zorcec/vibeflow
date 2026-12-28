@@ -535,8 +535,7 @@ export async function getFile(
  * byte-identical to before (replace in place, one ref per name); in saas
  * mode the bytes now POST to the board the existence check resolved against
  * instead of minting a local ghost file (the authoritative-write flip P4
- * made for create/update/comment, documented the same way — see the
- * pin-suite note in tests/unit/operations-p5-characterization.test.ts).
+ * made for create/update/comment, documented the same way).
  */
 export async function attachFile(
   ctx: OperationContext,

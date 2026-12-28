@@ -14,9 +14,8 @@
  * that spawns the CLI (vitest e2e/playwright, scripts) MUST build the child
  * env through {@link isolatedCliEnv} (directly, or via `spawnCliIsolated` /
  * `runCliIsolatedSync` / the `mcp-helpers.ts` wrappers, which delegate here).
- * `tests/unit/cli-spawn-guard.test.ts` scans the suite for raw CLI spawns
- * that bypass this module and fails, so the next spawn site cannot be added
- * without isolation.
+ * Raw CLI spawns must not bypass this module — the next spawn site must use
+ * isolation.
  *
  * What the env guarantees:
  * - `HOME` is ALWAYS the caller-supplied temp dir — never inherited. All CLI

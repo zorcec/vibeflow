@@ -7,8 +7,7 @@
  * structurally impossible. This suite asserts that over the wire via
  * tools/list.
  *
- * Existing static drift coverage lives in tests/unit/mcp/drift.test.ts — this
- * suite covers parity via tools/list over HTTP.
+ * This suite covers parity via tools/list over HTTP.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";

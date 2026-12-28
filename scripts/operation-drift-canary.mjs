@@ -105,7 +105,7 @@ const fail = (path, cliVal, mcpVal) =>
 // (VIBEFLOW_API_URL / VIBEFLOW_PROJECT_DIR would aim the child elsewhere),
 // ceiling pinned at the disposable root. Mirrors
 // packages/cli/tests/e2e/spawn-isolated.ts (this script is .mjs and cannot
-// import it); tests/unit/cli-spawn-guard.test.ts trips if this block regresses.
+// import it); keep this block in sync.
 function isolatedEnv(extra = {}) {
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {

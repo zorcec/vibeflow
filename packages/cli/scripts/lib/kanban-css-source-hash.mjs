@@ -8,10 +8,10 @@
  * served the previous stylesheet while the hosted app served the new one, and no
  * test noticed (found while reviewing the phone-width work, ticket 45a8e57c).
  *
- * The generator writes this hash next to the CSS; a unit test recomputes it from
- * the same sources and fails on any difference. Hashing the INPUTS rather than
- * the minified output keeps the check independent of the Tailwind version's
- * output formatting.
+ * The generator writes this hash next to the CSS and recomputes it on every
+ * build from the same sources. Hashing the INPUTS rather than the minified
+ * output keeps the fingerprint independent of the Tailwind version's output
+ * formatting.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

@@ -67,7 +67,7 @@ export interface ToolManifest extends McpToolDeclaration {
 // ── CLI Surface Classification (G1) ──────────────────────────────────────
 
 /**
- * Deliberate gaps in the CLI⇄MCP parity contract (G1, tests/unit/mcp/drift.test.ts).
+ * Deliberate gaps in the CLI⇄MCP parity contract (G1).
  * The gate holds BOTH directions:
  *   - every registered command (including subcommands, keyed by space-joined
  *     path) must be referenced by some tool's `cliRef.command` OR listed in

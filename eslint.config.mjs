@@ -50,8 +50,7 @@ export default [
     },
   },
   // ── Design-system guards (P9) ─────────────────────────────────────────
-  // SCOPE DECISION (P9, same shape as the coverage gate in
-  // packages/ui/vitest.config.ts): the four `ds-local/*` rules cover the
+  // SCOPE DECISION (P9): the four `ds-local/*` rules cover the
   // design-system surface — what the rebuild actually writes — not the
   // legacy tree (src root, src/kanban) this effort exists to delete. The
   // legacy components use inline styles and deep cross-imports everywhere
