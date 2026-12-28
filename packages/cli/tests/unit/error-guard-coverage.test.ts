@@ -22,6 +22,14 @@ const EXEMPT_SPECS: Record<string, string> = {
     "no browser page exists: node-fetch wire contract for the overlay Advanced payload (bundle smoke + POST /api/tasks), nothing renders",
   "agent-filter-preview.test.ts":
     "no browser page exists: mock #5c's preview is the follower CLI's own stderr line at a real served board (config-file filter vs the server's filteredCount), nothing renders",
+  "agent-own-worktree.test.ts":
+    "no browser page exists: CLI-only worktree feature exercised with a real git checkout, the built CLI and a served board; nothing renders",
+  "muted-agent-not-woken.test.ts":
+    "no browser page exists: the wake gate is asserted through spawned follower CLIs against a real served board (refusal sentence + delivered event), nothing renders",
+  "notification-filter-precedence.test.ts":
+    "no browser page exists: filter precedence is asserted through the spawned follower CLI's reported preview and delivered events at a real served board, nothing renders",
+  "steer-a-live-worker.test.ts":
+    "no browser page exists: steering is driven through the real steer policy + HTTP relay and a raw WebSocket agent client at a served board, nothing renders",
 };
 
 function wiresGuard(src: string): boolean {
