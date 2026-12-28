@@ -21,6 +21,7 @@
  * running this second.
  */
 import { resolveAgentRoster } from "../agents/roster.js";
+import { isRemoteReadError } from "../remote-task-store.js";
 import type { AgentWithPresence } from "@vibeflow-tools/shared";
 import type {
   DelegateTaskInputType,
@@ -145,11 +146,11 @@ export async function delegateTask(
     assigned =
       input.dryRun === true
         ? {
-            ...previewDelegation(ctx.projectDir, input.taskId, target.name, resolved),
+            ...(await previewDelegation(ctx, input.taskId, target.name, resolved)),
             briefWritten: false,
           }
-        : delegateTaskToAgent(
-            ctx.projectDir,
+        : await delegateTaskToAgent(
+            ctx,
             input.taskId,
             target.name,
             input.brief,
@@ -172,6 +173,17 @@ export async function delegateTask(
       return {
         ok: false,
         error: { code: "TASK_NOT_FOUND", message: (err as Error).message },
+      };
+    }
+    if (isRemoteReadError(err)) {
+      return {
+        ok: false,
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.suggestion ? { suggestion: err.suggestion } : {}),
+          ...(err.retryable !== undefined ? { retryable: err.retryable } : {}),
+        },
       };
     }
     throw err;

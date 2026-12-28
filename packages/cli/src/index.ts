@@ -9890,14 +9890,35 @@ agentsCommand
     toolAction(
       "agents.delegate",
       async (
-        _handle,
+        handle,
         taskId: string,
         opts: { to: string; brief?: string; json?: boolean },
       ) => {
         capture("command_run", { surface: "cli", command: "agents delegate" });
         const projectDir = resolve(".");
+        // One access resolution per invocation (ADR-0005): the delegation
+        // writes the project's OWN board — the hosted board when linked, the
+        // local files otherwise — and a linked-but-unauthenticated project
+        // refuses instead of silently delegating against local files.
+        const access = await resolveCommandAccess(projectDir);
+        if (!access.ok) {
+          outputEnvelope({
+            ok: false,
+            code: access.code,
+            message: access.message,
+            suggestion: access.suggestion,
+            json: opts.json,
+          });
+          process.exitCode = ExitCode.AUTH;
+          return;
+        }
+        handle.target = { projectDir: access.projectDir, mode: access.mode };
         const result = await delegateTask(
-          { projectDir } as Parameters<typeof delegateTask>[0],
+          {
+            projectDir: access.projectDir,
+            mode: access.mode,
+            hookScope: handle.scope,
+          } as Parameters<typeof delegateTask>[0],
           {
             taskId,
             agent: opts.to,

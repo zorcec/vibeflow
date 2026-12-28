@@ -349,6 +349,9 @@ export function toLocalTask(row: SaasTask): Task | null {
       ? { attentionReasonId: row.attentionReasonId }
       : {}),
     ...(row.branchName != null ? { branchName: row.branchName } : {}),
+    ...(typeof row.agent === "string" && row.agent.length > 0
+      ? { agent: row.agent }
+      : {}),
     ...(row.annotatedElementText != null
       ? { annotatedElementText: row.annotatedElementText }
       : {}),
@@ -414,6 +417,7 @@ function saasRowToRecordCandidate(row: SaasTask): Record<string, unknown> {
   // applies the local non-empty-verbatim rule after validation passes.
   if (Array.isArray(row.tags)) candidate.tags = row.tags;
   if (typeof row.branchName === "string") candidate.branchName = row.branchName;
+  if (typeof row.agent === "string") candidate.agent = row.agent;
   if (typeof row.verified === "boolean") candidate.verified = row.verified;
   if (typeof row.needsAttention === "boolean")
     candidate.needsAttention = row.needsAttention;
@@ -1064,6 +1068,7 @@ class RemoteTaskStore implements TaskStore {
       title?: string;
       description?: string;
       branchName?: string;
+      agent?: string | null;
       verified?: boolean | null;
       needsAttention?: boolean;
       attentionReasonId?: string | null;
@@ -1075,6 +1080,9 @@ class RemoteTaskStore implements TaskStore {
       patch.description = updates.description;
     if (updates.branchName !== undefined)
       patch.branchName = updates.branchName;
+    // Presence rule like `verified`: a set writes the name, presence-with-
+    // undefined clears it on the board (delegation sets it; unassign clears).
+    if ("agent" in updates) patch.agent = updates.agent ?? null;
     // Tri-state: absent means "no change", present-but-undefined means
     // CLEAR — the operation clears by omitting the key locally, which the
     // server spells as explicit null (see updateSaasTask).

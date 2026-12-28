@@ -23,6 +23,11 @@ function project(): string {
   return mkdtempSync(join(tmpdir(), "vf-assign-"));
 }
 
+/** Operation context for a local project (the authoritative local store). */
+function ctx(dir: string) {
+  return { projectDir: dir, mode: "local" as const };
+}
+
 describe("delegate_task is a ticket write, not a message", () => {
   let dir: string;
   let taskId: string;
@@ -34,52 +39,56 @@ describe("delegate_task is a ticket write, not a message", () => {
     taskId = task.id;
   });
 
-  it("records the assignee on the ticket, which is what a human reads", () => {
-    const result = assignTaskToAgent(dir, taskId, "Ana");
+  it("records the assignee on the ticket, which is what a human reads", async () => {
+    const result = await assignTaskToAgent(ctx(dir), taskId, "Ana");
     expect(result).toEqual({ taskId, agent: "Ana", unchanged: false });
     expect(getTask(dir, taskId)?.agent).toBe("Ana");
   });
 
-  it("never moves the ticket's status — claiming is the assignee's act", () => {
+  it("never moves the ticket's status — claiming is the assignee's act", async () => {
     const before = getTask(dir, taskId)?.status;
-    assignTaskToAgent(dir, taskId, "Ana");
+    await assignTaskToAgent(ctx(dir), taskId, "Ana");
     expect(getTask(dir, taskId)?.status).toBe(before);
   });
 
-  it("resolves the agent case-insensitively, so a mention and the row agree", () => {
-    expect(assignTaskToAgent(dir, taskId, " ana ").agent).toBe("Ana");
+  it("resolves the agent case-insensitively, so a mention and the row agree", async () => {
+    expect((await assignTaskToAgent(ctx(dir), taskId, " ana ")).agent).toBe("Ana");
   });
 
-  it("re-asserting the same assignment is a no-op, not an error", () => {
-    assignTaskToAgent(dir, taskId, "Ana");
-    expect(assignTaskToAgent(dir, taskId, "Ana").unchanged).toBe(true);
+  it("re-asserting the same assignment is a no-op, not an error", async () => {
+    await assignTaskToAgent(ctx(dir), taskId, "Ana");
+    expect((await assignTaskToAgent(ctx(dir), taskId, "Ana")).unchanged).toBe(true);
   });
 
-  it("refuses an agent that does not exist, instead of creating invisible work", () => {
-    expect(() => assignTaskToAgent(dir, taskId, "Ghost")).toThrow(/No agent named "Ghost"/);
+  it("refuses an agent that does not exist, instead of creating invisible work", async () => {
+    await expect(assignTaskToAgent(ctx(dir), taskId, "Ghost")).rejects.toThrow(
+      /No agent named "Ghost"/,
+    );
     expect(getTask(dir, taskId)?.agent).toBeUndefined();
   });
 
-  it("refuses a task that does not exist", () => {
-    expect(() => assignTaskToAgent(dir, "nope", "Ana")).toThrow(/No task nope/);
+  it("refuses a task that does not exist", async () => {
+    await expect(assignTaskToAgent(ctx(dir), "nope", "Ana")).rejects.toThrow(
+      /No task nope/,
+    );
   });
 
-  it("resolves a short id prefix the way every other task command does", () => {
-    expect(assignTaskToAgent(dir, taskId.slice(0, 8), "Ana").taskId).toBe(taskId);
+  it("resolves a short id prefix the way every other task command does", async () => {
+    expect((await assignTaskToAgent(ctx(dir), taskId.slice(0, 8), "Ana")).taskId).toBe(taskId);
   });
 });
 
 describe("removing an agent releases its tickets", () => {
-  it("clears the assignment on every ticket it held, and only those", () => {
+  it("clears the assignment on every ticket it held, and only those", async () => {
     const dir = project();
     addAgent(dir, { name: "Ana" });
     addAgent(dir, { name: "Bo" });
     const a = createTask(dir, { title: "A" });
     const b = createTask(dir, { title: "B" });
     const c = createTask(dir, { title: "C" });
-    assignTaskToAgent(dir, a.id, "Ana");
-    assignTaskToAgent(dir, b.id, "Ana");
-    assignTaskToAgent(dir, c.id, "Bo");
+    await assignTaskToAgent(ctx(dir), a.id, "Ana");
+    await assignTaskToAgent(ctx(dir), b.id, "Ana");
+    await assignTaskToAgent(ctx(dir), c.id, "Bo");
 
     expect(unassignAgentTickets(dir, "Ana")).toBe(2);
 

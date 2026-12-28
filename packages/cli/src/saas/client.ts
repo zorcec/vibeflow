@@ -164,6 +164,8 @@ export interface SaasTask {
   createdAt: string;
   updatedAt: string;
   branchName?: string | null;
+  /** Assigned agent name (delegation writes it via the v0 PATCH). */
+  agent?: string | null;
   /** Tri-state agent attestation: true/false = verdict, null/absent = not assessed. */
   verified?: boolean | null;
   /** Needs-attention flag (ticket 0752d55c): plain boolean on the v0 wire. */
@@ -1568,6 +1570,8 @@ export async function updateSaasTask(
     description?: string;
     priority?: string;
     branchName?: string;
+    /** Assigned agent name (delegate_task); null clears it on the board. */
+    agent?: string | null;
     /** Tri-state attestation: true/false = verdict, null = clear to absent. */
     verified?: boolean | null;
     /** Needs-attention flag (ticket 0752d55c): plain boolean, sent verbatim. */
@@ -1602,6 +1606,7 @@ export async function updateSaasTask(
   if (patch.description !== undefined) body.description = patch.description;
   if (patch.priority !== undefined) body.priority = patch.priority;
   if (patch.branchName !== undefined) body.branchName = patch.branchName;
+  if (patch.agent !== undefined) body.agent = patch.agent;
   // Send `null` explicitly to clear — undefined means "no change".
   if (patch.verified !== undefined) body.verified = patch.verified;
   if (patch.needsAttention !== undefined)

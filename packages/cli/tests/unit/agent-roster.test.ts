@@ -38,6 +38,8 @@ let projectDir: string;
 let server: Server | null = null;
 let requests: Array<{ method: string; url: string; headers: Record<string, string> }> = [];
 let reply: { status: number; body: unknown } = { status: 200, body: {} };
+/** Mutable hosted-board task row for delegation write tests. */
+let hostedTask: Record<string, unknown> | null = null;
 
 /** A stub board on a real socket: the roster read is an HTTP call, so it is tested as one. */
 async function startBoard(): Promise<void> {
@@ -56,6 +58,22 @@ async function startBoard(): Promise<void> {
       res.end(JSON.stringify({ items: [], nextCursor: null }));
       return;
     }
+    const path = (req.url ?? "").split("?")[0] as string;
+    if (hostedTask !== null && path === `/api/v0/tasks/${String(hostedTask.id)}`) {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        if (req.method === "PATCH") {
+          hostedTask = {
+            ...hostedTask,
+            ...(JSON.parse(body || "{}") as Record<string, unknown>),
+          };
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ...hostedTask!, comments: [], files: [] }));
+      });
+      return;
+    }
     res.writeHead(reply.status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(reply.body));
   });
@@ -72,6 +90,7 @@ beforeEach(() => {
   // Each test owns its request log; a test that expects NO request must not see
   // one left behind by the previous stub.
   requests = [];
+  hostedTask = null;
 });
 
 afterEach(async () => {
@@ -242,16 +261,26 @@ describe("delegate_task — validates against the board's own roster", () => {
   });
 
   it("assigns when the roster HAS the name — matched like the registry's name key", async () => {
-    const task = createTask(projectDir, { title: "Ship the roster" });
+    // Hosted delegation resolves and writes the BOARD's task (not a local
+    // mirror), so the board stub carries the task for this case.
+    hostedTask = {
+      id: "hostedtask00000000000000000001",
+      title: "Ship the roster",
+      description: "",
+      status: "todo",
+      agent: null,
+      createdAt: "2026-12-27T22:00:00.000Z",
+      updatedAt: "2026-12-27T22:00:00.000Z",
+    };
     const result = await delegateTask(
       { projectDir, mode: "saas" } as never,
-      { taskId: task.id, agent: " bo " },
+      { taskId: String(hostedTask.id), agent: " bo " },
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     // The ROW's spelling is stored, not the caller's — one name, one identity.
     expect(result.data.agent).toBe("Bo");
-    expect(listTasks(projectDir).find((t) => t.id === task.id)?.agent).toBe("Bo");
+    expect(hostedTask.agent).toBe("Bo");
   });
 
   it("does not reach the network for a local project", async () => {

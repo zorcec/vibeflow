@@ -19,6 +19,10 @@
  */
 import { findAgentByName } from "./registry.js";
 import { listTasks, updateTask } from "../tasks.js";
+import { resolveReadPorts, resolveWritePorts } from "../operation-context.js";
+import type { OperationContext } from "../operations.js";
+import type { TaskStore } from "../task-store.js";
+import type { Task } from "../types.js";
 
 /**
  * The heading a delegation writes into a ticket. ONE spelling, because the
@@ -121,30 +125,61 @@ export interface RosterResolvedAgent {
  * delegation at all. The caller surfaces `briefWritten` so the human learns
  * whether the scope actually landed.
  */
-export function delegateTaskToAgent(
-  projectDir: string,
+export async function delegateTaskToAgent(
+  ctx: OperationContext,
   taskId: string,
   agentName: string,
   brief?: string,
   /** Set only by a caller that already validated the name against the roster. */
   resolved?: RosterResolvedAgent,
-): { taskId: string; agent: string; unchanged: boolean; briefWritten: boolean } {
-  const assigned = assignTaskToAgent(projectDir, taskId, agentName, resolved);
+): Promise<{ taskId: string; agent: string; unchanged: boolean; briefWritten: boolean }> {
+  const assigned = await assignTaskToAgent(ctx, taskId, agentName, resolved);
   if (brief === undefined || brief.trim() === "") {
     return { ...assigned, briefWritten: false };
   }
-  const task = listTasks(projectDir).find((t) => t.id === assigned.taskId);
-  if (!task) {
-    const err = new Error(`No task ${assigned.taskId} on this board.`);
-    err.name = "TASK_NOT_FOUND";
-    throw err;
-  }
+  const task = await requireTaskOnStore(
+    resolveReadPorts(ctx).store,
+    ctx.projectDir,
+    assigned.taskId,
+  );
   const next = withBriefSection(task.description, brief);
   if (next === (task.description ?? "")) {
     return { ...assigned, briefWritten: false };
   }
-  updateTask(projectDir, task.id, { description: next });
+  const updated = await resolveWritePorts(ctx).store.updateTask(
+    ctx.projectDir,
+    task.id,
+    { description: next },
+  );
+  if (!updated) {
+    const err = new Error(`Task ${task.id} could not be written.`);
+    err.name = "TASK_NOT_FOUND";
+    throw err;
+  }
   return { ...assigned, briefWritten: true };
+}
+
+/**
+ * Resolve a task id through the authoritative store (online board or local
+ * files) and refuse it by the delegation error name when it is not found.
+ *
+ * Delegation used to read/write `listTasks`/`updateTask` directly, so a
+ * hosted-board task with no local mirror file was refused with
+ * `No task <id> on this board.` even though `tasks --get` resolved it online
+ * (ticket r8j28p5gn9wm5mio4yvjv1ks).
+ */
+async function requireTaskOnStore(
+  store: TaskStore,
+  projectDir: string,
+  taskId: string,
+): Promise<Task> {
+  const outcome = await store.resolveTask(projectDir, taskId);
+  if (outcome.status !== "found") {
+    const err = new Error(`No task ${taskId} on this board.`);
+    err.name = "TASK_NOT_FOUND";
+    throw err;
+  }
+  return outcome.task;
 }
 
 export interface AssignResult {
@@ -160,16 +195,16 @@ export interface AssignResult {
  * Refuses an unknown name with `AGENT_NOT_FOUND` so `delegate_task` cannot
  * create an assignment that nothing can claim.
  */
-export function assignTaskToAgent(
-  projectDir: string,
+export async function assignTaskToAgent(
+  ctx: OperationContext,
   taskId: string,
   agentName: string,
   /** Already resolved against the board's roster — see {@link RosterResolvedAgent}. */
   resolved?: RosterResolvedAgent,
-): AssignResult {
+): Promise<AssignResult> {
   const agent = resolved
     ? { name: resolved.name }
-    : findAgentByName(projectDir, agentName);
+    : findAgentByName(ctx.projectDir, agentName);
   if (!agent) {
     const err = new Error(
       `No agent named "${agentName}" on this board. Add it first (vibeflow agents add --name ${agentName}), or delegate to an agent that exists.`,
@@ -177,17 +212,19 @@ export function assignTaskToAgent(
     err.name = "AGENT_NOT_FOUND";
     throw err;
   }
-  const tasks = listTasks(projectDir);
-  const task = tasks.find((t) => t.id === taskId || t.id.startsWith(taskId));
-  if (!task) {
-    const err = new Error(`No task ${taskId} on this board.`);
-    err.name = "TASK_NOT_FOUND";
-    throw err;
-  }
+  const task = await requireTaskOnStore(
+    resolveReadPorts(ctx).store,
+    ctx.projectDir,
+    taskId,
+  );
   if (task.agent === agent.name) {
     return { taskId: task.id, agent: agent.name, unchanged: true };
   }
-  const updated = updateTask(projectDir, task.id, { agent: agent.name });
+  const updated = await resolveWritePorts(ctx).store.updateTask(
+    ctx.projectDir,
+    task.id,
+    { agent: agent.name },
+  );
   if (!updated) {
     const err = new Error(`Task ${task.id} could not be written.`);
     err.name = "TASK_NOT_FOUND";
@@ -204,29 +241,26 @@ export function assignTaskToAgent(
  * Same refusals as the real call — an unknown agent or task must fail here too,
  * or the preview would bless a delegation the write then refuses.
  */
-export function previewDelegation(
-  projectDir: string,
+export async function previewDelegation(
+  ctx: OperationContext,
   taskId: string,
   agentName: string,
   /** Already resolved against the board's roster — see {@link RosterResolvedAgent}. */
   resolved?: RosterResolvedAgent,
-): { taskId: string; agent: string; unchanged: boolean } {
+): Promise<{ taskId: string; agent: string; unchanged: boolean }> {
   const agent = resolved
     ? { name: resolved.name }
-    : findAgentByName(projectDir, agentName);
+    : findAgentByName(ctx.projectDir, agentName);
   if (!agent) {
     const err = new Error(`No agent named "${agentName}" on this board.`);
     err.name = "AGENT_NOT_FOUND";
     throw err;
   }
-  const task = listTasks(projectDir).find(
-    (t) => t.id === taskId || t.id.startsWith(taskId),
+  const task = await requireTaskOnStore(
+    resolveReadPorts(ctx).store,
+    ctx.projectDir,
+    taskId,
   );
-  if (!task) {
-    const err = new Error(`No task ${taskId} on this board.`);
-    err.name = "TASK_NOT_FOUND";
-    throw err;
-  }
   return { taskId: task.id, agent: agent.name, unchanged: task.agent === agent.name };
 }
 

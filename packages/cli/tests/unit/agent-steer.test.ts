@@ -358,7 +358,7 @@ describe("line 5 — the scope rule: a pure correction touches no ticket", () =>
   it("a scope steer naming the worker's OWN ticket is delivered and echoes the ticket", async () => {
     const created = await createTask(ctx, { title: "Second ticket", status: "todo" });
     const id = created.ok ? String(created.data.id) : "";
-    assignTaskToAgent(projectDir, id, "Bilbo");
+    await assignTaskToAgent({ projectDir, mode: "local" }, id, "Bilbo");
     const outcome = await steerAgentCall(
       { projectDir, agent: "Bilbo", text: "do this one now", taskId: id, caller: "Carl" },
       { fetchImpl: board({ status: 200, body: { chatId: "c", seq: 1, turn: 0 } }) },

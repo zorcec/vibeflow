@@ -4,6 +4,7 @@
 - Date: 2026-10-25
 - Governed: `.husky/pre-commit`
 - Governed: `scripts/release-cli.mjs`
+- Reviewed: 2026-12-28 (re-read after fecd772f changed `scripts/release-cli.mjs` to tolerate pre-push hook output: gates still run locally, no remote CI added; decision unchanged)
 - Reviewed: 2026-11-03
 - Decided by: owner (ticket 3bb51549f9ed825bfc8612ac181125)
 
