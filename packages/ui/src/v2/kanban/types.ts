@@ -1,0 +1,114 @@
+import type {
+  Comment,
+  FileEntry,
+  Priority,
+  Task,
+  TaskStatus,
+  TaskType,
+} from "../../kanban/types";
+import type { V2UserTone } from "../primitives";
+
+export type {
+  Comment,
+  FileEntry,
+  Priority,
+  Task,
+  TaskStatus,
+  TaskType,
+} from "../../kanban/types";
+
+/** Roster member rendered in header presence, avatars and assignee selects. */
+export interface V2User {
+  id: string;
+  name: string;
+  initials: string;
+  tone: V2UserTone;
+}
+
+/**
+ * V2 task = canonical `Task` plus optional presentation fields filled by the
+ * host adapter. Shared `Task` stays untouched; every field here is optional so
+ * a plain `Task` is always assignable.
+ */
+export interface V2Task extends Task {
+  /** Display code (e.g. "VF-1377"); defaults to a short form of `id`. */
+  code?: string;
+  /** Assignee reference into the `V2User` directory. */
+  assigneeId?: string;
+  /** Live agent phase copy ("working" / "editing"). */
+  agentPhase?: string;
+  /** Progress summary fallback for cards without real linked children. */
+  subtaskDone?: number;
+  subtaskTotal?: number;
+}
+
+export type V2Filter = "all" | "mine" | "p0" | "bug" | "verified";
+export type V2PanelMode = "closed" | "view" | "create" | "edit";
+export type V2Theme = "light" | "dark";
+
+export interface V2TaskDraft {
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: Priority;
+  type: TaskType;
+  assigneeId: string;
+  tags: string[];
+  parentId: string;
+  branchName: string;
+}
+
+export interface V2ToastMessage {
+  id: number;
+  message: string;
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
+}
+
+export interface V2MoveEvent {
+  taskId: string;
+  from: TaskStatus;
+  to: TaskStatus;
+  beforeId: string | null;
+}
+
+export type V2ActionEvent =
+  | { type: "create"; taskId: string; title: string; status: TaskStatus }
+  | { type: "update"; taskId: string; fields: string[] }
+  | { type: "move"; taskId: string; from: TaskStatus; to: TaskStatus; beforeId: string | null }
+  | { type: "nest"; taskId: string; parentId: string }
+  | { type: "unlink"; taskId: string }
+  | { type: "add-subtask"; taskId: string; parentId: string }
+  | { type: "add-comment"; taskId: string; text: string }
+  | { type: "delete-comment"; taskId: string; commentId: string }
+  | { type: "upload-files"; taskId: string; names: string[] }
+  | { type: "delete-file"; taskId: string; name: string }
+  | { type: "open-task"; taskId: string }
+  | { type: "theme"; theme: V2Theme };
+
+/**
+ * Optional persistence hooks. The app keeps optimistic local state so the
+ * same component works standalone (Storybook) and with a host adapter.
+ */
+export interface V2KanbanHandlers {
+  onCreateTask?: (draft: V2TaskDraft, task: V2Task) => void;
+  onUpdateTask?: (taskId: string, patch: Partial<V2Task>) => void;
+  onMoveTask?: (event: V2MoveEvent) => void;
+  onNestTask?: (taskId: string, parentId: string) => void;
+  onUnlinkTask?: (taskId: string) => void;
+  onAddSubtask?: (parentId: string, task: V2Task) => void;
+  onAddComment?: (taskId: string, comment: Comment) => void;
+  onDeleteComment?: (taskId: string, commentId: string) => void;
+  onUploadFiles?: (taskId: string, files: FileEntry[]) => void;
+  onDeleteFile?: (taskId: string, filename: string) => void;
+  onOpenTask?: (taskId: string) => void;
+}
+
+export interface V2BoardData {
+  tasks: V2Task[];
+  users: V2User[];
+  comments?: Record<string, Comment[]>;
+  files?: Record<string, FileEntry[]>;
+}

@@ -64,6 +64,7 @@ export default [
       "packages/ui/src/primitives/**/*.{ts,tsx}",
       "packages/ui/src/components/**/*.{ts,tsx}",
       "packages/ui/src/templates/**/*.{ts,tsx}",
+      "packages/ui/src/v2/**/*.{ts,tsx}",
       "packages/ui/stories/**/*.{ts,tsx}",
     ],
     languageOptions: {

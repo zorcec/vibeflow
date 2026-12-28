@@ -2,6 +2,7 @@ import type { Preview } from "@storybook/react-vite";
 import "./preview.css";
 import "../src/kanban/themes.css";
 import "../src/kanban/kanban.css";
+import "../src/v2/theme.css";
 import { themeDecorator } from "./ThemeDecorator";
 
 // preview.css is the Tailwind v4 entrance: it imports tailwindcss FIRST,

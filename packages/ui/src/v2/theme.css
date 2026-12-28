@@ -1,0 +1,6 @@
+/* VIBEFLOW V2 DESIGN SYSTEM — single stylesheet entry.
+   Import order matters: tokens define the `.vf2` scope, then primitives, then
+   kanban components (kanban density overrides where the prototype did). */
+@import "./tokens.css";
+@import "./primitives.css";
+@import "./kanban.css";

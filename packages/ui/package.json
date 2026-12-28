@@ -15,7 +15,13 @@
     "./chat-panel.css": "./src/chat-panel.css",
     "./kanban/themes.css": "./src/kanban/themes.css",
     "./primitives": "./src/primitives/index.ts",
-    "./primitives/theme.css": "./src/primitives/theme.css"
+    "./primitives/theme.css": "./src/primitives/theme.css",
+    "./v2": "./src/v2/index.ts",
+    "./v2/kanban": "./src/v2/kanban/index.ts",
+    "./v2/theme.css": "./src/v2/theme.css",
+    "./v2/tokens.css": "./src/v2/tokens.css",
+    "./v2/primitives.css": "./src/v2/primitives.css",
+    "./v2/kanban.css": "./src/v2/kanban.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
