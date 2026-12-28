@@ -12,6 +12,10 @@ export type {
   V2KanbanHandlers,
   V2MoveEvent,
   V2PanelMode,
+  V2PanelSection,
+  V2StatusFilter,
+  V2CreateResult,
+  V2DeleteOptions,
   V2Task,
   V2TaskDraft,
   V2Theme,
@@ -48,6 +52,7 @@ export {
   V2_LANES,
   V2_PRIORITIES,
   V2_FILTERS,
+  V2_STATUS_FILTERS,
 } from "./utils";
 export type { V2Progress } from "./utils";
 

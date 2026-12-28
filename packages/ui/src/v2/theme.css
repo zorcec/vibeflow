@@ -2,5 +2,5 @@
    Import order matters: tokens define the `.vf2` scope, then primitives, then
    kanban components (kanban density overrides where the prototype did). */
 @import "./tokens.css";
-@import "./primitives.css";
-@import "./kanban.css";
+@import "./primitives-styles.css";
+@import "./kanban-styles.css";

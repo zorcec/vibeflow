@@ -49,7 +49,10 @@ export function V2MetaGrid({
   const priorityOptions = v2PriorityOptions();
   const statusOptions = v2StatusOptions();
   const typeOptions = v2TypeOptions();
-  const assigneeOptions = v2AssigneeOptions(users);
+  const assigneeOptions = [
+    { value: "", label: "Unassigned" },
+    ...v2AssigneeOptions(users),
+  ];
   const canonicalType = v2TypeLabel(task.type);
   const typeValue = typeOptions.some((option) => option.value === canonicalType)
     ? canonicalType
@@ -101,7 +104,7 @@ export function V2MetaGrid({
           />
           <Select
             variant="inline"
-            value={user.id}
+            value={task.assigneeId ?? ""}
             options={assigneeOptions}
             onValueChange={(value) => {
               const next = users.find((entry) => entry.id === value);

@@ -1831,3 +1831,516 @@
     opacity: 1;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   PARITY ADDITIONS — local-board features wired onto C′ (P3)
+   ══════════════════════════════════════════════════════════════ */
+
+/* Unread + attention/comment card affordances. */
+.v2-unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--v2-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--v2-accent) 18%, transparent);
+}
+.v2-card-attention,
+.v2-card-comment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 5px;
+  color: var(--v2-text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.v2-card-attention {
+  color: var(--v2-warn);
+}
+.v2-card-attention:hover,
+.v2-card-comment-btn:hover {
+  background: var(--v2-inset);
+  color: var(--v2-text);
+}
+.v2-card-attention:hover {
+  color: var(--v2-warn);
+}
+
+/* Nested subtask rows on cards gain the Unlink control. */
+.v2-card-subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.v2-card-subtask-row.is-done .v2-card-subtask .v2-cs-title {
+  color: var(--v2-text-3);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--v2-text-3) 50%, transparent);
+}
+.v2-card-subtask-row .v2-card-subtask {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.v2-card-subtask-row.is-done .v2-card-subtask {
+  color: var(--v2-text-2);
+}
+.v2-card-subtask-row .v2-cs-check {
+  color: var(--v2-ok);
+}
+.v2-cs-unlink {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--v2-text-3);
+  opacity: 0;
+  transition: opacity var(--v2-dur-1) var(--v2-ease),
+    background var(--v2-dur-1) var(--v2-ease);
+}
+.v2-card-subtask-row:hover .v2-cs-unlink,
+.v2-card-subtask-row:focus-within .v2-cs-unlink,
+.v2-card-subtask-row .v2-cs-unlink:focus-visible {
+  opacity: 1;
+}
+.v2-cs-unlink:hover {
+  background: var(--v2-danger-soft);
+  color: var(--v2-danger);
+}
+@media (hover: none) {
+  .v2-cs-unlink {
+    opacity: 0.65;
+  }
+}
+
+/* Legacy status tabs beside the v2 chips. */
+.v2-status-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--v2-inset);
+  border: 1px solid var(--v2-border);
+  flex: none;
+}
+.v2-status-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--v2-text-3);
+  white-space: nowrap;
+}
+.v2-status-tab:hover {
+  color: var(--v2-text-2);
+}
+.v2-status-tab.is-active {
+  background: var(--v2-card);
+  color: var(--v2-text);
+  box-shadow: var(--v2-shadow-1);
+}
+.v2-status-tab-count {
+  font: 600 9.5px/1 var(--v2-mono);
+  color: var(--v2-text-3);
+}
+.v2-filter-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--v2-border);
+  margin: 0 2px;
+  flex: none;
+}
+.v2-filter-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--v2-border);
+  background: var(--v2-card);
+  color: var(--v2-text-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  flex: none;
+}
+.v2-filter-more:hover {
+  background: var(--v2-inset);
+  color: var(--v2-text);
+}
+.v2-filter-more.is-active {
+  border-color: var(--v2-accent-border);
+  color: var(--v2-accent);
+  background: var(--v2-accent-soft);
+}
+.v2-filter-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--v2-accent);
+}
+.v2-filter-popover {
+  width: min(300px, calc(100vw - 24px));
+  padding: 12px;
+}
+.v2-filter-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v2-filter-pop-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.v2-filter-pop-label {
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--v2-text-3);
+}
+.v2-filter-pop-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--v2-border);
+  padding-top: 10px;
+}
+.v2-filter-tag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.v2-filter-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+.v2-filter-tag-row:hover {
+  background: var(--v2-inset);
+}
+.v2-filter-tag-row.is-selected {
+  background: var(--v2-accent-soft);
+}
+.v2-filter-tag-row .v2-checkbox {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.v2-filter-tag-count {
+  font: 600 9.5px/1 var(--v2-mono);
+  color: var(--v2-text-3);
+}
+.v2-filter-tag-remove {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--v2-text-3);
+  flex: none;
+}
+.v2-filter-tag-remove:hover {
+  background: var(--v2-danger-soft);
+  color: var(--v2-danger);
+}
+
+/* Error banner / alert states. */
+.v2-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--v2-danger) 30%, transparent);
+  background: var(--v2-danger-soft);
+  color: var(--v2-danger);
+  font-size: 12px;
+  font-weight: 550;
+  flex: none;
+}
+.v2-error-dismiss {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--v2-danger) 35%, transparent);
+  color: var(--v2-danger);
+  font-size: 11px;
+  font-weight: 600;
+  flex: none;
+}
+.v2-error-dismiss:hover {
+  background: color-mix(in srgb, var(--v2-danger) 12%, transparent);
+}
+
+/* Detail panel parity controls + markdown description. */
+.v2-panel-back {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--v2-text-2);
+  flex: none;
+}
+.v2-panel-back:hover {
+  background: var(--v2-inset);
+  color: var(--v2-text);
+}
+.v2-icon-danger:hover {
+  background: var(--v2-danger-soft) !important;
+  color: var(--v2-danger) !important;
+}
+.v2-paste-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin: 0 0 8px;
+  border-radius: 8px;
+  background: var(--v2-accent-soft);
+  border: 1px solid var(--v2-accent-border);
+  color: var(--v2-text-2);
+  font-size: 11px;
+  line-height: 1.45;
+  flex: none;
+}
+.v2-paste-hint strong {
+  color: var(--v2-accent);
+}
+.v2-paste-hint button {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--v2-text-3);
+  flex: none;
+}
+.v2-paste-hint button:hover {
+  background: var(--v2-card);
+  color: var(--v2-text);
+}
+.v2-desc-preview {
+  min-height: 84px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--v2-inset);
+  cursor: text;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--v2-text-2);
+  overflow-wrap: anywhere;
+}
+.v2-desc-preview:hover {
+  border-color: var(--v2-border);
+  background: var(--v2-card);
+}
+.v2-desc-preview:focus-visible {
+  border-color: var(--v2-accent-border);
+  background: var(--v2-card);
+}
+.v2-desc-preview p:first-child,
+.v2-desc-md p:first-child {
+  margin-top: 0;
+}
+.v2-desc-preview p:last-child,
+.v2-desc-md p:last-child {
+  margin-bottom: 0;
+}
+.v2-desc-preview p,
+.v2-desc-md p {
+  margin: 0.5em 0;
+}
+.v2-desc-placeholder {
+  color: var(--v2-text-3);
+  font-style: italic;
+}
+.v2-desc-preview a,
+.v2-comment-text a,
+.v2-activity-md a {
+  color: var(--v2-accent) !important;
+}
+.v2-activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 11px;
+  color: var(--v2-text-3);
+}
+.v2-activity-glyph {
+  color: var(--v2-violet);
+  font-weight: 650;
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+.v2-activity-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--v2-text-2);
+}
+.v2-activity-md p {
+  display: inline;
+  margin: 0;
+}
+.v2-activity-time {
+  flex: none;
+  font-size: 10px;
+  color: var(--v2-text-3);
+}
+.v2-agent-glyph {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: var(--v2-violet);
+}
+.v2-file-name-btn {
+  padding: 0;
+  text-align: left;
+  color: var(--v2-text);
+  cursor: pointer;
+}
+.v2-file-name-btn:hover {
+  color: var(--v2-accent);
+  text-decoration: underline;
+}
+.v2-dialog-copy {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--v2-text-2);
+}
+
+/* Fullscreen detail panel (owner parity toggle). */
+.v2-detail.is-fullscreen {
+  z-index: 80;
+}
+@media (min-width: 768px) {
+  .v2-detail.is-fullscreen {
+    position: fixed;
+    inset: 12px;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    transform: none;
+    visibility: visible;
+  }
+  .v2-detail.is-fullscreen:not(.is-open) {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .v2-detail.is-fullscreen {
+    top: 0;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+}
+
+/* Chat dock shrinks the board band on desktop instead of painting over it. */
+@media (min-width: 768px) {
+  .v2-app.has-chat-dock {
+    width: calc(100% - 380px);
+  }
+}
+@media (max-width: 767px) {
+  .v2-app.has-chat-dock {
+    visibility: hidden;
+  }
+}
+
+/* Connection-lost overlay + owner local-only host bits. */
+.v2-conn-lost {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--v2-backdrop, rgba(0, 0, 0, 0.55));
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  font-family: var(--v2-font, system-ui, sans-serif);
+}
+.v2-conn-lost-card {
+  width: min(400px, 92vw);
+  border-radius: 14px;
+  border: 1px solid var(--v2-border, #2b3445);
+  background: var(--v2-panel, #121720);
+  color: var(--v2-text, #e8edf5);
+  padding: 18px 20px;
+  box-shadow: var(--v2-shadow-3, 0 24px 56px rgba(0, 0, 0, 0.5));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.v2-conn-lost-card strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.v2-conn-lost-card span {
+  font-size: 12px;
+  color: var(--v2-text-2, #a7b1c2);
+  line-height: 1.55;
+}
+
+
+/* Shared v1 modals / floating panels are portalled to document.body; on the
+   /v2/kanban route (body.v2-host-body) they must paint above the v2 detail
+   panel (z 70, fullscreen 80). Old /kanban keeps its own stacking untouched. */
+body.v2-host-body .modal-backdrop,
+body.v2-host-body [data-role="dialog-backdrop"] {
+  z-index: 200 !important;
+}
+body.v2-host-body .modal-box,
+body.v2-host-body [data-role="dialog-popup"] {
+  z-index: 210 !important;
+}
+body.v2-host-body #team-panel {
+  z-index: 200 !important;
+}
+body.v2-host-body #agent-stream-refusal {
+  z-index: 220 !important;
+}
+
+/* Mobile detail header: keep every action (move/copy/fullscreen/delete/close)
+   inside the 390px sheet. */
+@media (max-width: 767px) {
+  .v2-detail-head .v2-dh-row {
+    gap: 4px;
+  }
+  .v2-detail-head .v2-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .v2-detail-head .v2-panel-move {
+    padding: 0 6px;
+  }
+  .v2-detail-head .v2-task-code {
+    font-size: 9.5px;
+  }
+}

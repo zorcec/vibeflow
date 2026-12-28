@@ -50,6 +50,17 @@ export const V2_FILTERS: ReadonlyArray<{
   { id: "verified", label: "Verified", tone: "ok" },
 ];
 
+/** Legacy status filter tabs kept beside the v2 chips for parity. */
+export const V2_STATUS_FILTERS: ReadonlyArray<{
+  id: TaskStatus | "all";
+  label: string;
+}> = [
+  { id: "all", label: "All" },
+  { id: "todo", label: "Todo" },
+  { id: "in-progress", label: "In Progress" },
+  { id: "review", label: "Review" },
+];
+
 const LANE_BY_ID = new Map(V2_LANES.map((lane) => [lane.id, lane]));
 
 export function v2StatusTone(status: TaskStatus): V2Tone {
@@ -188,9 +199,12 @@ export function v2TaskMatchesQuery(
   const user = v2UserFor(users, task);
   const haystack = [
     v2TaskCode(task),
+    task.id,
     task.type,
     task.status,
+    task.author,
     task.assigneeName ?? user.name,
+    task.description,
     ...(task.tags ?? []),
     ...(task.links?.map((link) => link.taskId) ?? []),
   ]

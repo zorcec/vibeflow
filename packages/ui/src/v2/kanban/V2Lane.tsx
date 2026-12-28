@@ -26,6 +26,8 @@ export interface V2LaneProps {
   slide?: "left" | "right" | null;
   onOpenTask: (taskId: string) => void;
   onOpenChild: (taskId: string) => void;
+  onOpenActivity?: (taskId: string) => void;
+  onRequestUnlinkChild?: (childId: string) => void;
   onToggleSubtasks: (taskId: string) => void;
   onOpenMenu: (taskId: string, anchor: HTMLElement) => void;
   onAddTask: (lane: TaskStatus) => void;
@@ -53,6 +55,8 @@ export function V2Lane({
   slide = null,
   onOpenTask,
   onOpenChild,
+  onOpenActivity,
+  onRequestUnlinkChild,
   onToggleSubtasks,
   onOpenMenu,
   onAddTask,
@@ -168,6 +172,8 @@ export function V2Lane({
                     }
                     onOpen={onOpenTask}
                     onOpenChild={onOpenChild}
+                    onOpenActivity={onOpenActivity}
+                    onRequestUnlinkChild={onRequestUnlinkChild}
                     onToggleSubtasks={onToggleSubtasks}
                     onOpenMenu={onOpenMenu}
                     onGripPointerDown={onGripPointerDown}

@@ -179,8 +179,10 @@ export function useV2Drag(options: UseV2DragOptions): V2DragApi {
     ): { id: string; zone: "top" | "center" | "bottom"; status: TaskStatus } | null => {
       const root = appRef.current;
       if (!root) return null;
-      const cards = root.querySelectorAll<HTMLElement>(
-        "[data-v2-lane-list] [data-v2-card-id]",
+      const cards = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          "[data-v2-lane-list] [data-v2-card-id]",
+        ),
       );
       for (const card of cards) {
         const id = card.getAttribute("data-v2-card-id");
@@ -208,7 +210,9 @@ export function useV2Drag(options: UseV2DragOptions): V2DragApi {
       if (!root) return null;
       let best: TaskStatus | null = null;
       let bestDistance = Infinity;
-      for (const lane of root.querySelectorAll<HTMLElement>("[data-v2-lane]")) {
+      for (const lane of Array.from(
+        root.querySelectorAll<HTMLElement>("[data-v2-lane]"),
+      )) {
         const rect = lane.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) continue;
         if (y < rect.top || y > rect.bottom) continue;

@@ -6,15 +6,18 @@ import type {
   TaskStatus,
   TaskType,
   V2ActionEvent,
+  V2DeleteOptions,
   V2Filter,
   V2KanbanHandlers,
   V2PanelMode,
+  V2StatusFilter,
   V2Task,
   V2TaskDraft,
   V2Theme,
   V2ToastMessage,
   V2User,
 } from "./types";
+import { matchesTaskTypeFilter } from "../../task-types";
 import {
   v2CanNest,
   v2DescendantIds,
@@ -45,6 +48,7 @@ export function makeDraft(
   users: readonly V2User[],
   currentUserId: string,
   status: TaskStatus = "todo",
+  defaultAssigneeId?: string,
 ): V2TaskDraft {
   return {
     title: "",
@@ -52,7 +56,10 @@ export function makeDraft(
     status,
     priority: "Medium",
     type: "Task",
-    assigneeId: defaultAssignee(users, currentUserId),
+    assigneeId:
+      defaultAssigneeId !== undefined
+        ? defaultAssigneeId
+        : defaultAssignee(users, currentUserId),
     tags: [],
     parentId: "",
     branchName: "",
@@ -82,12 +89,20 @@ export interface UseV2KanbanOptions {
   handlers?: V2KanbanHandlers;
   onAction?: (event: V2ActionEvent) => void;
   onThemeChange?: (theme: V2Theme) => void;
+  /** Controlled theme preference; when supplied it overrides internal state. */
+  theme?: V2Theme;
+  /** Empty string keeps new tasks unassigned (local board default). */
+  defaultAssigneeId?: string;
   initialSelectedTaskId?: string | null;
   initialPanelMode?: V2PanelMode;
   initialCreateLane?: TaskStatus;
   initialActiveLane?: TaskStatus;
   initialCollapsedSubtasks?: readonly string[];
   initialTheme?: V2Theme;
+  initialStatusFilter?: V2StatusFilter;
+  initialTypeFilter?: TaskType | null;
+  initialAuthorFilter?: string | null;
+  initialTagFilters?: readonly string[];
   /** Root element used to restore focus to a card after closing the panel. */
   rootRef?: RefObject<HTMLElement | null>;
 }
@@ -106,6 +121,14 @@ export interface V2KanbanController {
   setQuery: (value: string) => void;
   filter: V2Filter;
   setFilter: (value: V2Filter) => void;
+  statusFilter: V2StatusFilter;
+  setStatusFilter: (value: V2StatusFilter) => void;
+  typeFilter: TaskType | null;
+  setTypeFilter: (value: TaskType | null) => void;
+  authorFilter: string | null;
+  setAuthorFilter: (value: string | null) => void;
+  tagFilters: string[];
+  toggleTagFilter: (tag: string) => void;
   clearFilters: () => void;
   filtersActive: boolean;
   activeLane: TaskStatus;
@@ -131,12 +154,20 @@ export interface V2KanbanController {
   commentsFor: (taskId: string) => Comment[];
   filesFor: (taskId: string) => FileEntry[];
   selectTask: (id: string) => void;
+  /** Open another task from inside the panel (keeps a back trail). */
+  openLinkedTask: (id: string) => void;
+  /** Open a task from a deep link / browser navigation (resets history). */
+  openExternalTask: (id: string | null) => void;
+  navHistory: string[];
+  goBack: () => void;
+  backTask: V2Task | null;
   closePanel: () => void;
   openCreatePanel: (lane?: TaskStatus) => void;
   openEditPanel: (id?: string) => void;
   cancelForm: () => void;
   submitForm: () => void;
   updateTask: (id: string, patch: Partial<V2Task>, fields: string[]) => void;
+  deleteTask: (id: string, opts?: Partial<V2DeleteOptions>) => void;
   reparentTask: (id: string, parentId: string | null) => void;
   moveTask: (
     id: string,
@@ -171,17 +202,25 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     handlers,
     onAction,
     onThemeChange,
+    theme: themeProp,
+    defaultAssigneeId,
     initialSelectedTaskId = null,
     initialPanelMode,
     initialCreateLane = "todo",
     initialActiveLane = "in-progress",
     initialCollapsedSubtasks,
     initialTheme = "light",
+    initialStatusFilter = "all",
+    initialTypeFilter = null,
+    initialAuthorFilter = null,
+    initialTagFilters,
     rootRef,
   } = options;
 
   const currentUserId =
     currentUserIdProp ?? users[0]?.id ?? "user";
+  const defaultAssigneeIdRef = useRef(defaultAssigneeId);
+  defaultAssigneeIdRef.current = defaultAssigneeId;
   const [tasks, setTasks] = useState<V2Task[]>(tasksProp);
   const tasksRef = useRef(tasksProp);
   const [comments, setComments] = useState<Record<string, Comment[]>>(commentsProp);
@@ -189,6 +228,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   const filesRef = useRef(filesProp);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<V2Filter>("all");
+  const [statusFilter, setStatusFilter] = useState<V2StatusFilter>(initialStatusFilter);
+  const [typeFilter, setTypeFilter] = useState<TaskType | null>(initialTypeFilter);
+  const [authorFilter, setAuthorFilter] = useState<string | null>(initialAuthorFilter);
+  const [tagFilters, setTagFilters] = useState<string[]>(() => [...(initialTagFilters ?? [])]);
   const [activeLane, setActiveLaneState] = useState<TaskStatus>(initialActiveLane);
   const [collapsedSubtasks, setCollapsedSubtasks] = useState<Set<string>>(
     () => new Set(initialCollapsedSubtasks ?? []),
@@ -200,6 +243,13 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   const [savedTick, setSavedTick] = useState(0);
   const [theme, setThemeState] = useState<V2Theme>(initialTheme);
   const [flipRequest, setFlipRequest] = useState<V2FlipRequest | null>(null);
+  const [navHistory, setNavHistory] = useState<string[]>([]);
+  const selectedIdRef = useRef<string | null>(null);
+  const panelModeRef = useRef<V2PanelMode>("closed");
+
+  useEffect(() => {
+    if (themeProp) setThemeState(themeProp);
+  }, [themeProp]);
 
   useEffect(() => {
     tasksRef.current = tasksProp;
@@ -267,7 +317,7 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   );
   const [draft, setDraftState] = useState<V2TaskDraft | null>(() => {
     if (initialPanelMode === "create") {
-      return makeDraft(users, currentUserId, initialCreateLane);
+      return makeDraft(users, currentUserId, initialCreateLane, defaultAssigneeId);
     }
     if (initialSelectedTaskId) {
       const task = tasksProp.find((item) => item.id === initialSelectedTaskId);
@@ -276,6 +326,13 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     return null;
   });
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+  useEffect(() => {
+    panelModeRef.current = panelMode;
+  }, [panelMode]);
 
   const setDraft = useCallback(
     (next: V2TaskDraft | ((prev: V2TaskDraft) => V2TaskDraft)) => {
@@ -301,16 +358,37 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     return map;
   }, [tasks]);
 
-  const filtersActive = filter !== "all" || query.trim().length > 0;
+  const filtersActive =
+    filter !== "all" ||
+    statusFilter !== "all" ||
+    typeFilter !== null ||
+    authorFilter !== null ||
+    tagFilters.length > 0 ||
+    query.trim().length > 0;
 
   const visibleTasks = useMemo(() => {
     const normalized = query.trim();
     return rootTasks.filter(
       (task) =>
+        (statusFilter === "all" || task.status === statusFilter) &&
         v2MatchesFilter(task, filter, currentUserId) &&
+        (!typeFilter || matchesTaskTypeFilter(task.type, typeFilter)) &&
+        (!authorFilter || task.author === authorFilter) &&
+        (tagFilters.length === 0 ||
+          tagFilters.every((tag) => (task.tags ?? []).includes(tag))) &&
         v2TaskMatchesQuery(task, users, normalized),
     );
-  }, [rootTasks, filter, currentUserId, users, query]);
+  }, [
+    rootTasks,
+    statusFilter,
+    filter,
+    typeFilter,
+    authorFilter,
+    tagFilters,
+    currentUserId,
+    users,
+    query,
+  ]);
 
   const laneTasks = useMemo(() => {
     const map = {
@@ -353,6 +431,33 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   );
   const filesFor = useCallback((taskId: string) => files[taskId] ?? [], [files]);
 
+  const reportError = useCallback(
+    (err: unknown, fallback: string) => {
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : typeof err === "string" && err.trim()
+            ? err
+            : fallback;
+      showToast(message);
+      announce(message);
+      handlers?.onError?.(message);
+    },
+    [announce, handlers, showToast],
+  );
+
+  const watchHandler = useCallback(
+    (result: unknown, fallback: string, onReject?: () => void) => {
+      if (result && typeof (result as Promise<unknown>).then === "function") {
+        (result as Promise<unknown>).catch((err) => {
+          onReject?.();
+          reportError(err, fallback);
+        });
+      }
+    },
+    [reportError],
+  );
+
   const focusCard = useCallback(
     (taskId: string | null) => {
       if (!taskId) return;
@@ -369,10 +474,19 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     [rootRef],
   );
 
-  const selectTask = useCallback(
-    (id: string) => {
+  const openTaskInternal = useCallback(
+    (id: string, pushHistory: boolean, resetHistory: boolean) => {
       const task = tasksRef.current.find((item) => item.id === id);
       if (!task) return;
+      const previous = selectedIdRef.current;
+      if (resetHistory) setNavHistory([]);
+      else if (pushHistory && previous && previous !== id) {
+        setNavHistory((history) =>
+          history[history.length - 1] === previous
+            ? history
+            : [...history, previous],
+        );
+      }
       setSelectedId(id);
       setPanelMode("view");
       setDraftState(draftFromTask(task));
@@ -383,21 +497,81 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     [emit, handlers],
   );
 
+  const selectTask = useCallback(
+    (id: string) => {
+      if (selectedIdRef.current === id && panelModeRef.current !== "closed") {
+        return;
+      }
+      openTaskInternal(id, false, true);
+    },
+    [openTaskInternal],
+  );
+
+  const openLinkedTask = useCallback(
+    (id: string) => {
+      if (selectedIdRef.current === id && panelModeRef.current !== "closed") {
+        return;
+      }
+      openTaskInternal(id, true, false);
+    },
+    [openTaskInternal],
+  );
+
+  const openExternalTask = useCallback(
+    (id: string | null) => {
+      if (!id) {
+        setPanelMode("closed");
+        setSelectedId(null);
+        setDraftState(null);
+        setFormError(null);
+        setNavHistory([]);
+        emit({ type: "close-task" });
+        return;
+      }
+      openTaskInternal(id, false, true);
+    },
+    [emit, openTaskInternal],
+  );
+
+  const backTask = useMemo(() => {
+    const id = navHistory[navHistory.length - 1];
+    return id ? tasks.find((task) => task.id === id) ?? null : null;
+  }, [navHistory, tasks]);
+
+  const goBack = useCallback(() => {
+    if (navHistory.length === 0) return;
+    const previousId = navHistory[navHistory.length - 1];
+    setNavHistory(navHistory.slice(0, -1));
+    const task = tasksRef.current.find((item) => item.id === previousId);
+    if (!task) return;
+    setSelectedId(previousId);
+    setPanelMode("view");
+    setDraftState(draftFromTask(task));
+    setFormError(null);
+    handlers?.onOpenTask?.(previousId);
+    emit({ type: "open-task", taskId: previousId });
+  }, [emit, handlers, navHistory]);
+
   const closePanel = useCallback(() => {
-    const previous = selectedId;
+    const previous = selectedIdRef.current;
     setPanelMode("closed");
     setSelectedId(null);
     setDraftState(null);
     setFormError(null);
+    setNavHistory([]);
+    emit({ type: "close-task" });
     focusCard(previous);
-  }, [focusCard, selectedId]);
+  }, [emit, focusCard]);
 
   const openCreatePanel = useCallback(
     (lane: TaskStatus = "todo") => {
       setActiveLaneState(lane);
       setSelectedId(null);
       setPanelMode("create");
-      setDraftState(makeDraft(users, currentUserId, lane));
+      setNavHistory([]);
+      setDraftState(
+        makeDraft(users, currentUserId, lane, defaultAssigneeIdRef.current),
+      );
       setFormError(null);
       announce(`New task form opened in ${v2StatusLabel(lane)} lane`);
     },
@@ -438,14 +612,14 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       const existing = prev.find((task) => task.id === id);
       if (!existing) return;
       let nextPatch: Partial<V2Task> = { ...patch, updatedAt: nowIso() };
-      if (patch.assigneeId !== undefined) {
-        const user = users.find((item) => item.id === patch.assigneeId);
-        if (user) {
-          nextPatch = {
-            ...nextPatch,
-            assigneeName: user.name,
-          };
-        }
+      if ("assigneeId" in patch) {
+        const user = patch.assigneeId
+          ? users.find((item) => item.id === patch.assigneeId)
+          : undefined;
+        nextPatch = {
+          ...nextPatch,
+          assigneeName: user?.name,
+        };
       }
       if (patch.status !== undefined && patch.status === "done" && existing.status !== "done") {
         const descendants = new Set(v2DescendantIds(prev, id));
@@ -465,7 +639,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         );
       }
       setSavedTick((value) => value + 1);
-      handlers?.onUpdateTask?.(id, nextPatch);
+      watchHandler(
+        handlers?.onUpdateTask?.(id, nextPatch),
+        "Could not save changes",
+      );
       emit({ type: "update", taskId: id, fields });
       if (patch.status !== undefined && patch.status !== existing.status) {
         const code = v2TaskCode(existing);
@@ -474,7 +651,7 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         announce(message);
       }
     },
-    [announce, applyTasks, emit, handlers, showToast, users],
+    [announce, applyTasks, emit, handlers, showToast, users, watchHandler],
   );
 
   const reparentTask = useCallback(
@@ -503,7 +680,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         ),
       );
       setSavedTick((value) => value + 1);
-      handlers?.onUpdateTask?.(id, nextPatch);
+      watchHandler(
+        handlers?.onUpdateTask?.(id, nextPatch),
+        "Could not change parent task",
+      );
       emit({ type: "update", taskId: id, fields: ["parent"] });
       const code = v2TaskCode(task);
       const parent = parentId
@@ -515,7 +695,7 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       showToast(message);
       announce(message);
     },
-    [announce, applyTasks, emit, handlers, showToast],
+    [announce, applyTasks, emit, handlers, showToast, watchHandler],
   );
 
   const moveTask = useCallback(
@@ -578,6 +758,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
           : `${code} moved to ${v2StatusLabel(to)}`;
       const undo = () => {
         applyTasks(snapshot);
+        watchHandler(
+          handlers?.onUndoSnapshot?.(snapshot),
+          "Could not undo the move",
+        );
         showToast("Move undone");
         announce(`${code} moved back to ${v2StatusLabel(from)}`);
       };
@@ -585,10 +769,13 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         showToast(message, { label: "Undo", onClick: undo });
         announce(message);
       }
-      handlers?.onMoveTask?.({ taskId: id, from, to, beforeId });
+      watchHandler(
+        handlers?.onMoveTask?.({ taskId: id, from, to, beforeId }),
+        "Could not move the task",
+      );
       emit({ type: "move", taskId: id, from, to, beforeId });
     },
-    [announce, applyTasks, emit, handlers, showToast],
+    [announce, applyTasks, emit, handlers, showToast, watchHandler],
   );
 
   const nestTask = useCallback(
@@ -612,15 +799,22 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         label: "Undo",
         onClick: () => {
           applyTasks(snapshot);
+          watchHandler(
+            handlers?.onUndoSnapshot?.(snapshot),
+            "Could not undo the subtask move",
+          );
           showToast("Subtask move undone");
           announce(`${code} restored as a root task`);
         },
       });
       announce(message);
-      handlers?.onNestTask?.(id, parentId);
+      watchHandler(
+        handlers?.onNestTask?.(id, parentId),
+        "Could not nest the task",
+      );
       emit({ type: "nest", taskId: id, parentId });
     },
-    [announce, applyTasks, emit, handlers, showToast],
+    [announce, applyTasks, emit, handlers, showToast, watchHandler],
   );
 
   const unlinkSubtask = useCallback(
@@ -646,13 +840,22 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       const code = v2TaskCode(child);
       showToast(`${code} moved out of subtasks`, {
         label: "Undo",
-        onClick: () => applyTasks(snapshot),
+        onClick: () => {
+          applyTasks(snapshot);
+          watchHandler(
+            handlers?.onUndoSnapshot?.(snapshot),
+            "Could not undo the unlink",
+          );
+        },
       });
       announce(`${code} is now a root task in ${v2StatusLabel(parent?.status ?? child.status)}`);
-      handlers?.onUnlinkTask?.(id);
+      watchHandler(
+        handlers?.onUnlinkTask?.(id),
+        "Could not unlink the subtask",
+      );
       emit({ type: "unlink", taskId: id });
     },
-    [announce, applyTasks, emit, handlers, showToast],
+    [announce, applyTasks, emit, handlers, showToast, watchHandler],
   );
 
   const addSubtask = useCallback(
@@ -664,6 +867,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       if (!parent) return;
       const identity = v2NextTaskIdentity(prev);
       const timestamp = nowIso();
+      const childAssigneeId =
+        defaultAssigneeIdRef.current !== undefined
+          ? defaultAssigneeIdRef.current
+          : currentUserId;
       const child: V2Task = {
         id: identity.id,
         code: identity.code,
@@ -672,8 +879,8 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         status: parent.status === "done" ? "todo" : parent.status,
         priority: "Medium",
         type: "Task",
-        assigneeId: currentUserId,
-        assigneeName: users.find((user) => user.id === currentUserId)?.name,
+        assigneeId: childAssigneeId,
+        assigneeName: users.find((user) => user.id === childAssigneeId)?.name,
         tags: [],
         verified: undefined,
         links: [{ type: "parent", taskId: parentId }],
@@ -683,10 +890,35 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       applyTasks([child, ...prev]);
       showToast(`Subtask ${identity.code} added to ${v2TaskCode(parent)}`);
       announce(`Subtask ${identity.code} added under ${v2TaskCode(parent)}`);
-      handlers?.onAddSubtask?.(parentId, child);
-      emit({ type: "add-subtask", taskId: identity.id, parentId });
+      const finalizeSubtask = (created?: V2Task | void | null) => {
+        if (!created?.id) return;
+        applyTasks(
+          tasksRef.current.map((item) => (item.id === child.id ? created : item)),
+        );
+      };
+      const outcome = handlers?.onAddSubtask?.(parentId, child);
+      if (outcome && typeof (outcome as Promise<unknown>).then === "function") {
+        (outcome as Promise<V2Task | void | null>)
+          .then(finalizeSubtask)
+          .catch((err) => {
+            applyTasks(tasksRef.current.filter((item) => item.id !== child.id));
+            reportError(err, "Could not add the subtask");
+          });
+      } else if (outcome && (outcome as V2Task).id) {
+        finalizeSubtask(outcome as V2Task);
+      }
+      emit({ type: "add-subtask", taskId: child.id, parentId });
     },
-    [announce, applyTasks, currentUserId, emit, handlers, showToast, users],
+    [
+      announce,
+      applyTasks,
+      currentUserId,
+      emit,
+      handlers,
+      reportError,
+      showToast,
+      users,
+    ],
   );
 
   const submitForm = useCallback(() => {
@@ -744,7 +976,44 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       const message = `${identity.code} created in ${v2StatusLabel(draft.status)}`;
       showToast(message);
       announce(message);
-      handlers?.onCreateTask?.(draft, task);
+      const finalizeCreate = (created?: V2Task | void | null) => {
+        if (!created?.id) return;
+        applyTasks(
+          tasksRef.current.map((item) => (item.id === task.id ? created : item)),
+        );
+        setSelectedId((current) => (current === task.id ? created.id : current));
+        setDraftState((current) =>
+          current ? draftFromTask(created) : current,
+        );
+        announce(`${v2TaskCode(created)} created in ${v2StatusLabel(created.status)}`);
+        emit({ type: "open-task", taskId: created.id });
+      };
+      const failCreate = (err: unknown) => {
+        applyTasks(tasksRef.current.filter((item) => item.id !== task.id));
+        setSelectedId((current) => (current === task.id ? null : current));
+        setPanelMode("create");
+        setFormError(
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "Could not create the task.",
+        );
+        reportError(err, "Could not create the task");
+      };
+      let outcome: unknown;
+      try {
+        outcome = handlers?.onCreateTask?.(draft, task);
+      } catch (err) {
+        failCreate(err);
+        emit({ type: "create", taskId: task.id, title, status: draft.status });
+        return;
+      }
+      if (outcome && typeof (outcome as Promise<unknown>).then === "function") {
+        (outcome as Promise<V2Task | void | null>)
+          .then(finalizeCreate)
+          .catch(failCreate);
+      } else if (outcome && (outcome as V2Task).id) {
+        finalizeCreate(outcome as V2Task);
+      }
       emit({ type: "create", taskId: task.id, title, status: draft.status });
       return;
     }
@@ -788,7 +1057,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     const message = `${v2TaskCode(existing)} updated`;
     showToast(message);
     announce(message);
-    handlers?.onUpdateTask?.(editingId, patch);
+    watchHandler(
+      handlers?.onUpdateTask?.(editingId, patch),
+      "Could not save changes",
+    );
     emit({ type: "update", taskId: editingId, fields: Object.keys(patch) });
   }, [
     announce,
@@ -797,9 +1069,11 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     emit,
     handlers,
     panelMode,
+    reportError,
     selectedId,
     showToast,
     users,
+    watchHandler,
   ]);
 
   const toggleSubtasks = useCallback((id: string) => {
@@ -807,9 +1081,10 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      handlers?.onCollapsedSubtasksChange?.([...next]);
       return next;
     });
-  }, []);
+  }, [handlers]);
 
   const addComment = useCallback(
     (taskId: string, text: string) => {
@@ -844,14 +1119,35 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
       });
       showToast("Comment added");
       announce("Comment added");
-      handlers?.onAddComment?.(taskId, comment);
+      watchHandler(
+        handlers?.onAddComment?.(taskId, comment),
+        "Could not add the comment",
+        () => {
+          setComments((prev) => ({
+            ...prev,
+            [taskId]: (prev[taskId] ?? []).filter((c) => c.id !== comment.id),
+          }));
+          applyTasks(
+            tasksRef.current.map((task) =>
+              task.id === taskId
+                ? {
+                    ...task,
+                    commentCount: Math.max(0, (task.commentCount ?? 1) - 1),
+                  }
+                : task,
+            ),
+          );
+        },
+      );
       emit({ type: "add-comment", taskId, text: clean });
     },
-    [announce, currentUserId, emit, handlers, showToast, users],
+    [announce, applyTasks, currentUserId, emit, handlers, showToast, users, watchHandler],
   );
 
   const deleteComment = useCallback(
     (taskId: string, commentId: string) => {
+      const previousComments = commentsFor(taskId);
+      const previousTasks = tasksRef.current;
       setComments((prev) => ({
         ...prev,
         [taskId]: (prev[taskId] ?? []).filter((comment) => comment.id !== commentId),
@@ -866,10 +1162,17 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
           : task,
       );
       applyTasks(nextTasks);
-      handlers?.onDeleteComment?.(taskId, commentId);
+      watchHandler(
+        handlers?.onDeleteComment?.(taskId, commentId),
+        "Could not delete the comment",
+        () => {
+          setComments((prev) => ({ ...prev, [taskId]: previousComments }));
+          applyTasks(previousTasks);
+        },
+      );
       emit({ type: "delete-comment", taskId, commentId });
     },
-    [applyTasks, emit, handlers],
+    [applyTasks, commentsFor, emit, handlers, watchHandler],
   );
 
   const uploadFiles = useCallback(
@@ -899,21 +1202,36 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
           : task,
       );
       applyTasks(nextTasks);
-      handlers?.onUploadFiles?.(taskId, entries);
+      const previousFiles = filesRef.current[taskId] ?? [];
+      const previousTasks = tasksRef.current;
+      watchHandler(
+        handlers?.onUploadFiles?.(taskId, entries, fileList),
+        "Could not upload the file",
+        () => {
+          filesRef.current = {
+            ...filesRef.current,
+            [taskId]: previousFiles.filter(
+              (entry) => !entries.some((added) => added.name === entry.name),
+            ),
+          };
+          setFiles(filesRef.current);
+          applyTasks(previousTasks);
+        },
+      );
       emit({
         type: "upload-files",
         taskId,
         names: entries.map((entry) => entry.name),
       });
     },
-    [emit, handlers],
+    [emit, handlers, watchHandler],
   );
 
   const deleteFile = useCallback(
     (taskId: string, name: string) => {
-      const nextFiles = (filesRef.current[taskId] ?? []).filter(
-        (entry) => entry.name !== name,
-      );
+      const previousFiles = filesRef.current[taskId] ?? [];
+      const previousTasks = tasksRef.current;
+      const nextFiles = previousFiles.filter((entry) => entry.name !== name);
       filesRef.current = { ...filesRef.current, [taskId]: nextFiles };
       setFiles(filesRef.current);
       const nextTasks = tasksRef.current.map((task) =>
@@ -922,11 +1240,63 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
           : task,
       );
       applyTasks(nextTasks);
-      handlers?.onDeleteFile?.(taskId, name);
+      watchHandler(
+        handlers?.onDeleteFile?.(taskId, name),
+        "Could not delete the file",
+        () => {
+          filesRef.current = { ...filesRef.current, [taskId]: previousFiles };
+          setFiles(filesRef.current);
+          applyTasks(previousTasks);
+        },
+      );
       emit({ type: "delete-file", taskId, name });
       showToast(`Removed ${name}`);
     },
-    [emit, handlers, showToast],
+    [emit, handlers, showToast, watchHandler],
+  );
+
+  const deleteTask = useCallback(
+    (id: string, opts: Partial<V2DeleteOptions> = {}) => {
+      const snapshot = tasksRef.current;
+      const task = snapshot.find((item) => item.id === id);
+      if (!task) return;
+      const deleteChildren = opts.deleteChildren === true;
+      const unlinkChildren = opts.unlinkChildren === true;
+      const descendants = new Set(v2DescendantIds(snapshot, id));
+      const removeIds = new Set<string>([id]);
+      if (deleteChildren) for (const desc of descendants) removeIds.add(desc);
+      const next = snapshot
+        .filter((item) => !removeIds.has(item.id))
+        .map((item) => {
+          if (!unlinkChildren || v2ParentId(item) !== id) return item;
+          return {
+            ...item,
+            links: (item.links ?? []).filter((link) => link.type !== "parent"),
+            updatedAt: nowIso(),
+          };
+        });
+      applyTasks(next);
+      if (selectedIdRef.current && removeIds.has(selectedIdRef.current)) {
+        setPanelMode("closed");
+        setSelectedId(null);
+        setDraftState(null);
+        setFormError(null);
+        setNavHistory([]);
+        emit({ type: "close-task" });
+      }
+      const code = v2TaskCode(task);
+      showToast(
+        deleteChildren ? `${code} and its subtasks deleted` : `${code} deleted`,
+      );
+      announce(
+        deleteChildren ? `${code} and its subtasks deleted` : `${code} deleted`,
+      );
+      watchHandler(
+        handlers?.onDeleteTask?.(id, { deleteChildren, unlinkChildren }),
+        "Could not delete the task",
+      );
+    },
+    [announce, applyTasks, emit, handlers, showToast, watchHandler],
   );
 
   const canNest = useCallback(
@@ -950,8 +1320,17 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   }, [announce, setTheme, theme]);
 
   const setQuerySafe = useCallback((value: string) => setQuery(value), []);
+  const toggleTagFilter = useCallback((tag: string) => {
+    setTagFilters((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  }, []);
   const clearFilters = useCallback(() => {
     setFilter("all");
+    setStatusFilter("all");
+    setTypeFilter(null);
+    setAuthorFilter(null);
+    setTagFilters([]);
     setQuery("");
   }, []);
   const setActiveLane = useCallback((lane: TaskStatus) => {
@@ -966,6 +1345,14 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     setQuery: setQuerySafe,
     filter,
     setFilter,
+    statusFilter,
+    setStatusFilter,
+    typeFilter,
+    setTypeFilter,
+    authorFilter,
+    setAuthorFilter,
+    tagFilters,
+    toggleTagFilter,
     clearFilters,
     filtersActive,
     activeLane,
@@ -991,12 +1378,18 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
     commentsFor,
     filesFor,
     selectTask,
+    openLinkedTask,
+    openExternalTask,
+    navHistory,
+    goBack,
+    backTask,
     closePanel,
     openCreatePanel,
     openEditPanel,
     cancelForm,
     submitForm,
     updateTask,
+    deleteTask,
     reparentTask,
     moveTask,
     nestTask,

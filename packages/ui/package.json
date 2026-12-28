@@ -20,8 +20,8 @@
     "./v2/kanban": "./src/v2/kanban/index.ts",
     "./v2/theme.css": "./src/v2/theme.css",
     "./v2/tokens.css": "./src/v2/tokens.css",
-    "./v2/primitives.css": "./src/v2/primitives.css",
-    "./v2/kanban.css": "./src/v2/kanban.css"
+    "./v2/primitives.css": "./src/v2/primitives-styles.css",
+    "./v2/kanban.css": "./src/v2/kanban-styles.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import type { V2DragState } from "./useV2Drag";
 import type { V2FlipRequest } from "./useV2Kanban";
 import { V2Lane } from "./V2Lane";
+import type { V2Tone } from "../primitives";
 import type { TaskStatus, V2Task, V2User } from "./types";
 import { V2_LANES, v2StatusTone } from "./utils";
 
@@ -21,6 +22,8 @@ export interface V2BoardProps {
   onActiveLaneChange: (lane: TaskStatus) => void;
   onOpenTask: (taskId: string) => void;
   onOpenChild: (taskId: string) => void;
+  onOpenActivity?: (taskId: string) => void;
+  onRequestUnlinkChild?: (childId: string) => void;
   onToggleSubtasks: (taskId: string) => void;
   onOpenMenu: (taskId: string, anchor: HTMLElement) => void;
   onAddTask: (lane: TaskStatus) => void;
@@ -32,6 +35,8 @@ export interface V2BoardProps {
   panelOpen?: boolean;
   /** FLIP settle request from the controller after a drop. */
   flipRequest?: V2FlipRequest | null;
+  /** Lanes to render (Settings > Board visible columns); defaults to all 5. */
+  lanes?: ReadonlyArray<{ id: TaskStatus; label: string; tone: V2Tone }>;
 }
 
 /**
@@ -53,6 +58,8 @@ export function V2Board({
   onActiveLaneChange,
   onOpenTask,
   onOpenChild,
+  onOpenActivity,
+  onRequestUnlinkChild,
   onToggleSubtasks,
   onOpenMenu,
   onAddTask,
@@ -62,6 +69,7 @@ export function V2Board({
   onKeyboardDrag,
   panelOpen = false,
   flipRequest = null,
+  lanes = V2_LANES,
 }: V2BoardProps) {
   const [slideDir, setSlideDir] = useState<"left" | "right" | null>(null);
   const slideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,7 +183,7 @@ export function V2Board({
   return (
     <div className="v2-board-scroll" ref={boardScrollRef}>
       <div className="v2-lanes">
-        {V2_LANES.map((lane) => {
+        {lanes.map((lane) => {
           const tasks = laneTasks[lane.id] ?? [];
           const isDropTarget = Boolean(
             target &&
@@ -212,6 +220,8 @@ export function V2Board({
               slide={activeLane === lane.id ? slideDir : null}
               onOpenTask={onOpenTask}
               onOpenChild={onOpenChild}
+              onOpenActivity={onOpenActivity}
+              onRequestUnlinkChild={onRequestUnlinkChild}
               onToggleSubtasks={onToggleSubtasks}
               onOpenMenu={onOpenMenu}
               onAddTask={onAddTask}

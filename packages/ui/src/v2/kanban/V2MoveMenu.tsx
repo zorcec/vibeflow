@@ -1,5 +1,5 @@
 import React from "react";
-import { Eye } from "lucide-react";
+import { Copy, Eye, Trash2 } from "lucide-react";
 import { Menu } from "../primitives";
 import type { MenuItem } from "../primitives";
 import type { TaskStatus, V2Task } from "./types";
@@ -13,6 +13,10 @@ export interface V2MoveMenuProps {
   onMove: (status: TaskStatus) => void;
   /** Optional "Open details" action (card menu); omit in the detail panel. */
   onOpenDetails?: () => void;
+  /** Optional "Copy ID" action (card menu). */
+  onCopyId?: () => void;
+  /** Optional "Delete task" action (card menu). */
+  onDelete?: () => void;
 }
 
 export function V2MoveMenu({
@@ -22,6 +26,8 @@ export function V2MoveMenu({
   onClose,
   onMove,
   onOpenDetails,
+  onCopyId,
+  onDelete,
 }: V2MoveMenuProps) {
   if (!task) {
     return (
@@ -50,6 +56,24 @@ export function V2MoveMenu({
       icon: <Eye aria-hidden="true" className="v2-ic v2-ic-sm" />,
       separatorBefore: true,
       onSelect: onOpenDetails,
+    });
+  }
+  if (onCopyId) {
+    items.push({
+      id: "copy-id",
+      label: "Copy task ID",
+      icon: <Copy aria-hidden="true" className="v2-ic v2-ic-sm" />,
+      separatorBefore: !onOpenDetails,
+      onSelect: onCopyId,
+    });
+  }
+  if (onDelete) {
+    items.push({
+      id: "delete-task",
+      label: "Delete task",
+      tone: "danger",
+      icon: <Trash2 aria-hidden="true" className="v2-ic v2-ic-sm" />,
+      onSelect: onDelete,
     });
   }
   return (

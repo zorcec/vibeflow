@@ -20,6 +20,8 @@ packages/cli/src/server/kanban-bundle.gen.ts
 packages/cli/src/server/kanban-bundle.gen.ts.map
 packages/cli/src/server/kanban-css.gen.ts
 packages/cli/src/server/kanban-css.gen.ts.map
+packages/cli/src/server/kanban-v2-bundle.gen.ts
+packages/cli/src/server/kanban-v2-bundle.gen.ts.map
 
 # Generated overlay bundle (rebuilt on npm run build)
 packages/cli/src/client/overlay-bundle.gen.ts

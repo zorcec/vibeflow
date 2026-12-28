@@ -40,10 +40,14 @@ export interface V2Task extends Task {
   /** Progress summary fallback for cards without real linked children. */
   subtaskDone?: number;
   subtaskTotal?: number;
+  /** Per-viewer unread indicator (host adapter derives it from openedBy). */
+  unread?: boolean;
 }
 
 export type V2Filter = "all" | "mine" | "p0" | "bug" | "verified";
+export type V2StatusFilter = TaskStatus | "all";
 export type V2PanelMode = "closed" | "view" | "create" | "edit";
+export type V2PanelSection = "details" | "activity" | "files";
 export type V2Theme = "light" | "dark";
 
 export interface V2TaskDraft {
@@ -86,24 +90,52 @@ export type V2ActionEvent =
   | { type: "upload-files"; taskId: string; names: string[] }
   | { type: "delete-file"; taskId: string; name: string }
   | { type: "open-task"; taskId: string }
+  | { type: "close-task" }
   | { type: "theme"; theme: V2Theme };
+
+/** Async/sync host result for a create/subtask write. A returned task replaces
+ * the optimistic placeholder so the board adopts the server's real id. */
+export type V2CreateResult = V2Task | void | null;
+
+export interface V2DeleteOptions {
+  deleteChildren: boolean;
+  unlinkChildren: boolean;
+}
 
 /**
  * Optional persistence hooks. The app keeps optimistic local state so the
  * same component works standalone (Storybook) and with a host adapter.
  */
 export interface V2KanbanHandlers {
-  onCreateTask?: (draft: V2TaskDraft, task: V2Task) => void;
-  onUpdateTask?: (taskId: string, patch: Partial<V2Task>) => void;
-  onMoveTask?: (event: V2MoveEvent) => void;
-  onNestTask?: (taskId: string, parentId: string) => void;
-  onUnlinkTask?: (taskId: string) => void;
-  onAddSubtask?: (parentId: string, task: V2Task) => void;
-  onAddComment?: (taskId: string, comment: Comment) => void;
-  onDeleteComment?: (taskId: string, commentId: string) => void;
-  onUploadFiles?: (taskId: string, files: FileEntry[]) => void;
-  onDeleteFile?: (taskId: string, filename: string) => void;
+  onCreateTask?: (
+    draft: V2TaskDraft,
+    task: V2Task,
+  ) => V2CreateResult | Promise<V2CreateResult>;
+  onUpdateTask?: (taskId: string, patch: Partial<V2Task>) => void | Promise<unknown>;
+  onMoveTask?: (event: V2MoveEvent) => void | Promise<unknown>;
+  onNestTask?: (taskId: string, parentId: string) => void | Promise<unknown>;
+  onUnlinkTask?: (taskId: string) => void | Promise<unknown>;
+  onAddSubtask?: (
+    parentId: string,
+    task: V2Task,
+  ) => V2CreateResult | Promise<V2CreateResult>;
+  onAddComment?: (taskId: string, comment: Comment) => void | Promise<unknown>;
+  onDeleteComment?: (taskId: string, commentId: string) => void | Promise<unknown>;
+  onUploadFiles?: (
+    taskId: string,
+    files: FileEntry[],
+    originals?: File[],
+  ) => void | Promise<unknown>;
+  onDeleteFile?: (taskId: string, filename: string) => void | Promise<unknown>;
+  onDeleteTask?: (taskId: string, options: V2DeleteOptions) => void | Promise<unknown>;
+  onPreviewFile?: (taskId: string, file: FileEntry) => void;
   onOpenTask?: (taskId: string) => void;
+  /** Called when Undo restores a pre-action snapshot; hosts persist the diff. */
+  onUndoSnapshot?: (snapshot: V2Task[]) => void | Promise<unknown>;
+  /** Surface a persistent host error banner (mutations call this on failure). */
+  onError?: (message: string) => void;
+  /** Persist the per-user collapsed subtask set (local preference). */
+  onCollapsedSubtasksChange?: (collapsedIds: string[]) => void;
 }
 
 export interface V2BoardData {

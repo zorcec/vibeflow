@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { cn } from "../../primitives";
 import type { V2Task } from "./types";
 import { v2StatusClass, v2TaskCode } from "./utils";
@@ -10,6 +10,8 @@ export interface V2CardSubtasksProps {
   expanded: boolean;
   onToggle: (taskId: string) => void;
   onOpenChild: (childId: string) => void;
+  /** Opens the unlink confirmation for a child row (host owns the confirm). */
+  onRequestUnlinkChild?: (childId: string) => void;
 }
 
 export function V2CardSubtasks({
@@ -18,6 +20,7 @@ export function V2CardSubtasks({
   expanded,
   onToggle,
   onOpenChild,
+  onRequestUnlinkChild,
 }: V2CardSubtasksProps) {
   if (children.length === 0) return null;
   const done = children.filter((child) => child.status === "done").length;
@@ -50,29 +53,48 @@ export function V2CardSubtasks({
             const code = v2TaskCode(child);
             const isDone = child.status === "done";
             return (
-              <button
+              <div
                 key={child.id}
-                type="button"
                 className={cn(
-                  "v2-card-subtask",
+                  "v2-card-subtask-row",
                   v2StatusClass(child.status),
                   isDone && "is-done",
                 )}
-                title={`${code} · ${child.title}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onOpenChild(child.id);
-                }}
               >
-                <span aria-hidden="true" className="v2-st-dot" />
-                <span className="v2-task-code">{code}</span>
-                <span className="v2-cs-title">{child.title}</span>
-                {isDone ? (
-                  <span className="v2-cs-check">
-                    <Check aria-hidden="true" className="v2-ic v2-ic-xs" />
-                  </span>
+                <button
+                  type="button"
+                  className="v2-card-subtask"
+                  title={`${code} · ${child.title}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenChild(child.id);
+                  }}
+                >
+                  <span aria-hidden="true" className="v2-st-dot" />
+                  <span className="v2-task-code">{code}</span>
+                  <span className="v2-cs-title">{child.title}</span>
+                  {isDone ? (
+                    <span className="v2-cs-check">
+                      <Check aria-hidden="true" className="v2-ic v2-ic-xs" />
+                    </span>
+                  ) : null}
+                </button>
+                {onRequestUnlinkChild ? (
+                  <button
+                    type="button"
+                    className="v2-cs-unlink"
+                    aria-label={`Unlink subtask ${code} from ${task.title}`}
+                    title="Unlink from parent"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onRequestUnlinkChild(child.id);
+                    }}
+                  >
+                    <X aria-hidden="true" className="v2-ic v2-ic-xs" />
+                  </button>
                 ) : null}
-              </button>
+              </div>
             );
           })
         : null}

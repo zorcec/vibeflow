@@ -62,6 +62,13 @@ import {
   type KanbanOptions,
 } from "./kanban-template.js";
 import {
+  getKanbanV2Html,
+  readKanbanV2DevBundle,
+  resolveKanbanV2DevBundlePath,
+  KANBAN_V2_DEV_BUNDLE_MISSING,
+  KANBAN_V2_DEV_BUNDLE_ROUTE,
+} from "./kanban-v2-template.js";
+import {
   buildBoardsAndApisLines,
   buildBookmarkletLines,
   buildIntegrateIntoAppLines,
@@ -1260,6 +1267,11 @@ function registerTaskApi(
         ALLOWED_PATCH_KEYS.has(k),
       ),
     );
+    // Local unassign: the v2 board clears an assignee by sending null/"".
+    // Core updateTask drops undefined fields on write, so normalise here.
+    if ("agent" in updates && (updates.agent === null || updates.agent === "")) {
+      updates.agent = undefined;
+    }
 
     if (
       updates.status !== undefined &&
@@ -2302,6 +2314,19 @@ function registerKanbanDevRoute(app: express.Application): void {
     res.set("Cache-Control", "no-store");
     res.type("application/javascript").send(found.bytes);
   });
+  app.get(KANBAN_V2_DEV_BUNDLE_ROUTE, (_req, res) => {
+    const found = readKanbanV2DevBundle();
+    if (!found) {
+      console.error(KANBAN_V2_DEV_BUNDLE_MISSING);
+      res
+        .status(500)
+        .type("text/plain")
+        .send(`${KANBAN_V2_DEV_BUNDLE_MISSING}\n`);
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    res.type("application/javascript").send(found.bytes);
+  });
 }
 
 /**
@@ -2356,14 +2381,33 @@ function registerKanbanRoute(
   port: number,
   projectDir: string,
   opts: { broadcast?: BroadcastFn; dev?: boolean } = {},
-): FSWatcher | null {
+): { close: () => Promise<void> } | null {
   const dev = isKanbanDevMode(opts.dev);
   if (dev) registerKanbanDevRoute(app);
-  // The reload watcher lives as long as the server: the close() of each
-  // serve path below shuts it down (no orphaned chokidar handles).
+  // The reload watchers live as long as the server: the close() of each
+  // serve path below shuts them down (no orphaned chokidar handles).
+  const watchers: FSWatcher[] = [];
+  if (dev && opts.broadcast) {
+    const v1 = watchKanbanBundleForReload(opts.broadcast);
+    if (v1) watchers.push(v1);
+    const v2Bundle = resolveKanbanV2DevBundlePath();
+    const v2 = watchKanbanBundleForReload(
+      opts.broadcast,
+      v2Bundle ?? join(process.cwd(), "dist", "client"),
+    );
+    if (v2) watchers.push(v2);
+  }
   const reloadWatcher =
-    dev && opts.broadcast
-      ? watchKanbanBundleForReload(opts.broadcast)
+    watchers.length > 0
+      ? {
+          close: async () => {
+            await Promise.all(
+              watchers.map((watcher) =>
+                Promise.resolve(watcher.close()).catch(() => undefined),
+              ),
+            );
+          },
+        }
       : null;
   const devFlag = dev;
   const adminEmail = process.env.VIBEFLOW_ADMIN_EMAIL ?? "";
@@ -2413,6 +2457,20 @@ function registerKanbanRoute(
     };
     res.type("html").send(getKanbanHtml(kanbanOpts));
   });
+
+  // v2 kanban local route — same single-page deep-link contract, separate
+  // bundle + scoped `.vf2` stylesheet. Old /kanban stays completely untouched.
+  app.get(
+    ["/v2/kanban", "/v2/kanban/:taskId", "/v2/kanban/:taskId/:tab"],
+    (_req, res) => {
+      res.set("Cache-Control", "no-store");
+      res
+        .type("html")
+        .send(
+          getKanbanV2Html({ port, cliVersion: CLI_VERSION, dev: devFlag }),
+        );
+    },
+  );
   return reloadWatcher;
 }
 

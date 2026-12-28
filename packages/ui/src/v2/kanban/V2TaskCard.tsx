@@ -1,8 +1,10 @@
 import React, { useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
+  Bell,
   Check,
   GripVertical,
+  MessageSquare,
   MoreHorizontal,
   Paperclip,
 } from "lucide-react";
@@ -36,8 +38,10 @@ export interface V2TaskCardProps {
   nestLabel?: string;
   onOpen: (taskId: string) => void;
   onOpenChild: (taskId: string) => void;
+  onOpenActivity?: (taskId: string) => void;
   onToggleSubtasks: (taskId: string) => void;
   onOpenMenu: (taskId: string, anchor: HTMLElement) => void;
+  onRequestUnlinkChild?: (childId: string) => void;
   onGripPointerDown: (taskId: string, event: ReactPointerEvent) => void;
   onCardPointerDown: (taskId: string, event: ReactPointerEvent) => void;
   onKeyboardDrag: (taskId: string) => boolean | void;
@@ -56,8 +60,10 @@ export const V2TaskCard = React.memo(function V2TaskCard({
   nestLabel,
   onOpen,
   onOpenChild,
+  onOpenActivity,
   onToggleSubtasks,
   onOpenMenu,
+  onRequestUnlinkChild,
   onGripPointerDown,
   onCardPointerDown,
   onKeyboardDrag,
@@ -72,7 +78,9 @@ export const V2TaskCard = React.memo(function V2TaskCard({
   const agentLabel = task.agentPhase ?? task.agent;
   const tags = task.tags ?? [];
   const verified = task.verified === true;
-  const label = `${code}: ${task.title}. ${priority}, ${typeLabel}. Assigned to ${user.name}.${verified ? " Verified." : ""}`;
+  const commentCount = task.commentCount ?? 0;
+  const needsAttention = task.needsAttention === true;
+  const label = `${code}: ${task.title}. ${priority}, ${typeLabel}. Assigned to ${user.name}.${verified ? " Verified." : ""}${task.unread ? " Unread." : ""}${needsAttention ? " Needs attention." : ""}`;
 
   const stopButton = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -117,6 +125,9 @@ export const V2TaskCard = React.memo(function V2TaskCard({
   if (isDone) {
     return (
       <div {...cardProps}>
+        {task.unread ? (
+          <span className="v2-unread-dot" title="Unread" aria-label="Unread" />
+        ) : null}
         <span className="v2-done-check" aria-hidden="true">
           <Check className="v2-ic" />
         </span>
@@ -133,6 +144,21 @@ export const V2TaskCard = React.memo(function V2TaskCard({
           >
             ↳ {childTasks.length}
           </span>
+        ) : null}
+        {needsAttention ? (
+          <button
+            type="button"
+            className="v2-card-attention"
+            aria-label={`Needs attention — open ${code} activity`}
+            title="Needs attention — open activity feed"
+            onPointerDown={stopButton}
+            onClick={(event) => {
+              event.stopPropagation();
+              (onOpenActivity ?? onOpen)(task.id);
+            }}
+          >
+            <Bell aria-hidden="true" className="v2-ic v2-ic-sm" />
+          </button>
         ) : null}
         <span className="v2-done-age">
           {v2FormatRelative(task.updatedAt)}
@@ -168,6 +194,9 @@ export const V2TaskCard = React.memo(function V2TaskCard({
   return (
     <div {...cardProps}>
       <div className="v2-card-top">
+        {task.unread ? (
+          <span className="v2-unread-dot" title="Unread" aria-label="Unread" />
+        ) : null}
         <PriorityChip priority={task.priority} />
         <span className="v2-task-code">{code}</span>
         {agentLabel ? (
@@ -227,6 +256,37 @@ export const V2TaskCard = React.memo(function V2TaskCard({
           ) : null}
         </div>
         <div className="v2-card-metrics">
+          {needsAttention ? (
+            <button
+              type="button"
+              className="v2-card-attention"
+              aria-label={`Needs attention — open ${code} activity`}
+              title="Needs attention — open activity feed"
+              onPointerDown={stopButton}
+              onClick={(event) => {
+                event.stopPropagation();
+                (onOpenActivity ?? onOpen)(task.id);
+              }}
+            >
+              <Bell aria-hidden="true" className="v2-ic v2-ic-sm" />
+            </button>
+          ) : null}
+          {commentCount > 0 ? (
+            <button
+              type="button"
+              className="v2-card-comment-btn"
+              aria-label={`${commentCount} comment${commentCount === 1 ? "" : "s"} — open ${code} activity`}
+              title={`${commentCount} comment${commentCount === 1 ? "" : "s"}`}
+              onPointerDown={stopButton}
+              onClick={(event) => {
+                event.stopPropagation();
+                (onOpenActivity ?? onOpen)(task.id);
+              }}
+            >
+              <MessageSquare aria-hidden="true" className="v2-ic v2-ic-sm" />
+              <span className="v2-progress-num">{commentCount}</span>
+            </button>
+          ) : null}
           <ProgressMetric
             done={progress.done}
             total={progress.total}
@@ -272,6 +332,7 @@ export const V2TaskCard = React.memo(function V2TaskCard({
           expanded={subtasksExpanded}
           onToggle={onToggleSubtasks}
           onOpenChild={onOpenChild}
+          onRequestUnlinkChild={onRequestUnlinkChild}
         />
       ) : null}
     </div>

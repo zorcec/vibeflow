@@ -45,7 +45,10 @@ export function V2TaskForm({
   const statusOptions = v2StatusOptions();
   const priorityOptions = v2PriorityOptions();
   const typeOptions = v2TypeOptions();
-  const assigneeOptions = v2AssigneeOptions(users);
+  const assigneeOptions = [
+    { value: "", label: "Unassigned" },
+    ...v2AssigneeOptions(users),
+  ];
   const parentOptions = [
     { value: "", label: "None — root task" },
     ...parentCandidates.map((candidate) => ({
@@ -160,6 +163,21 @@ export function V2TaskForm({
             onChange={(tags) => update("tags", tags)}
             placeholder="payments, ios"
             aria-label="Tags"
+          />
+        </div>
+        <div className="v2-form-field full">
+          <label htmlFor={`${baseId}-branch`} className="v2-form-label">
+            Branch
+          </label>
+          <Input
+            id={`${baseId}-branch`}
+            value={draft.branchName}
+            placeholder="branch name"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) =>
+              update("branchName", event.currentTarget.value)
+            }
           />
         </div>
         <div className="v2-form-field full">

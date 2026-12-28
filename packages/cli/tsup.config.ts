@@ -89,4 +89,32 @@ export default defineConfig([
       console.log("[tsup] Generated src/server/kanban-bundle.gen.ts");
     },
   },
+  // V2 Kanban React IIFE bundle (route /v2/kanban — separate entry so the v1
+  // board bundle and its budget stay byte-identical in composition).
+  {
+    entry: { "kanban-v2-browser": "src/client/kanban-v2/index.tsx" },
+    format: ["iife"],
+    target: "chrome90",
+    platform: "browser",
+    outDir: `${DIST}/client`,
+    clean: false,
+    sourcemap: false,
+    minify: true,
+    noExternal: [/.*/],
+    esbuildOptions(options) {
+      options.define = {
+        "process.env.NODE_ENV": '"production"',
+        "import.meta.url": '"file:///vibeflow-bundle/"',
+      };
+      options.outExtension = { ".js": ".js" };
+    },
+    onSuccess: async () => {
+      const bundle = readFileSync(`${DIST}/client/kanban-v2-browser.js`, "utf-8");
+      writeFileSync(
+        "src/server/kanban-v2-bundle.gen.ts",
+        `// AUTO-GENERATED — run 'npm run build' to regenerate. Do not edit manually.\n/** Production v2 kanban bundle for the /v2/kanban shell. */\nexport const KANBAN_V2_BUNDLE = ${JSON.stringify(bundle)};\n`,
+      );
+      console.log("[tsup] Generated src/server/kanban-v2-bundle.gen.ts");
+    },
+  },
 ]);
