@@ -9,6 +9,7 @@
       "flags": [
         "--json",
         "--model",
+        "--name",
         "--notify",
         "--role"
       ],
@@ -38,7 +39,8 @@
     "agents delegate": {
       "flags": [
         "--brief",
-        "--json"
+        "--json",
+        "--to"
       ],
       "positionals": [
         "<taskId>"

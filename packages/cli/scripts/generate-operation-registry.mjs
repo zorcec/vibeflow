@@ -85,7 +85,8 @@ function extractCommands(indexPath) {
       if (
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === "option" &&
+        (node.expression.name.text === "option" ||
+          node.expression.name.text === "requiredOption") &&
         node.arguments.length >= 1 &&
         ts.isStringLiteralLike(node.arguments[0])
       ) {
