@@ -34,6 +34,18 @@ const RULES = [
   [/^packages\/cli\/src\/client\//, ["e2e", "integration", "playwright"]],
   // CLI sources: integration + e2e (ADR-0004 pins the hook).
   [/^packages\/cli\//, ["e2e", "integration"]],
+  // Shared API contract primitives (MCP tool declarations, schemas, v0
+  // registry): both the CLI e2e contract specs and integration read them.
+  [/^packages\/api-core\//, ["e2e", "integration"]],
+  // Contract ledger/cases/specs: the generated e2e contract specs consume
+  // them; the fast coverage guard runs unconditionally in .husky/pre-push.
+  [/^docs\/contracts\/.*\.md$/, []],
+  [/^docs\/contracts\//, ["e2e"]],
+  // Generated OpenAPI/contract source: the generated contract spec asserts
+  // the bundled CLI OpenAPI document stays in step with it.
+  [/^docs\/api\//, ["e2e"]],
+  // Contract scripts drive the generated specs; a change there must run them.
+  [/^scripts\/(generate-cli-mcp-ledger\.mjs|check-contract-coverage\.mjs|lib\/cli-mcp-metadata\.mjs)$/, ["e2e"]],
   // Root scripts: the unit pins that covered them were removed with the
   // unit suite; no remaining suite exercises these directly.
   [/^scripts\//, []],

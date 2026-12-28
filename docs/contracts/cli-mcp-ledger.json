@@ -1,0 +1,4230 @@
+{
+  "classifications": {
+    "cliOnlyMcpTools": [
+      "delegate_task",
+      "get_notifications",
+      "list_boards",
+      "pull",
+      "steer_agent"
+    ],
+    "declarationParity": {
+      "add_comment": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "attach_file": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "claim_next_task": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "create_task": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "delegate_task": {
+        "present": false
+      },
+      "get_file": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "get_integration_guide": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "get_notifications": {
+        "present": false
+      },
+      "get_project": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "get_task": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "list_agents": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "list_boards": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "list_tasks": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": false,
+        "descriptionMatches": false,
+        "present": true,
+        "titleMatches": true
+      },
+      "pull": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "start_kanban": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "steer_agent": {
+        "present": false
+      },
+      "update_task": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": false,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "verify_task": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      }
+    },
+    "declaredInApiCoreMissing": [
+      "delegate_task",
+      "get_notifications",
+      "steer_agent"
+    ],
+    "intentionallyNotExposed": {
+      "commands": {
+        "agents": "agent-facing helpers for the board's agent registry and its presence rows; its `status` command writes the agent's own free-text status onto the follower's subscriber identity over HTTP — a liveness-scoped side-call from the agent's own session, not a task operation an MCP client performs on a task",
+        "agents add": "REGISTRY GOVERNANCE. Adding an agent decides who may work on this board — owner rule (P0-4): a human adds agents, an agent does not add agents. Exposing it would let any MCP client mint a peer that claims tickets, which is the one capability that must never be delegable",
+        "agents brief": "AUTHORING, not delivery. The board brief is the standing instructions of THIS board, stored with its agent rows and read at session start (P5-1); this command edits that artifact. It is deliberately not a tool: the brief the tool surface needs is the per-ticket `## Brief` that `delegate_task` already writes, and an MCP client that could rewrite a board's standing instructions would be able to edit the instructions of every agent on it — the same reasoning that keeps `agents add`/`promote` human-only",
+        "agents chat": "attaches THIS machine's terminal to the board as a streaming agent and starts a fresh pi session per chat; a remote MCP caller has no session to stream and no terminal to keep alive, so the socket must be owned by the agent's own CLI process",
+        "agents front": "writes this project's front-door SEED into .vibeflow/config.json — a local file that only matters before the registry has an orchestrator, i.e. a provisioning step for the machine's owner, not board state an MCP client acts on",
+        "agents model": "REGISTRY GOVERNANCE, like adding or promoting an agent: this writes `settings.model` on a board row, deciding which model that agent's harness spawns with. It is a field write on the agent registry, not a task operation — the orchestrator sets its own and its workers' models through the CLI/agent API, never through a new MCP verb (the three-verb decision stands)",
+        "agents promote": "REGISTRY GOVERNANCE. Promotion moves the board's FRONT DOOR and demotes the incumbent in the same write. Who owns the front door is a board decision a human makes; a tool that lets an agent take it would make 'one orchestrator' a race rather than a rule",
+        "agents remove": "REGISTRY GOVERNANCE. Removal releases the agent's tickets back to the pool and is refused for a streaming agent, so it must be a human act with the stop-it-first refusal in front of it; an agent removing a peer (or itself when busy) is exactly the unilateral move the rule forbids",
+        "agents run": "the start-and-forget ATTACH for one machine: it presents a registry name, holds the SAME chat/stream socket `agents chat` opens, and owns this project's one-attach lock and its own signal handling. An MCP caller has no terminal to attach and no process to keep alive, so the socket and the lock must belong to the agent's own CLI session — and it writes no task state",
+        "agents status": "sets or --clears the status published for THIS agent's live follower on the subscribers roster: it refuses E_USAGE unless the caller's own follower is registered, never refreshes the row's liveness clock, and dies with the row at the heartbeat TTL — so the writer must be the agent's own CLI session, never a remote MCP call speaking for another agent's follower. No board view renders this line today (the header's Watching popover that did was removed, ticket g0m65q4f79wpmvoj9dbooyte): the value is published on the route, not painted on the board",
+        "auth": "canonical online-auth group (login/logout/status) plus the encrypted per-task Playwright auth-state file utilities; credential management, not a task operation",
+        "auth login": "device-flow leg of the auth group: interactive browser approval that cannot be driven non-interactively over MCP; credential management, not a task operation",
+        "auth logout": "clears the local auth token — local credential mutation, not a task operation an MCP client should trigger",
+        "auth status": "prints login state for a human; its --json form is for shell scripts, and no MCP tool needs a synchronous auth probe — get_project reports project context, not credentials",
+        "authors": "local-only git author enrichment: its `link` leg writes git authorEmails into the git-tracked task store, which must stay a deliberate human action, never something an MCP client triggers remotely",
+        "authors link": "binds git authorEmails to task IDs in the local, git-tracked store — a local git write for repo maintenance, not a task operation",
+        "changelog": "prints the packed changelog; no task state",
+        "demo": "boots a disposable demo board at ~/.vibeflow-demo for a human first run — it seeds a fixed example store and opens a browser; there is no task operation for an MCP client to perform, and start_kanban already covers serving a real project",
+        "kanban": "only the board SERVER is exposed, as start_kanban/get_integration_guide; the browser-opening and changelog side of the command are not reachable over MCP",
+        "login": "interactive device-flow authentication; hidden; cannot be driven non-interactively over MCP",
+        "logout": "clears the local auth token; hidden; local credential mutation",
+        "mcp": "stdio transport entry — spawned per project by an MCP client; not a task operation",
+        "notifications filter": "shows/sets/clears THIS machine's follower filter files (project + user-level) so the follower narrows what it reads; it edits a local file the follower owns and writes no board state, so there is nothing for a remote MCP call to configure — a remote consumer applies its own rule to the window it reads (see `get_notifications`)",
+        "openapi": "prints the bundled OpenAPI spec to stdout; no task state",
+        "push": "hidden online-sync command; stays available as hidden CLI push, but is not reachable over MCP",
+        "serve": "long-running prototype/API server; the board server itself is reachable via start_kanban, but the HTML-target viewer mode is not an MCP operation",
+        "setup": "installs a CLI-owned agent integration file (~/.pi/agent/extensions, or .pi/extensions with --project) on the developer's own machine; no MCP tool can install into a client's agent runtime, and the integration that does work over any client is the CLI pipe `vibeflow notifications --follow --exec`. Its flags (--project/--force/--check/--dry-run/--json) tune that one local install, so no schema field owns them",
+        "status": "prints login state, connection info and task counts for a human; its --json form is for shell scripting, and no MCP tool needs a synchronous health probe — every tool reports its own errors",
+        "telemetry": "local telemetry opt-in/opt-out config; not a task operation"
+      },
+      "flags": {
+        "agents add --model": "sets the optional per-agent model override at create time (`settings.model` on the new row); part of the human-owned registry create act, not an MCP input",
+        "agents brief --clear": "removes the board's brief so new sessions inject nothing; a removal of authored configuration, human-only like the write it undoes",
+        "agents brief --file": "the same authored write, read from a file instead of the command line (long markdown is awkward to quote); no MCP counterpart for the same reason",
+        "agents brief --json": "rendering switch only — the brief is local configuration, so there is no MCP operation for machine output to mirror",
+        "agents brief --set": "authors the board's standing instructions in the local registry file — a provisioning act of the board's owner, not board state a remote call acts on",
+        "agents chat --force": "overrides the one-attach-per-project lock — a deliberate local override with no MCP counterpart to expose",
+        "agents chat --input": "the CLI spelling of the SAME project setting a steer is gated by (`stream.input`, off by default). It is a per-project attach decision of the agent's own machine, so it is not a per-call steer field — a steer REFUSES with STEER_INPUT_DISABLED while it is not \"on\"",
+        "agents chat --json": "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
+        "agents chat --local": "which board this terminal attaches to; a tool call is already addressed by its own server, so there is nothing to choose per call",
+        "agents chat --no-stream": "persists the attach opt-out in .vibeflow/config.json — the same file the steer reads, but the flag switches the SOCKET, not the delivery",
+        "agents chat --online": "the hosted half of the same attach choice (`--local` above); the steer tool is local-only until the hosted twin lands",
+        "agents chat --stream": "re-enables the attach after an opt-out — an attach decision, not a steer input; `steer_agent` requires an already-attached session",
+        "agents delegate --brief": "the tool's `brief` field — same value, CLI spelling",
+        "agents delegate --json": "rendering switch only — the MCP tool answer is already JSON",
+        "agents delegate --to": "the tool's `agent` field — same value, CLI spelling (a required option)",
+        "agents list --board": "a PROJECT POINTER: a board id CONFIRMS the link this directory already has (a mismatch is refused, never adopted) and a directory re-roots the command onto that project. It has no MCP counterpart because a remote call has no cwd to point from — and because a board selector a client could set per call is the cross-board act ADR-0005 forbids.",
+        "agents list --json": "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
+        "agents model --clear": "removes the per-agent model override so the harness falls back to its own default; a registry field write, human/orchestrator-owned like `agents add`",
+        "agents model --json": "rendering switch only — the model write is local registry configuration, not an MCP operation for machine output to mirror",
+        "demo --host": "binds the demo board server; start_kanban owns binding over MCP",
+        "demo --no-open": "suppresses the browser launch of a human-facing demo boot; MCP clients never open browsers",
+        "demo --port": "ports the demo board server; start_kanban owns port selection over MCP",
+        "demo --reset": "reseeds the disposable demo store; there is no MCP equivalent because no tool seeds example data",
+        "kanban --dev": "runs the board dev server with rebuild-on-change — a local development concern, not a server capability an MCP client configures",
+        "kanban --no-changelog": "suppresses the changelog panel printed in the terminal; the MCP result carries the server URLs and guide, not terminal chrome — see the kanban entry in commands",
+        "kanban --no-open": "start_kanban returns the board URL instead of launching a local browser; whether a terminal opens one is a local concern, not a server capability — see the kanban entry in commands",
+        "kanban --project": "pins a project root from the command line; an MCP server is spawned per project, so the project is the server's own context, not a per-call tool input",
+        "notifications --exec": "CLI-only child-process pipe: `--exec <cmd>` starts one long-running child and writes each new event to its stdin, a shell composition no MCP client can express (it has no child process to pipe into)",
+        "notifications --filter-actor": "follower-side subscription dimension (event actor, repeats OR) keyed to the agent reading its own terminal; the MCP feed stays unfiltered — same reason as --filter-taskId",
+        "notifications --filter-mention": "follower-side subscription dimension (who a comment NAMED with `@handle`, repeats OR) so a watching agent can subscribe to its own mentions; the MCP feed stays unfiltered on purpose — same reason as --filter-taskId",
+        "notifications --filter-reset": "alias of --no-filter: bypasses every filter layer (both files and the board's setting for this agent) for one run — the same session-local workflow switch, same reason",
+        "notifications --filter-status": "follower-side subscription dimension (announced status, repeats OR) for the local follower's own reading; the MCP feed stays unfiltered — same reason as --filter-taskId",
+        "notifications --filter-taskId": "follower-side subscription dimension: narrows what THIS CLI's terminal (and its --exec child) receive; get_notifications deliberately answers the whole window so a remote consumer applies its own rule, so no MCP input field spells a filter",
+        "notifications --filter-taskType": "follower-side subscription dimension (the task's type, repeats OR) resolved from the project's own task store; the MCP feed stays unfiltered — same reason as --filter-taskId",
+        "notifications --filter-type": "follower-side subscription dimension (event type, repeats OR) for the local follower's own reading; the MCP feed stays unfiltered on purpose — same reason as --filter-taskId",
+        "notifications --follow": "CLI-only polling loop: it re-reads every 2 s and never returns, which is a terminal workflow an MCP client performs by calling get_notifications again with `nextTs` — a long-lived stdio tool call would block the session",
+        "notifications --json": "output-format flag for the human-readable notification lines; get_notifications already answers JSON on the wire, so no input field owns it",
+        "notifications --local": "backend selector spelled as a flag; get_notifications carries the same choice as its `target` field (\"local\"), so no input field is named --local — see mcpOnlyFields.get_notifications.target",
+        "notifications --no-filter": "bypasses EVERY filter layer for one local CLI run — both files (project .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one) AND the board's own setting for this agent (agents.settings.notify.filter, read at the same identity the feed read sends) — workflow configuration of the agent's own session, nothing for a remote MCP call to bypass",
+        "notifications --online": "backend selector spelled as a flag; get_notifications carries the same choice as its `target` field (\"online\"), so no input field is named --online — see mcpOnlyFields.get_notifications.target",
+        "pull --json": "output-format flag for `pull` human rendering; the pull tool already answers in JSON, so no tool owns it",
+        "pull --no-verify": "local pre-hook bypass for the gated pull; skips the gate loudly, never silently — see the Stage 2 entry above",
+        "status --json": "get_project already answers JSON on the wire; --json is the CLI renderer switch for the human-readable status text that the hidden status alias (get_project's cliRef) prints",
+        "tasks --add": "mode selector for create_task — the tool name is `tasks --add`, and a not-yet-existing task has no field the selector could map to",
+        "tasks --aggregate": "a READ RENDERING of a parent's children (workflow §12.1 stage 8), not a capability an MCP client lacks: get_task already returns the child rows and their comments, so an orchestrator over MCP composes the same answer from those rows, and the report prints through the SHARED result-block parser rather than a second one. The flag selects the render mode, so no input field can spell it — same reason as tasks --get",
+        "tasks --all": "unbounded listing is CLI-only: list_tasks deliberately has no unbounded mode — it pages with nextCursor and caps limit at the documented default, and its description sends clients to CLI --all for everything, so no input field spells it",
+        "tasks --apply": "write switch for the --normalize dry-run; a maintenance-mode flag, not an operation — same reason as tasks --normalize",
+        "tasks --attach": "the CLI reads the bytes from a path on disk; attach_file takes filename+contentB64 instead because an MCP client may not share this filesystem, so no input field is spelled attach — see mcpOnlyFields.attach_file.filename",
+        "tasks --blocks": "surgical link add of type blocks; update_task declares the capability as `links`/`addLinks` (MERGE) — same reason and same field as tasks --relates, see mcpOnlyFields.update_task.addLinks",
+        "tasks --commit": "commits staged paths and links the SHA to a task — a local git workflow; update_task covers the review auto-commit path",
+        "tasks --decompose": "creates the child a stage-4 decomposition promises (an epic, an owner, `todo`, and the four required sections) or refuses by name — a LOCAL create-time guarantee. `create_task` has no assignee field to pair it with, so an MCP `decompose` input would promise an enforcement the hosted route cannot keep",
+        "tasks --delete": "deletes a task (recursively online). No MCP tool deletes anything: a destructive operation that an agent can trigger in a loop is a footgun, so deletion stays a human CLI action",
+        "tasks --dry-run": "CLI preview flag; every mutating tool exposes a `dryRun` input instead",
+        "tasks --edit": "mode selector for the edit operations — over MCP the tool IS the mode (update_task, add_comment, attach_file) and the target is their `id` input, so there is no input field for the flag that picks them",
+        "tasks --get": "mode selector for get_task; the target arrives as the tool's `id` input, so the CLI flag that picks the mode has no schema field",
+        "tasks --get-file": "the CLI takes the task id and filename as one `--get-file <id> <name>` pair and writes the bytes to disk; get_file takes id+filename/fileId and returns contentB64 instead because an MCP client may not share this filesystem, so no input field is spelled get-file — see mcpOnlyFields.get_file.filename",
+        "tasks --json": "output-format flag for `tasks` human rendering; every MCP tool already answers in JSON, so no tool owns it",
+        "tasks --lease-token": "renews the claim lease a running agent already holds, carrying a per-machine fencing token that came out of that agent's own claim — there is no held lease for an MCP client to renew, and update_task's claim path mints/renews it server-side",
+        "tasks --message": "commit message for --commit only; update_task uses commitMessage at review",
+        "tasks --move": "modifier of --attach that deletes the LOCAL source file after a successful upload; attach_file never deletes a client file, and an MCP client may not share the filesystem",
+        "tasks --next": "mode selector for claim_next_task — the tool claims the next task itself, so there is nothing for an input field to select",
+        "tasks --no-parent": "clearing spelling of update_task.parent (empty string clears, same as --no-parent); no input field is spelled noParent — see mcpOnlyFields.update_task.parent",
+        "tasks --no-verify": "local pre-hook bypass for the gated tasks invocations (add/edit/delete/next/comment); skips the gate loudly, never silently — see the Stage 2 entry above",
+        "tasks --normalize": "one-time store healing (drop schema-invalid type values and empty links arrays); idempotent local maintenance, no MCP equivalent",
+        "tasks --out": "destination path for the downloaded bytes on disk; get_file returns the bytes as contentB64 instead because an MCP client may not share this filesystem, so no input field is spelled out",
+        "tasks --override": "the claim tool's `override` field — CLI spelling on `tasks --next`",
+        "tasks --reindex-sort-keys": "one-time board-ordering maintenance; idempotent re-key, no MCP equivalent",
+        "tasks --relates": "surgical link add; update_task declares the capability as its `links`/`addLinks` arrays (MERGE), so the schema carries it under a different field — see mcpOnlyFields.update_task.addLinks",
+        "tasks --report-file": "the CLI reads the report bytes from a path on disk; attach_file takes `filename`+`contentB64` instead because an MCP client may not share this filesystem, so no input field is spelled reportFile — see mcpOnlyFields.attach_file.filename",
+        "tasks --require-result-block": "turns the result-block WARNING on the review transition into a refusal for the caller that wants the gate (CI, a hook, an agent harness). CLI-only while `update_task` does not parse the block: a schema field would promise an enforcement MCP cannot keep",
+        "tasks --set-parent": "update_task.parent is the one string field covering this surgical spelling — set with --set-parent, clear with --no-parent; see mcpOnlyFields.update_task.parent",
+        "tasks --set-status": "CLI spelling of the status transition; update_task carries it in its `status` input field (attach_file's cliRef names --set-status only because the real CLI form is `tasks --edit <id> --set-status review --report-file`), and no input field is spelled setStatus",
+        "tasks --task": "task selector for --commit only; not an operation on its own",
+        "tasks --unblocks": "surgical link removal of type blocks; update_task declares the capability as `removeLinks` — same field as tasks --unrelates, see mcpOnlyFields.update_task.removeLinks",
+        "tasks --unrelates": "surgical link removal; update_task declares the capability as `removeLinks` (named taskId+type pairs), so no input field is spelled unrelates — see mcpOnlyFields.update_task.removeLinks",
+        "tasks --yes": "confirmation bypass for the destructive --delete preview; meaningless without a delete tool, and intended to stay a deliberate human confirmation",
+        "verify --filter": "style_diff filter used only by `vibeflow verify style_diff`; verify_task exposes only id/url/timeoutMs/dryRun",
+        "verify --json": "verify_task always answers JSON on the wire; --json is the CLI renderer switch for the human-readable terminal output",
+        "verify --min-pixel-delta": "threshold demanding a visible pixel change, only meaningful with --pixels; verify_task exposes only id/url/timeoutMs/dryRun",
+        "verify --no-verify": "local pre-hook bypass for the gated verify run; skips the gate loudly, never silently — see the Stage 2 entry above",
+        "verify --pixels": "pixel evidence (baseline/after selector-region PNGs + PIXEL_DELTA line) captured only by `vibeflow verify --pixels`; verify_task exposes only id/url/timeoutMs/dryRun",
+        "verify --timeout": "verify_task.timeoutMs carries the same bound (same default, same range) — the field is camelCase with the unit, so its dashed form --timeout-ms is not the flag anyone types; see mcpOnlyFields.verify_task.timeoutMs"
+      }
+    },
+    "mcpOnlyFields": {
+      "add_comment.author": "optional author override. The CLI always derives the author from git config, so a client that wants a specific author can only do so over MCP.",
+      "add_comment.boardId": "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to.",
+      "attach_file.boardId": "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to; the upload POSTs to that board and the server asserts membership.",
+      "attach_file.contentB64": "base64 file content — the same reason as attach_file.filename: an MCP client is frequently not on this machine, so the CLI's read-the-path-from-disk model does not apply.",
+      "attach_file.filename": "target filename. The CLI takes a path on disk via --report-file and reads the file itself; MCP takes the bytes and the name, because a client may not share a filesystem.",
+      "claim_next_task.boardId": "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to.",
+      "create_task.cssSelector": "alias of create_task.selector kept for clients that prefer the explicit name; both write the same field. The CLI exposes the plain `--selector` name only.",
+      "create_task.links": "merge. Links are ADDED to the new task, and `parent` (when given) is folded into the same union — a pair named twice is a no-op — so this is the same semantic as update_task.links and the CLI's --relates/--blocks. MCP-only in field SHAPE (one array vs repeatable flags; the CLI's `tasks --add` takes only the single `--parent`), exactly like create_task.tags vs `tasks --tag`.",
+      "create_task.selector": "CSS selector of the annotated element. `tasks --add --selector` now covers this, so the gap is CLOSED. Paired with create_task.url to record an annotated task.",
+      "create_task.sortKey": "explicit board ordering key. `tasks --add` auto-assigns one; `--sort-key` now allows an override, so the gap is CLOSED.",
+      "create_task.tags": "array form of `tasks --tag` (repeatable, AND-matching). The flag is in cliRef; the field is its single-call array equivalent.",
+      "create_task.url": "URL the annotation targets. `tasks --add --url` now covers this, so the gap is CLOSED; kept because the field name and the flag name differ only by the `--` prefix and G5 needs the mapping stated rather than inferred. Symmetric with create_task.selector.",
+      "delegate_task.agent": "the CLI's required `--to <agent>` option (declared in intentionallyNotExposed.flags because the tool schema already owns it)",
+      "delegate_task.brief": "the CLI's `--brief <text>` option — same value, different spelling",
+      "delegate_task.dryRun": "the CLI delegation has no --dry-run yet: the input exists because every mutating tool must declare one, and adding the flag is a separate (small) CLI change",
+      "delegate_task.taskId": "the CLI's positional `<taskId>` argument — same value, different spelling",
+      "get_file.fileId": "online file id from the board's file list (remote mode only — the local store addresses files by name, and the CLI names them by name too). No CLI flag spells it because the CLI never addresses a download by file id.",
+      "get_file.filename": "target filename to download. The CLI takes it as the second half of `--get-file <id> <name>` and writes the bytes to disk; get_file returns the bytes as contentB64, because a client may not share a filesystem.",
+      "get_notifications.target": "which feed to read. The CLI spells the same choice as two mutually exclusive flags (`--local` / `--online`, both classified in intentionallyNotExposed.flags), so the field is MCP-only in NAME and SHAPE (one enum vs two switches), not in capability. Omit it on either surface and the project's own connection decides.",
+      "get_task.boardId": "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to.",
+      "list_tasks.boardId": "per-call board scope: the CLI's task commands have no --board flag (they read the project's own board pointer, ADR-0005), so no input field can spell a flag — MCP-only in NAME, the same X-Vibeflow-Scope capability the server already applies per request.",
+      "steer_agent.agent": "no CLI flag: a steer targets a live session by NAME, and the CLI's relation to that session is `agents chat` (the human typing into it) — the delivered line IS the human input path",
+      "steer_agent.taskId": "no CLI flag: naming the ticket a scope-changing steer is about (`update_task` / `tasks --edit` is how the ticket itself is written, in the same act)",
+      "steer_agent.text": "no CLI flag: the text of the correction, and the only CLI spelling of a line delivered into a running session is the chat composer itself",
+      "update_task.addLinks": "additive merge. The CLI equivalent is --relates/--blocks, both applied through buildAddLinks, so this is MCP-only only in field NAME (one array vs two repeatable flags), not in capability.",
+      "update_task.boardId": "per-call board scope: same reason as list_tasks.boardId — the CLI addresses the project's own board, so there is no --board flag for this field to map to; writes stay server-validated (a foreign boardId is refused with its membership error).",
+      "update_task.clearLinks": "the ONLY way to remove links wholesale, and MCP-only by design. No CLI flag clears the whole set — every --set-parent/--relates/--blocks/--unrelates/--unblocks preserves the links it does not name — so the destructive path is an explicitly named boolean rather than an empty array a client could send by accident. To drop one link, name it in removeLinks instead.",
+      "update_task.links": "merge. Links you do not name are preserved, so this is the same semantic as --relates/--blocks; MCP-only in field SHAPE (one array vs two repeatable flags), exactly like create_task.tags vs `tasks --tag`.",
+      "update_task.parent": "set/replace the parent link through buildSetParentLinks, the same helper as --set-parent (empty string clears, same as --no-parent). MCP-only in field SHAPE: one string-or-empty field vs two CLI flags. Applied after clearLinks/links/addLinks/removeLinks so it wins when combined.",
+      "update_task.removeLinks": "removes exactly the named taskId+type pairs. The CLI equivalent is --unrelates/--unblocks, both applied through buildRemoveLinks, so this is MCP-only in field NAME, not in capability.",
+      "verify_task.timeoutMs": "per-call verification timeout, and the CLI equivalent DOES exist: `vibeflow verify <task-id> --timeout <ms>` bounds one run with the same unit (milliseconds), the same 1000-300000 range and the same 60000 default, through the same AbortSignal the engine already honours. The field is MCP-only in NAME and SHAPE (a camelCase input field with a default vs a `--timeout` flag that also defaults), not in capability. Kept because the dashed form G5 looks for is `--timeout-ms`, which is not a flag anyone types."
+    }
+  },
+  "entries": [
+    {
+      "cliRefFlags": [],
+      "command": "agents",
+      "description": "The board's agent registry — the rows the Team panel lists (add, model, remove, promote) — plus agent-side helpers",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "agent-facing helpers for the board's agent registry and its presence rows; its `status` command writes the agent's own free-text status onto the follower's subscriber identity over HTTP — a liveness-scoped side-call from the agent's own session, not a task operation an MCP client performs on a task"
+      },
+      "flagExclusions": {},
+      "flags": [],
+      "hidden": false,
+      "id": "cli:agents",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [],
+      "testId": "contract.cli-agents"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents add",
+      "description": "Register an agent on this board (worker unless --role orchestrator)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "REGISTRY GOVERNANCE. Adding an agent decides who may work on this board — owner rule (P0-4): a human adds agents, an agent does not add agents. Exposing it would let any MCP client mint a peer that claims tickets, which is the one capability that must never be delegable"
+      },
+      "flagExclusions": {
+        "--model": "sets the optional per-agent model override at create time (`settings.model` on the new row); part of the human-owned registry create act, not an MCP input"
+      },
+      "flags": [
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--model",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "model"
+        },
+        {
+          "name": "--name",
+          "required": true,
+          "takesValue": true,
+          "valueLabel": "name"
+        },
+        {
+          "name": "--notify",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "on|off"
+        },
+        {
+          "name": "--role",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "role"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents add",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [],
+      "testId": "contract.cli-agents-add"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents brief",
+      "description": "Show, set or clear this board's BRIEF — the standing instructions injected once at session start (an authored artifact on the board, never a message)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "AUTHORING, not delivery. The board brief is the standing instructions of THIS board, stored with its agent rows and read at session start (P5-1); this command edits that artifact. It is deliberately not a tool: the brief the tool surface needs is the per-ticket `## Brief` that `delegate_task` already writes, and an MCP client that could rewrite a board's standing instructions would be able to edit the instructions of every agent on it — the same reasoning that keeps `agents add`/`promote` human-only"
+      },
+      "flagExclusions": {
+        "--clear": "removes the board's brief so new sessions inject nothing; a removal of authored configuration, human-only like the write it undoes",
+        "--file": "the same authored write, read from a file instead of the command line (long markdown is awkward to quote); no MCP counterpart for the same reason",
+        "--json": "rendering switch only — the brief is local configuration, so there is no MCP operation for machine output to mirror",
+        "--set": "authors the board's standing instructions in the local registry file — a provisioning act of the board's owner, not board state a remote call acts on"
+      },
+      "flags": [
+        {
+          "name": "--clear",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--file",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "path"
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--set",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "text"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents brief",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [],
+      "testId": "contract.cli-agents-brief"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents chat",
+      "description": "Attach this terminal to the board as a streaming agent: the board opens chat when a human clicks this agent, and each chat is a FRESH session (nothing runs until then, nothing is kept after)",
+      "exclusion": {
+        "kind": "mapped-with-cli-only-surface",
+        "reason": "attaches THIS machine's terminal to the board as a streaming agent and starts a fresh pi session per chat; a remote MCP caller has no session to stream and no terminal to keep alive, so the socket must be owned by the agent's own CLI process"
+      },
+      "flagExclusions": {
+        "--force": "overrides the one-attach-per-project lock — a deliberate local override with no MCP counterpart to expose",
+        "--input": "the CLI spelling of the SAME project setting a steer is gated by (`stream.input`, off by default). It is a per-project attach decision of the agent's own machine, so it is not a per-call steer field — a steer REFUSES with STEER_INPUT_DISABLED while it is not \"on\"",
+        "--json": "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it",
+        "--local": "which board this terminal attaches to; a tool call is already addressed by its own server, so there is nothing to choose per call",
+        "--no-stream": "persists the attach opt-out in .vibeflow/config.json — the same file the steer reads, but the flag switches the SOCKET, not the delivery",
+        "--online": "the hosted half of the same attach choice (`--local` above); the steer tool is local-only until the hosted twin lands",
+        "--stream": "re-enables the attach after an opt-out — an attach decision, not a steer input; `steer_agent` requires an already-attached session"
+      },
+      "flags": [
+        {
+          "name": "--force",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--input",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "mode"
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--local",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-stream",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--online",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--stream",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents chat",
+      "kind": "cli",
+      "mcpTools": [
+        "steer_agent"
+      ],
+      "operationIds": [
+        "steerAgent"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-agents-chat"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents delegate",
+      "description": "Hand a ticket to a named agent — the handoff is the ticket write",
+      "exclusion": {
+        "kind": "mcp-exposed",
+        "reason": null
+      },
+      "flagExclusions": {
+        "--brief": "the tool's `brief` field — same value, CLI spelling",
+        "--json": "rendering switch only — the MCP tool answer is already JSON",
+        "--to": "the tool's `agent` field — same value, CLI spelling (a required option)"
+      },
+      "flags": [
+        {
+          "name": "--brief",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "text"
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--to",
+          "required": true,
+          "takesValue": true,
+          "valueLabel": "agent"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents delegate",
+      "kind": "cli",
+      "mcpTools": [
+        "delegate_task"
+      ],
+      "operationIds": [
+        "delegateTask"
+      ],
+      "positionals": [
+        "<taskId>"
+      ],
+      "testId": "contract.cli-agents-delegate"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents front",
+      "description": "Show or set the board's front door before any agent exists (the seed the registry later replaces)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "writes this project's front-door SEED into .vibeflow/config.json — a local file that only matters before the registry has an orchestrator, i.e. a provisioning step for the machine's owner, not board state an MCP client acts on"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--clear",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents front",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [
+        "[name]"
+      ],
+      "testId": "contract.cli-agents-front"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents list",
+      "description": "List this board's registered agents, who is live, and the front door",
+      "exclusion": {
+        "kind": "mcp-exposed",
+        "reason": null
+      },
+      "flagExclusions": {
+        "--board": "a PROJECT POINTER: a board id CONFIRMS the link this directory already has (a mismatch is refused, never adopted) and a directory re-roots the command onto that project. It has no MCP counterpart because a remote call has no cwd to point from — and because a board selector a client could set per call is the cross-board act ADR-0005 forbids.",
+        "--json": "rendering switch only — the MCP tool answer is already JSON, so no input field corresponds to it"
+      },
+      "flags": [
+        {
+          "name": "--board",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "id|dir"
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents list",
+      "kind": "cli",
+      "mcpTools": [
+        "list_agents"
+      ],
+      "operationIds": [
+        "listAgents"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-agents-list"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents model",
+      "description": "Set (or --clear) an agent's model — the harness spawns with `--model <model>`; cleared means the harness default",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "REGISTRY GOVERNANCE, like adding or promoting an agent: this writes `settings.model` on a board row, deciding which model that agent's harness spawns with. It is a field write on the agent registry, not a task operation — the orchestrator sets its own and its workers' models through the CLI/agent API, never through a new MCP verb (the three-verb decision stands)"
+      },
+      "flagExclusions": {
+        "--clear": "removes the per-agent model override so the harness falls back to its own default; a registry field write, human/orchestrator-owned like `agents add`",
+        "--json": "rendering switch only — the model write is local registry configuration, not an MCP operation for machine output to mirror"
+      },
+      "flags": [
+        {
+          "name": "--clear",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents model",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [
+        "[model]",
+        "<name>"
+      ],
+      "testId": "contract.cli-agents-model"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents promote",
+      "description": "Make an agent the board's front door — demotes the current orchestrator in the same write",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "REGISTRY GOVERNANCE. Promotion moves the board's FRONT DOOR and demotes the incumbent in the same write. Who owns the front door is a board decision a human makes; a tool that lets an agent take it would make 'one orchestrator' a race rather than a rule"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents promote",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [
+        "<name>"
+      ],
+      "testId": "contract.cli-agents-promote"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents remove",
+      "description": "Remove an agent and release its tickets back to the pool (manual, inactive agents only)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "REGISTRY GOVERNANCE. Removal releases the agent's tickets back to the pool and is refused for a streaming agent, so it must be a human act with the stop-it-first refusal in front of it; an agent removing a peer (or itself when busy) is exactly the unilateral move the rule forbids"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--force",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents remove",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [
+        "<name>"
+      ],
+      "testId": "contract.cli-agents-remove"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents run",
+      "description": "Start this terminal as a board agent and forget it: present the agent, hold the chat attach, print ONE line, and exit cleanly on Ctrl-C or SIGTERM",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "the start-and-forget ATTACH for one machine: it presents a registry name, holds the SAME chat/stream socket `agents chat` opens, and owns this project's one-attach lock and its own signal handling. An MCP caller has no terminal to attach and no process to keep alive, so the socket and the lock must belong to the agent's own CLI session — and it writes no task state"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--board",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "id|dir"
+        },
+        {
+          "name": "--force",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--input",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "mode"
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--local",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--name",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "name"
+        },
+        {
+          "name": "--online",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--quiet",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--role",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "role"
+        },
+        {
+          "name": "--worktree",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--worktree-clean",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents run",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [],
+      "testId": "contract.cli-agents-run"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "agents status",
+      "description": "Set (or --clear) the free-text status published for this agent's live follower on the subscribers roster — in-memory only, never persisted, dies with the follower's heartbeat TTL. No board view renders it since the header's Watching popover was removed (ticket g0m65q4f79wpmvoj9dbooyte)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "sets or --clears the status published for THIS agent's live follower on the subscribers roster: it refuses E_USAGE unless the caller's own follower is registered, never refreshes the row's liveness clock, and dies with the row at the heartbeat TTL — so the writer must be the agent's own CLI session, never a remote MCP call speaking for another agent's follower. No board view renders this line today (the header's Watching popover that did was removed, ticket g0m65q4f79wpmvoj9dbooyte): the value is published on the route, not painted on the board"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--clear",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--local",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--online",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:agents status",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [
+        "[text]"
+      ],
+      "testId": "contract.cli-agents-status"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "auth",
+      "description": "Manage online authentication: log in, out, and check status",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "canonical online-auth group (login/logout/status) plus the encrypted per-task Playwright auth-state file utilities; credential management, not a task operation"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--clear",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--list",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:auth",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "clearVerificationAuthState",
+        "getAccountStatus",
+        "listVerificationAuthState"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-auth"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "auth login",
+      "description": "Log in with your online account (device flow)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "device-flow leg of the auth group: interactive browser approval that cannot be driven non-interactively over MCP; credential management, not a task operation"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--project",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dir"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:auth login",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "loginAccount"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-auth-login"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "auth logout",
+      "description": "Log out: remove this project's credential and return to local mode",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "clears the local auth token — local credential mutation, not a task operation an MCP client should trigger"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--project",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dir"
+        },
+        {
+          "name": "--unlink",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:auth logout",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "logoutAccount"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-auth-logout"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "auth status",
+      "description": "Show online status and the logged-in account (never secrets)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "prints login state for a human; its --json form is for shell scripts, and no MCP tool needs a synchronous auth probe — get_project reports project context, not credentials"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:auth status",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "getAccountStatus"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-auth-status"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "authors",
+      "description": "Inspect and enrich commit-author attribution in the local task store",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "local-only git author enrichment: its `link` leg writes git authorEmails into the git-tracked task store, which must stay a deliberate human action, never something an MCP client triggers remotely"
+      },
+      "flagExclusions": {},
+      "flags": [],
+      "hidden": false,
+      "id": "cli:authors",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "linkCommitAuthors"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-authors"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "authors link",
+      "description": "Resolve each task commit sha to its original git AUTHOR email (not the committer, not mailmap) and store it as the optional commit-level authorEmail.\n  Fills only entries missing a value; a different existing value is reported as a conflict and NEVER overwritten. Never infers a task-level authorEmail and never touches the author text.\n  Unresolvable shas (missing object, rewritten history, shallow clone, invalid email) are reported and left unchanged — nothing is fetched automatically. A second run is a no-op.\n  Note: .vibeflow is git-tracked — run with --dry-run, review the diff, and commit the enrichment deliberately.",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "binds git authorEmails to task IDs in the local, git-tracked store — a local git write for repo maintenance, not a task operation"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--dry-run",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:authors link",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "linkCommitAuthors"
+      ],
+      "positionals": [
+        "[dir]"
+      ],
+      "testId": "contract.cli-authors-link"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "changelog",
+      "description": "Show the changelog — latest version by default",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "prints the packed changelog; no task state"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--all",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:changelog",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "getChangelog"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-changelog"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "demo",
+      "description": "Boot a populated demo board — no project, no account, no .git needed",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "boots a disposable demo board at ~/.vibeflow-demo for a human first run — it seeds a fixed example store and opens a browser; there is no task operation for an MCP client to perform, and start_kanban already covers serving a real project"
+      },
+      "flagExclusions": {
+        "--host": "binds the demo board server; start_kanban owns binding over MCP",
+        "--no-open": "suppresses the browser launch of a human-facing demo boot; MCP clients never open browsers",
+        "--port": "ports the demo board server; start_kanban owns port selection over MCP",
+        "--reset": "reseeds the disposable demo store; there is no MCP equivalent because no tool seeds example data"
+      },
+      "flags": [
+        {
+          "name": "--host",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "host"
+        },
+        {
+          "name": "--no-open",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--port",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "port"
+        },
+        {
+          "name": "--reset",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:demo",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [],
+      "testId": "contract.cli-demo"
+    },
+    {
+      "cliRefFlags": [
+        "--host",
+        "--port"
+      ],
+      "command": "kanban",
+      "description": "Start the Vibeflow server and open the live Kanban board in the browser",
+      "exclusion": {
+        "kind": "mapped-with-cli-only-surface",
+        "reason": "only the board SERVER is exposed, as start_kanban/get_integration_guide; the browser-opening and changelog side of the command are not reachable over MCP"
+      },
+      "flagExclusions": {
+        "--dev": "runs the board dev server with rebuild-on-change — a local development concern, not a server capability an MCP client configures",
+        "--no-changelog": "suppresses the changelog panel printed in the terminal; the MCP result carries the server URLs and guide, not terminal chrome — see the kanban entry in commands",
+        "--no-open": "start_kanban returns the board URL instead of launching a local browser; whether a terminal opens one is a local concern, not a server capability — see the kanban entry in commands",
+        "--project": "pins a project root from the command line; an MCP server is spawned per project, so the project is the server's own context, not a per-call tool input"
+      },
+      "flags": [
+        {
+          "name": "--dev",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--host",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "host"
+        },
+        {
+          "name": "--no-changelog",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-open",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--port",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "port"
+        },
+        {
+          "name": "--project",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dir"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:kanban",
+      "kind": "cli",
+      "mcpTools": [
+        "get_integration_guide",
+        "start_kanban"
+      ],
+      "operationIds": [
+        "getIntegrationGuide",
+        "startKanban"
+      ],
+      "positionals": [
+        "[dir]"
+      ],
+      "testId": "contract.cli-kanban"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "login",
+      "description": "Deprecated alias of `vibeflow auth login` (device flow)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "interactive device-flow authentication; hidden; cannot be driven non-interactively over MCP"
+      },
+      "flagExclusions": {},
+      "flags": [],
+      "hidden": true,
+      "id": "cli:login",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "loginAccount"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-login"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "logout",
+      "description": "Deprecated alias of `vibeflow auth logout`",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "clears the local auth token; hidden; local credential mutation"
+      },
+      "flagExclusions": {},
+      "flags": [],
+      "hidden": true,
+      "id": "cli:logout",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "logoutAccount"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-logout"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "mcp",
+      "description": "Run the MCP server over stdio (spawned by an MCP client)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "stdio transport entry — spawned per project by an MCP client; not a task operation"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--project",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dir"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:mcp",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "startMcpTransport"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-mcp"
+    },
+    {
+      "cliRefFlags": [
+        "--limit",
+        "--since"
+      ],
+      "command": "notifications",
+      "description": "List task notifications (create/update/claim/comment/verify) newer than a timestamp — the agent-facing feed of what changed",
+      "exclusion": {
+        "kind": "mcp-exposed",
+        "reason": null
+      },
+      "flagExclusions": {
+        "--exec": "CLI-only child-process pipe: `--exec <cmd>` starts one long-running child and writes each new event to its stdin, a shell composition no MCP client can express (it has no child process to pipe into)",
+        "--filter-actor": "follower-side subscription dimension (event actor, repeats OR) keyed to the agent reading its own terminal; the MCP feed stays unfiltered — same reason as --filter-taskId",
+        "--filter-mention": "follower-side subscription dimension (who a comment NAMED with `@handle`, repeats OR) so a watching agent can subscribe to its own mentions; the MCP feed stays unfiltered on purpose — same reason as --filter-taskId",
+        "--filter-reset": "alias of --no-filter: bypasses every filter layer (both files and the board's setting for this agent) for one run — the same session-local workflow switch, same reason",
+        "--filter-status": "follower-side subscription dimension (announced status, repeats OR) for the local follower's own reading; the MCP feed stays unfiltered — same reason as --filter-taskId",
+        "--filter-taskId": "follower-side subscription dimension: narrows what THIS CLI's terminal (and its --exec child) receive; get_notifications deliberately answers the whole window so a remote consumer applies its own rule, so no MCP input field spells a filter",
+        "--filter-taskType": "follower-side subscription dimension (the task's type, repeats OR) resolved from the project's own task store; the MCP feed stays unfiltered — same reason as --filter-taskId",
+        "--filter-type": "follower-side subscription dimension (event type, repeats OR) for the local follower's own reading; the MCP feed stays unfiltered on purpose — same reason as --filter-taskId",
+        "--follow": "CLI-only polling loop: it re-reads every 2 s and never returns, which is a terminal workflow an MCP client performs by calling get_notifications again with `nextTs` — a long-lived stdio tool call would block the session",
+        "--json": "output-format flag for the human-readable notification lines; get_notifications already answers JSON on the wire, so no input field owns it",
+        "--local": "backend selector spelled as a flag; get_notifications carries the same choice as its `target` field (\"local\"), so no input field is named --local — see mcpOnlyFields.get_notifications.target",
+        "--no-filter": "bypasses EVERY filter layer for one local CLI run — both files (project .vibeflow/notifications-filter.json and the user-level ~/.vibeflow one) AND the board's own setting for this agent (agents.settings.notify.filter, read at the same identity the feed read sends) — workflow configuration of the agent's own session, nothing for a remote MCP call to bypass",
+        "--online": "backend selector spelled as a flag; get_notifications carries the same choice as its `target` field (\"online\"), so no input field is named --online — see mcpOnlyFields.get_notifications.target"
+      },
+      "flags": [
+        {
+          "name": "--exec",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "cmd"
+        },
+        {
+          "name": "--filter-actor",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "value"
+        },
+        {
+          "name": "--filter-mention",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "value"
+        },
+        {
+          "name": "--filter-reset",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--filter-status",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "value"
+        },
+        {
+          "name": "--filter-taskId",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "value"
+        },
+        {
+          "name": "--filter-taskType",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "value"
+        },
+        {
+          "name": "--filter-type",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "value"
+        },
+        {
+          "name": "--follow",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--limit",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "n"
+        },
+        {
+          "name": "--local",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-filter",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--online",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--since",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "iso"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:notifications",
+      "kind": "cli",
+      "mcpTools": [
+        "get_notifications"
+      ],
+      "operationIds": [
+        "getNotifications"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-notifications"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "notifications filter",
+      "description": "Show, set or clear this follower's filter — the same precedence the follower runs: --filter-* flags > project file (the machine override) > user file > the board's setting for this agent > shipped default",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "shows/sets/clears THIS machine's follower filter files (project + user-level) so the follower narrows what it reads; it edits a local file the follower owns and writes no board state, so there is nothing for a remote MCP call to configure — a remote consumer applies its own rule to the window it reads (see `get_notifications`)"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--add",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dim=value"
+        },
+        {
+          "name": "--check",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--clear",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--global",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--set",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dim=values"
+        },
+        {
+          "name": "--show",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--unset",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dim"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:notifications filter",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [],
+      "testId": "contract.cli-notifications-filter"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "openapi",
+      "description": "Print the bundled OpenAPI spec to stdout (no server needed)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "prints the bundled OpenAPI spec to stdout; no task state"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--yaml",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:openapi",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "getOpenApiDocument"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-openapi"
+    },
+    {
+      "cliRefFlags": [
+        "--board",
+        "--dry-run",
+        "--out",
+        "--prefer-local",
+        "--prefer-remote"
+      ],
+      "command": "pull",
+      "description": "Pull the online board into your local task store (additive merge, never deletes)",
+      "exclusion": {
+        "kind": "mcp-exposed",
+        "reason": null
+      },
+      "flagExclusions": {
+        "--json": "output-format flag for `pull` human rendering; the pull tool already answers in JSON, so no tool owns it",
+        "--no-verify": "local pre-hook bypass for the gated pull; skips the gate loudly, never silently — see the Stage 2 entry above"
+      },
+      "flags": [
+        {
+          "name": "--board",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "boardId"
+        },
+        {
+          "name": "--dry-run",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-verify",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--out",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dir"
+        },
+        {
+          "name": "--prefer-local",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--prefer-remote",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:pull",
+      "kind": "cli",
+      "mcpTools": [
+        "pull"
+      ],
+      "operationIds": [
+        "pullFromBoard"
+      ],
+      "positionals": [
+        "[dir]"
+      ],
+      "testId": "contract.cli-pull"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "push",
+      "description": "Push local tasks to your online board (never touches the local store)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "hidden online-sync command; stays available as hidden CLI push, but is not reachable over MCP"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--board",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "boardId"
+        },
+        {
+          "name": "--dry-run",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--keep-local-files",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-verify",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--prune-local",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--verbose",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--workspace",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "id"
+        }
+      ],
+      "hidden": true,
+      "id": "cli:push",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "pushTasks"
+      ],
+      "positionals": [
+        "[dir]"
+      ],
+      "testId": "contract.cli-push"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "serve",
+      "description": "Serve HTML prototype(s) with live overlay, or start API-only task server for existing apps",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "long-running prototype/API server; the board server itself is reachable via start_kanban, but the HTML-target viewer mode is not an MCP operation"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--dev",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--host",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "host"
+        },
+        {
+          "name": "--no-open",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--port",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "port"
+        },
+        {
+          "name": "--project",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "dir"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:serve",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "startServer"
+      ],
+      "positionals": [
+        "[target]"
+      ],
+      "testId": "contract.cli-serve"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "setup",
+      "description": "Install this CLI's integration for an agent (pi is ready; claude and codex are planned)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "installs a CLI-owned agent integration file (~/.pi/agent/extensions, or .pi/extensions with --project) on the developer's own machine; no MCP tool can install into a client's agent runtime, and the integration that does work over any client is the CLI pipe `vibeflow notifications --follow --exec`. Its flags (--project/--force/--check/--dry-run/--json) tune that one local install, so no schema field owns them"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--check",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--dry-run",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--force",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--project",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--uninstall",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:setup",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [],
+      "positionals": [
+        "[target]"
+      ],
+      "testId": "contract.cli-setup"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "status",
+      "description": "Deprecated alias of `vibeflow auth status`",
+      "exclusion": {
+        "kind": "mapped-with-cli-only-surface",
+        "reason": "prints login state, connection info and task counts for a human; its --json form is for shell scripting, and no MCP tool needs a synchronous health probe — every tool reports its own errors"
+      },
+      "flagExclusions": {
+        "--json": "get_project already answers JSON on the wire; --json is the CLI renderer switch for the human-readable status text that the hidden status alias (get_project's cliRef) prints"
+      },
+      "flags": [
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": true,
+      "id": "cli:status",
+      "kind": "cli",
+      "mcpTools": [
+        "get_project",
+        "list_boards"
+      ],
+      "operationIds": [
+        "getAccountStatus",
+        "getProject",
+        "listBoards"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-status"
+    },
+    {
+      "cliRefFlags": [
+        "--add",
+        "--all",
+        "--assignee",
+        "--attach",
+        "--blocks",
+        "--branch",
+        "--children",
+        "--clear-attention",
+        "--comment",
+        "--commit-message",
+        "--description",
+        "--edit",
+        "--fields",
+        "--get",
+        "--get-file",
+        "--limit",
+        "--mine",
+        "--next",
+        "--no-parent",
+        "--out",
+        "--parent",
+        "--priority",
+        "--relates",
+        "--report-file",
+        "--search",
+        "--selector",
+        "--set-attention",
+        "--set-parent",
+        "--set-status",
+        "--set-verify",
+        "--sort-key",
+        "--status",
+        "--tag",
+        "--title",
+        "--type",
+        "--unblocks",
+        "--unrelates",
+        "--url",
+        "--user",
+        "--verify-reason"
+      ],
+      "command": "tasks",
+      "description": "List or edit tasks in the project",
+      "exclusion": {
+        "kind": "mcp-exposed",
+        "reason": null
+      },
+      "flagExclusions": {
+        "--add": "mode selector for create_task — the tool name is `tasks --add`, and a not-yet-existing task has no field the selector could map to",
+        "--aggregate": "a READ RENDERING of a parent's children (workflow §12.1 stage 8), not a capability an MCP client lacks: get_task already returns the child rows and their comments, so an orchestrator over MCP composes the same answer from those rows, and the report prints through the SHARED result-block parser rather than a second one. The flag selects the render mode, so no input field can spell it — same reason as tasks --get",
+        "--all": "unbounded listing is CLI-only: list_tasks deliberately has no unbounded mode — it pages with nextCursor and caps limit at the documented default, and its description sends clients to CLI --all for everything, so no input field spells it",
+        "--apply": "write switch for the --normalize dry-run; a maintenance-mode flag, not an operation — same reason as tasks --normalize",
+        "--attach": "the CLI reads the bytes from a path on disk; attach_file takes filename+contentB64 instead because an MCP client may not share this filesystem, so no input field is spelled attach — see mcpOnlyFields.attach_file.filename",
+        "--blocks": "surgical link add of type blocks; update_task declares the capability as `links`/`addLinks` (MERGE) — same reason and same field as tasks --relates, see mcpOnlyFields.update_task.addLinks",
+        "--commit": "commits staged paths and links the SHA to a task — a local git workflow; update_task covers the review auto-commit path",
+        "--decompose": "creates the child a stage-4 decomposition promises (an epic, an owner, `todo`, and the four required sections) or refuses by name — a LOCAL create-time guarantee. `create_task` has no assignee field to pair it with, so an MCP `decompose` input would promise an enforcement the hosted route cannot keep",
+        "--delete": "deletes a task (recursively online). No MCP tool deletes anything: a destructive operation that an agent can trigger in a loop is a footgun, so deletion stays a human CLI action",
+        "--dry-run": "CLI preview flag; every mutating tool exposes a `dryRun` input instead",
+        "--edit": "mode selector for the edit operations — over MCP the tool IS the mode (update_task, add_comment, attach_file) and the target is their `id` input, so there is no input field for the flag that picks them",
+        "--get": "mode selector for get_task; the target arrives as the tool's `id` input, so the CLI flag that picks the mode has no schema field",
+        "--get-file": "the CLI takes the task id and filename as one `--get-file <id> <name>` pair and writes the bytes to disk; get_file takes id+filename/fileId and returns contentB64 instead because an MCP client may not share this filesystem, so no input field is spelled get-file — see mcpOnlyFields.get_file.filename",
+        "--json": "output-format flag for `tasks` human rendering; every MCP tool already answers in JSON, so no tool owns it",
+        "--lease-token": "renews the claim lease a running agent already holds, carrying a per-machine fencing token that came out of that agent's own claim — there is no held lease for an MCP client to renew, and update_task's claim path mints/renews it server-side",
+        "--message": "commit message for --commit only; update_task uses commitMessage at review",
+        "--move": "modifier of --attach that deletes the LOCAL source file after a successful upload; attach_file never deletes a client file, and an MCP client may not share the filesystem",
+        "--next": "mode selector for claim_next_task — the tool claims the next task itself, so there is nothing for an input field to select",
+        "--no-parent": "clearing spelling of update_task.parent (empty string clears, same as --no-parent); no input field is spelled noParent — see mcpOnlyFields.update_task.parent",
+        "--no-verify": "local pre-hook bypass for the gated tasks invocations (add/edit/delete/next/comment); skips the gate loudly, never silently — see the Stage 2 entry above",
+        "--normalize": "one-time store healing (drop schema-invalid type values and empty links arrays); idempotent local maintenance, no MCP equivalent",
+        "--out": "destination path for the downloaded bytes on disk; get_file returns the bytes as contentB64 instead because an MCP client may not share this filesystem, so no input field is spelled out",
+        "--override": "the claim tool's `override` field — CLI spelling on `tasks --next`",
+        "--reindex-sort-keys": "one-time board-ordering maintenance; idempotent re-key, no MCP equivalent",
+        "--relates": "surgical link add; update_task declares the capability as its `links`/`addLinks` arrays (MERGE), so the schema carries it under a different field — see mcpOnlyFields.update_task.addLinks",
+        "--report-file": "the CLI reads the report bytes from a path on disk; attach_file takes `filename`+`contentB64` instead because an MCP client may not share this filesystem, so no input field is spelled reportFile — see mcpOnlyFields.attach_file.filename",
+        "--require-result-block": "turns the result-block WARNING on the review transition into a refusal for the caller that wants the gate (CI, a hook, an agent harness). CLI-only while `update_task` does not parse the block: a schema field would promise an enforcement MCP cannot keep",
+        "--set-parent": "update_task.parent is the one string field covering this surgical spelling — set with --set-parent, clear with --no-parent; see mcpOnlyFields.update_task.parent",
+        "--set-status": "CLI spelling of the status transition; update_task carries it in its `status` input field (attach_file's cliRef names --set-status only because the real CLI form is `tasks --edit <id> --set-status review --report-file`), and no input field is spelled setStatus",
+        "--task": "task selector for --commit only; not an operation on its own",
+        "--unblocks": "surgical link removal of type blocks; update_task declares the capability as `removeLinks` — same field as tasks --unrelates, see mcpOnlyFields.update_task.removeLinks",
+        "--unrelates": "surgical link removal; update_task declares the capability as `removeLinks` (named taskId+type pairs), so no input field is spelled unrelates — see mcpOnlyFields.update_task.removeLinks",
+        "--yes": "confirmation bypass for the destructive --delete preview; meaningless without a delete tool, and intended to stay a deliberate human confirmation"
+      },
+      "flags": [
+        {
+          "name": "--add",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--aggregate",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "parent-id"
+        },
+        {
+          "name": "--all",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--apply",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--assignee",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "name"
+        },
+        {
+          "name": "--attach",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "path"
+        },
+        {
+          "name": "--blocks",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--branch",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "name"
+        },
+        {
+          "name": "--children",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--clear-attention",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--comment",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "text"
+        },
+        {
+          "name": "--commit",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--commit-message",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "msg"
+        },
+        {
+          "name": "--decompose",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--delete",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--description",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "text"
+        },
+        {
+          "name": "--dry-run",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--edit",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id",
+          "valueOptional": true
+        },
+        {
+          "name": "--fields",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "fields"
+        },
+        {
+          "name": "--get",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--get-file",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "selector..."
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--lease-token",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "n"
+        },
+        {
+          "name": "--limit",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "n"
+        },
+        {
+          "name": "--message",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "msg"
+        },
+        {
+          "name": "--mine",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--move",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--next",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-parent",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--no-verify",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--normalize",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--out",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "path"
+        },
+        {
+          "name": "--override",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--parent",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--priority",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "priority"
+        },
+        {
+          "name": "--reindex-sort-keys",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--relates",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--report-file",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "path"
+        },
+        {
+          "name": "--require-result-block",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--search",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "text"
+        },
+        {
+          "name": "--selector",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "selector"
+        },
+        {
+          "name": "--set-attention",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--set-parent",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--set-status",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "status"
+        },
+        {
+          "choices": [
+            "pass",
+            "fail",
+            "cannot"
+          ],
+          "name": "--set-verify",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "verdict"
+        },
+        {
+          "name": "--sort-key",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "key"
+        },
+        {
+          "name": "--status",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "status"
+        },
+        {
+          "name": "--tag",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "tag"
+        },
+        {
+          "name": "--task",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--title",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "title"
+        },
+        {
+          "name": "--type",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "type"
+        },
+        {
+          "name": "--unblocks",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--unrelates",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "task-id"
+        },
+        {
+          "name": "--url",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "url"
+        },
+        {
+          "name": "--user",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "user"
+        },
+        {
+          "name": "--verify-reason",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "reason"
+        },
+        {
+          "name": "--yes",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:tasks",
+      "kind": "cli",
+      "mcpTools": [
+        "add_comment",
+        "attach_file",
+        "claim_next_task",
+        "create_task",
+        "get_file",
+        "get_task",
+        "list_tasks",
+        "update_task"
+      ],
+      "operationIds": [
+        "addComment",
+        "attachFile",
+        "claimNextTask",
+        "commitTaskPathsOperation",
+        "createTask",
+        "deleteTaskOperation",
+        "getFile",
+        "getTask",
+        "listTasks",
+        "normalizeTaskStore",
+        "reindexTaskSortKeys",
+        "updateTask"
+      ],
+      "positionals": [
+        "[dir]"
+      ],
+      "testId": "contract.cli-tasks"
+    },
+    {
+      "cliRefFlags": [],
+      "command": "telemetry",
+      "description": "Manage CLI usage telemetry (opt-out at any time)",
+      "exclusion": {
+        "kind": "cli-only",
+        "reason": "local telemetry opt-in/opt-out config; not a task operation"
+      },
+      "flagExclusions": {},
+      "flags": [
+        {
+          "name": "--disable",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--enable",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--status",
+          "required": false,
+          "takesValue": false
+        }
+      ],
+      "hidden": false,
+      "id": "cli:telemetry",
+      "kind": "cli",
+      "mcpTools": [],
+      "operationIds": [
+        "manageTelemetry"
+      ],
+      "positionals": [],
+      "testId": "contract.cli-telemetry"
+    },
+    {
+      "cliRefFlags": [
+        "--json",
+        "--timeout",
+        "--url"
+      ],
+      "command": "verify",
+      "description": "Verify a task against its baseline snapshot. Before hand-parsing evidence JSON, explore the STATIC captured evidence with: verify style_query | style_diff | element_info | html_diff <task-id>",
+      "exclusion": {
+        "kind": "mcp-exposed",
+        "reason": null
+      },
+      "flagExclusions": {
+        "--filter": "style_diff filter used only by `vibeflow verify style_diff`; verify_task exposes only id/url/timeoutMs/dryRun",
+        "--json": "verify_task always answers JSON on the wire; --json is the CLI renderer switch for the human-readable terminal output",
+        "--min-pixel-delta": "threshold demanding a visible pixel change, only meaningful with --pixels; verify_task exposes only id/url/timeoutMs/dryRun",
+        "--no-verify": "local pre-hook bypass for the gated verify run; skips the gate loudly, never silently — see the Stage 2 entry above",
+        "--pixels": "pixel evidence (baseline/after selector-region PNGs + PIXEL_DELTA line) captured only by `vibeflow verify --pixels`; verify_task exposes only id/url/timeoutMs/dryRun",
+        "--timeout": "verify_task.timeoutMs carries the same bound (same default, same range) — the field is camelCase with the unit, so its dashed form --timeout-ms is not the flag anyone types; see mcpOnlyFields.verify_task.timeoutMs"
+      },
+      "flags": [
+        {
+          "name": "--filter",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "pattern"
+        },
+        {
+          "name": "--json",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--min-pixel-delta",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "n"
+        },
+        {
+          "name": "--no-verify",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--pixels",
+          "required": false,
+          "takesValue": false
+        },
+        {
+          "name": "--timeout",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "ms"
+        },
+        {
+          "name": "--url",
+          "required": false,
+          "takesValue": true,
+          "valueLabel": "url"
+        }
+      ],
+      "hidden": false,
+      "id": "cli:verify",
+      "kind": "cli",
+      "mcpTools": [
+        "verify_task"
+      ],
+      "operationIds": [
+        "inspectVerificationEvidence",
+        "verifyTaskOp"
+      ],
+      "positionals": [
+        "[args...]"
+      ],
+      "testId": "contract.cli-verify"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-write",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--edit",
+          "--comment"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "bddd6d45f1653f457db755f32faeb7fcb6f33c4665bd52deef67787764640d87",
+      "hostedExposed": true,
+      "id": "mcp:add_comment",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "default": "agent",
+            "description": "Comment author. Defaults to agent; the CLI always derives it from git config, so only MCP can override it.",
+            "enum": [
+              "agent",
+              "user"
+            ],
+            "type": "string"
+          },
+          "boardId": {
+            "description": "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "comment": {
+            "description": "The comment body — what changed, what you verified, what a reviewer should know. Required and non-empty: an empty body is refused by input validation before the tool runs.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: validate the comment without writing it to the task.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Task id — a full id, or any unique prefix of one, of the task to comment on. An id that matches nothing is refused with TASK_NOT_FOUND; no task is created.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "comment"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "addComment",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-add_comment",
+      "title": "Add comment",
+      "tool": "add_comment"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-write",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--edit",
+          "--set-status",
+          "--report-file",
+          "--attach"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "01dfb0eb7855d55addf72d6b71c0708e499c8d2ddeaabd50a67f515579aaf13d",
+      "hostedExposed": true,
+      "id": "mcp:attach_file",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "description": "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "contentB64": {
+            "description": "The file content, base64-encoded (not raw bytes, and not a path to read). Required: omitting it is refused by input validation before the tool runs.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: validate the filename and payload without writing a file.",
+            "type": "boolean"
+          },
+          "filename": {
+            "description": "Bare filename, no directory part. The EXTENSION decides acceptance: a .md is what satisfies the research-report gate, and an unsupported extension is refused with UNSUPPORTED_FILE_TYPE.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "description": "Task id — a full id, or any unique prefix of one, of the task to attach to. An id that matches nothing is refused with TASK_NOT_FOUND; no file is written.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "contentB64"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "attachFile",
+          "mapping": "intentionally-different",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-attach_file",
+      "title": "Attach file",
+      "tool": "attach_file"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-mutate",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--next",
+          "--type",
+          "--tag"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "76d4f468f8efe49e35fa340520d85ba286aca8f88d032c3ffca5380625538524",
+      "hostedExposed": true,
+      "id": "mcp:claim_next_task",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "description": "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: name the task that WOULD be claimed without moving it to in-progress.",
+            "type": "boolean"
+          },
+          "override": {
+            "default": false,
+            "description": "Take a ticket assigned to ANOTHER agent anyway. Off by default: your own tickets come first, then the unassigned pool, and someone else's ticket is refused with ASSIGNED_TO_OTHER naming the holder. Use this only when that agent is gone and the work must move.",
+            "type": "boolean"
+          },
+          "tag": {
+            "description": "Only claim a task carrying every listed tag (AND). Omit for no tag filter.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "Only claim a task of this type. Omit to claim across all types.",
+            "enum": [
+              "Task",
+              "Bug",
+              "Feature",
+              "Enhancement",
+              "Research"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "description": "Only claim a task whose AUTHOR (the `author` field — who created it) is this user, matched exactly. This is NOT the assignee: assignment is honoured separately and unconditionally (a ticket assigned to another agent is never claimed without `override`). Omit to claim anyone's work.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "claimNextTask",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-claim_next_task",
+      "title": "Claim next task",
+      "tool": "claim_next_task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-write",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--add",
+          "--title",
+          "--description",
+          "--type",
+          "--priority",
+          "--tag",
+          "--parent",
+          "--url",
+          "--selector",
+          "--sort-key",
+          "--fields"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "0c37b80b2e2e1f089155e677a083ab0676e15d329b69083dc991ce1e8b39afbb",
+      "hostedExposed": true,
+      "id": "mcp:create_task",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "cssSelector": {
+            "description": "Alias of selector for clients that prefer the explicit name; both write the same field.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Longer task body (what to do, acceptance criteria). Optional; omit when the title says it all.",
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: validate the input and report what WOULD be created without writing a task file.",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "Return only these task fields (e.g. [\"id\",\"title\",\"status\"]) instead of the full task object. Omit for the full object — same selector list_tasks and get_task take.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "ADD the listed links to the new task (merge, same as update_task's `links`). Combined with `parent` as a union; a pair named twice is a no-op. `links: []` is REFUSED — omit the field for no links.",
+            "items": {
+              "properties": {
+                "taskId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "parent",
+                    "relates",
+                    "blocks"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "parent": {
+            "description": "Parent task id (full id or unique prefix) to create this task as a child. Omit for a root task; merges with links as one union when both are given.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "priority": {
+            "default": "Medium",
+            "description": "Priority tier, driving claim order (Critical first). Defaults to Medium.",
+            "enum": [
+              "Critical",
+              "High",
+              "Medium",
+              "Low"
+            ],
+            "type": "string"
+          },
+          "selector": {
+            "default": "/",
+            "description": "CSS selector of the annotated element (default \"/\", meaning the whole page). Only meaningful with url.",
+            "type": "string"
+          },
+          "sortKey": {
+            "description": "Explicit board ordering key. Omit it — core auto-assigns one — unless you must place the task exactly.",
+            "type": "string"
+          },
+          "status": {
+            "default": "todo",
+            "description": "Initial status. Defaults to todo; pass another status only to create the task already in motion.",
+            "enum": [
+              "backlog",
+              "todo",
+              "in-progress",
+              "review",
+              "done"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "description": "Tags for filtering (list_tasks --tag matches every listed tag). Omit for untagged.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Task title — the only required field.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "default": "Task",
+            "description": "Task type. Defaults to Task; use Research for an investigation (it reaches review on its attached .md report, with no verification verdict).",
+            "enum": [
+              "Task",
+              "Bug",
+              "Feature",
+              "Enhancement",
+              "Research"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "URL the annotation targets. Together with selector this makes the task annotated (overlay-verifiable); omit both for a plain task.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "createTask",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-create_task",
+      "title": "Create task",
+      "tool": "create_task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-write",
+      "cliOnly": true,
+      "cliRef": {
+        "command": "agents delegate",
+        "flags": []
+      },
+      "declarationParity": {
+        "present": false
+      },
+      "declaredInApiCore": false,
+      "descriptionSha256": "d6a4f6ad48d34e4c73cfc69513304da02f2a9c13193fd138e3fea47750e892c2",
+      "hostedExposed": false,
+      "id": "mcp:delegate_task",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent's NAME (it is the identifier). Must already be registered on this board; a typo is refused with AGENT_NOT_FOUND rather than creating an owner nobody can claim.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "brief": {
+            "description": "What the worker must do, written into the ticket's `## Brief` section (replaced, not appended twice). Omit to only set the assignee — but a handoff with no brief is a ticket the worker has to guess at.",
+            "type": "string"
+          },
+          "dryRun": {
+            "description": "Preview only: resolve the ticket and the agent, report what WOULD change, write nothing. Same refusals as the real call, so a typo is caught without touching the board.",
+            "type": "boolean"
+          },
+          "taskId": {
+            "description": "Task to hand over — a full id or any unique prefix, like every other task command.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId",
+          "agent"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "delegateTask",
+          "mapping": "one-to-one",
+          "mode": "local",
+          "requirement": "none"
+        }
+      ],
+      "testId": "contract.mcp-delegate_task",
+      "title": "Delegate a task",
+      "tool": "delegate_task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "task-read",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--get",
+          "--get-file",
+          "--out"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "9ff45e1e088ac0ffc1050583f82ce815ef67c85d5b271870ceb1b2dd911cfae9",
+      "hostedExposed": true,
+      "id": "mcp:get_file",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "fileId": {
+            "description": "Online file id from the board's file list (remote mode only — the local store addresses files by name). Give this or filename; a fileId that matches nothing is refused with FILE_NOT_FOUND.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "filename": {
+            "description": "Bare attached filename to download (no directory part). Give this or fileId — at least one is required, and both naming the same file is fine.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "description": "Task id — a full id, or any unique prefix of one, of the task the file is attached to. An id that matches nothing is refused with TASK_NOT_FOUND; nothing is read.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "getFile",
+          "mapping": "intentionally-different",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-get_file",
+      "title": "Get file",
+      "tool": "get_file"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "server",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "kanban",
+        "flags": []
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "b45167b47b4ec1777efadc0eb9e710064c3fec833ca57ab4add8df3fcfc41027",
+      "hostedExposed": true,
+      "id": "mcp:get_integration_guide",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "getIntegrationGuide",
+          "mapping": "one-to-one",
+          "mode": "local",
+          "requirement": "local-only"
+        }
+      ],
+      "testId": "contract.mcp-get_integration_guide",
+      "title": "Get integration guide",
+      "tool": "get_integration_guide"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "task-read",
+      "cliOnly": true,
+      "cliRef": {
+        "command": "notifications",
+        "flags": [
+          "--since",
+          "--limit"
+        ]
+      },
+      "declarationParity": {
+        "present": false
+      },
+      "declaredInApiCore": false,
+      "descriptionSha256": "f04f1b93297a5361dcc929894028a87290d737debf02974fb1b2b3783bff0961",
+      "hostedExposed": false,
+      "id": "mcp:get_notifications",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Page size (1–200, default 50). The NEWEST `limit` events win; `truncated` says more matched.",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "since": {
+            "description": "Inclusive ISO-8601 timestamp — pass the previous answer's `nextTs` to read only what is new. Omit for the newest events.",
+            "type": "string"
+          },
+          "target": {
+            "description": "Which feed to read: `local` is `.vibeflow/notifications.jsonl` (always available), `online` is the linked board. Omit to let the project's own connection decide.",
+            "enum": [
+              "local",
+              "online"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "getNotifications",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "none"
+        }
+      ],
+      "testId": "contract.mcp-get_notifications",
+      "title": "Get notifications",
+      "tool": "get_notifications"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "admin",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "status",
+        "flags": []
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "730686807af0300b466c9db2201a4cb9ec2861ab2dc41d2b7fdb960bb2bc1977",
+      "hostedExposed": true,
+      "id": "mcp:get_project",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "getProject",
+          "mapping": "intentionally-different",
+          "mode": "both",
+          "requirement": "none"
+        }
+      ],
+      "testId": "contract.mcp-get_project",
+      "title": "Get project",
+      "tool": "get_project"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "task-read",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--get"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "855c7462a9bba997db58dd78a291d83cb4a9b761cc9a88b7711d237bf32d9155",
+      "hostedExposed": true,
+      "id": "mcp:get_task",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "description": "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "fields": {
+            "description": "Return only these task fields (e.g. [\"id\",\"title\",\"status\"]) instead of the full task with comments and files. Omit for full details.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Task id — a full id, or any unique prefix of one. Get a real id from list_tasks; an id that matches nothing is refused with TASK_NOT_FOUND.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "getTask",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-get_task",
+      "title": "Get task",
+      "tool": "get_task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "category": "task-read",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "agents list",
+        "flags": []
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "08f0f0866fd76aada5feb719cd76c9f70f304c9bf58d3ab2bc1a6d5fc8be1b81",
+      "hostedExposed": true,
+      "id": "mcp:list_agents",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "listAgents",
+          "mapping": "intentionally-different",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-list_agents",
+      "title": "List agents",
+      "tool": "list_agents"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "admin",
+      "cliOnly": true,
+      "cliRef": {
+        "command": "status",
+        "flags": []
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "00af9e74997056611fc1c18dd2eccae1bc2c6cf25db7d3594ccddaabdbb72c31",
+      "hostedExposed": false,
+      "id": "mcp:list_boards",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "listBoards",
+          "mapping": "intentionally-different",
+          "mode": "online",
+          "requirement": "none"
+        }
+      ],
+      "testId": "contract.mcp-list_boards",
+      "title": "List boards",
+      "tool": "list_boards"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "category": "task-read",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--status",
+          "--type",
+          "--user",
+          "--assignee",
+          "--mine",
+          "--tag",
+          "--search",
+          "--limit",
+          "--all",
+          "--fields",
+          "--children"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": false,
+        "descriptionMatches": false,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "f7c5839096fa7bf238ed2ec2d723ec0d4b08867973a3c4a4155c5b504a0a21bc",
+      "hostedExposed": true,
+      "id": "mcp:list_tasks",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "assignee": {
+            "description": "Match the task's ASSIGNEE — the `agent` field, the agent a ticket is delegated to — normalised exactly like the agent registry's unique key (trimmed, inner whitespace collapsed, lowercased; `' Ada '` and `ada` are ONE agent). A ticket with no assignee never matches. Use `user` for the ticket's author. Combines with the other filters.",
+            "type": "string"
+          },
+          "boardId": {
+            "description": "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "children": {
+            "default": false,
+            "description": "Include child tasks in an UNFILTERED listing (default false: roots only, matching the board). A filtered query always includes matching children, so this flag only matters when no status/type/user/tag filter is given.",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "Return only these task fields per row (e.g. [\"id\",\"title\",\"status\"]) to save context. Omit for the full task objects. Projected rows ALWAYS carry commentCount/fileCount even when the comments/files arrays are omitted, so a projection never silently hides that discussion or attachments exist.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "default": 20,
+            "description": "How many tasks to return (default 20). 0 is NOT supported and is resolved to the default LOUDLY — the response echoes the resolved limit and names the fallback in `limitNotice` — so never pass 0 meaning \"all\": there is no unbounded mode. A negative value is refused by input validation before the tool runs. Cost of asking for everything: roughly ~900 tokens per task, so a 500-task board costs ~450k context tokens — keep the default page and continue via offset/remaining/nextCursor (CLI: --all pages for you).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "mine": {
+            "description": "Shorthand for assignee = YOUR board identity ($VIBEFLOW_ACTOR — the same identity claim_next_task uses, NOT the echo identity `pi-<pid>`). Refused with MINE_REQUIRES_ACTOR when VIBEFLOW_ACTOR is unset, rather than silently answering with the whole board; combining it with a DIFFERENT `assignee` is refused with MINE_ASSIGNEE_CONFLICT.",
+            "type": "boolean"
+          },
+          "search": {
+            "description": "Fuzzy search over title, description, comments and tags (same shared matcher as `vibeflow tasks --search` and the v0 `q` param): every whitespace-separated token must match as an ordered subsequence of a single field (case-insensitive, typo-tolerant; AND across tokens), no per-field weights — the best field wins. A search spans every status and always includes matching children. Ranked by relevance (score asc, then id asc), named in the `order` echo — the same ids in the same order on every surface (a remote board narrows server-side first, then ranks the same way). Combines with the other filters.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "status": {
+            "description": "Exact status match (backlog, todo, in-progress, review, done). Combines with the other filters: every given filter must match.",
+            "enum": [
+              "backlog",
+              "todo",
+              "in-progress",
+              "review",
+              "done"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "description": "Every listed tag must be present on the task (AND, not OR). Combines with the other filters.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "Task type, matched case-insensitively (a task with no type counts as Task). Combines with the other filters.",
+            "enum": [
+              "Task",
+              "Bug",
+              "Feature",
+              "Enhancement",
+              "Research"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "description": "Match the task's AUTHOR (the `author` field — who CREATED the ticket), trimmed and case-insensitive. This is NOT the assignee: use `assignee` (or `mine`) to filter by the agent a ticket is delegated to. Combines with the other filters.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "listTasks",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-list_tasks",
+      "title": "List tasks",
+      "tool": "list_tasks"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "category": "task-write",
+      "cliOnly": true,
+      "cliRef": {
+        "command": "pull",
+        "flags": [
+          "--board",
+          "--out",
+          "--prefer-remote",
+          "--prefer-local",
+          "--dry-run"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "f8aa38e51eb1f768d3575b0eecb64b57636be2a9e1bfd6f2d6641c6d60284ed0",
+      "hostedExposed": false,
+      "id": "mcp:pull",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "board": {
+            "description": "Board to pull from. Omit to use the saved board (same rule as the CLI's --board flag).",
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: report what WOULD be pulled without writing anything (same as the CLI's --dry-run flag).",
+            "type": "boolean"
+          },
+          "out": {
+            "description": "Project root to write into instead of the server's own project (same as the CLI's --out flag). Omit to pull into the current project.",
+            "type": "string"
+          },
+          "preferLocal": {
+            "default": false,
+            "description": "Restore local-wins for `status` (same as the CLI's --prefer-local flag). Default false: status follows the remote record.",
+            "type": "boolean"
+          },
+          "preferRemote": {
+            "default": false,
+            "description": "On a conflicting field the REMOTE value wins (same as the CLI's --prefer-remote flag). Default false: the local value wins and nothing is ever deleted. `status` always follows the remote record unless preferLocal is set.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "pullFromBoard",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "sync"
+        }
+      ],
+      "testId": "contract.mcp-pull",
+      "title": "Pull board",
+      "tool": "pull"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "category": "server",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "kanban",
+        "flags": [
+          "--port",
+          "--host"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "7af6316072c2834e994a755ac1d0648b281b18d1bc70a93c97ee52507af64962",
+      "hostedExposed": true,
+      "id": "mcp:start_kanban",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: report the URLs and guide the server WOULD serve, and bind nothing. Never starts a process.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "Bind hostname. Defaults to localhost; use 0.0.0.0 to expose the board on the LAN (the tool then also returns a localhost URL). Ignored when the server is already running.",
+            "type": "string"
+          },
+          "port": {
+            "description": "Port to bind. Defaults to 3700, the same default as the `vibeflow serve` / `vibeflow kanban` commands. Ignored when the server is already running.",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "startKanban",
+          "mapping": "one-to-one",
+          "mode": "local",
+          "requirement": "local-only"
+        }
+      ],
+      "testId": "contract.mcp-start_kanban",
+      "title": "Start kanban server",
+      "tool": "start_kanban"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "category": "task-write",
+      "cliOnly": true,
+      "cliRef": {
+        "command": "agents chat",
+        "flags": []
+      },
+      "declarationParity": {
+        "present": false
+      },
+      "declaredInApiCore": false,
+      "descriptionSha256": "7ed14f85b8252ddd0f8f678852b3d406fdf5e357e9124aba7310fde7e7028a49",
+      "hostedExposed": false,
+      "id": "mcp:steer_agent",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The worker's NAME (it is the identifier, the same one `delegate_task` and chat use). Must be registered on this board — an invented name is refused with AGENT_NOT_FOUND.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "dryRun": {
+            "description": "Preview only: run every refusal (identity, downward role, input permission, ticket ownership) and report what WOULD be delivered, sending nothing.",
+            "type": "boolean"
+          },
+          "taskId": {
+            "description": "Set this when the steer CHANGES THE WORK rather than correcting it: the ticket the work now lives on. It must already be assigned to `agent` (otherwise STEER_TASK_NOT_STATED), because the ticket is the durable artifact and a chat line is not. The caller edits that ticket in the SAME act — this tool never writes it. Omit it for a pure correction, which touches no ticket.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The correction, in one line (max 4000 chars — the same limit a human line has). It is delivered into the turn that is running NOW and goes nowhere else: nothing is stored, so a correction for later belongs in the ticket.",
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "text"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "steerAgent",
+          "mapping": "one-to-one",
+          "mode": "local",
+          "requirement": "none"
+        }
+      ],
+      "testId": "contract.mcp-steer_agent",
+      "title": "Steer a live worker",
+      "tool": "steer_agent"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-mutate",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "tasks",
+        "flags": [
+          "--edit",
+          "--set-status",
+          "--title",
+          "--description",
+          "--branch",
+          "--comment",
+          "--commit-message",
+          "--set-verify",
+          "--verify-reason",
+          "--set-attention",
+          "--clear-attention",
+          "--set-parent",
+          "--no-parent",
+          "--relates",
+          "--blocks",
+          "--unrelates",
+          "--unblocks",
+          "--fields"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": false,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "3fe1664a75001b9ab98c2a1497ae3bed52a5427720a3c2f0f30dacbf686243c8",
+      "hostedExposed": true,
+      "id": "mcp:update_task",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "addLinks": {
+            "description": "ADD links without touching the rest (merge). Same semantics as `links` — sending both merges their union once. Use clearLinks:true to drop the whole set.",
+            "items": {
+              "properties": {
+                "taskId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "parent",
+                    "relates",
+                    "blocks"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "boardId": {
+            "description": "Address THIS call to that board instead of the project's bound board: every request of this call alone is scoped to it (omit it and nothing changes — the project's own board is used). Get ids from list_boards; a board you are not a member of is refused by the server with its membership error, never guessed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "branch": {
+            "description": "Branch for this task's work. REQUIRED on the review transition when the project sets createBranch (refused BRANCH_REQUIRED); stored as branchName.",
+            "type": "string"
+          },
+          "clearAttention": {
+            "description": "Clear the needs-attention flag (same as the CLI's --clear-attention). Only `true` acts; needs no comment. Refused with E_USAGE together with setAttention. Omit to leave the flag untouched.",
+            "type": "boolean"
+          },
+          "clearLinks": {
+            "description": "Remove EVERY link from the task. Applied BEFORE the merge: clearLinks -> (links + addLinks) -> removeLinks. `true` clears; `false` or absent is a no-op.",
+            "type": "boolean"
+          },
+          "comment": {
+            "description": "Comment to attach (same as the CLI's --comment). REQUIRED when status is \"review\" — the review transition is refused with REVIEW_COMMENT_REQUIRED without one.",
+            "type": "string"
+          },
+          "commitMessage": {
+            "description": "Commit message for the review auto-commit (same as the CLI's --commit-message). REQUIRED when status is \"review\" and auto-commit is ON (refused with COMMIT_MESSAGE_REQUIRED); ignored when auto-commit is off.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Replacement task body. Omit to keep the current one.",
+            "type": "string"
+          },
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: validate the edit and report what WOULD change without writing the task file.",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "Return only these task fields (e.g. [\"id\",\"status\"]) instead of the full task object — a status flip need not cost a full ticket dump. Omit for the full object.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Task id — a full id, or any unique prefix of one, of the task to update. An id that matches nothing is refused with TASK_NOT_FOUND and changes nothing.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "links": {
+            "description": "ADD the listed links without touching the rest (merge, same as the CLI's --relates/--blocks). A pair already present is a no-op. `links: []` is REFUSED — use clearLinks:true to clear. Combining `links` with `addLinks` merges their union once.",
+            "items": {
+              "properties": {
+                "taskId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "parent",
+                    "relates",
+                    "blocks"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "parent": {
+            "description": "Set/replace the parent task link (full id or unique prefix; same as the CLI's --set-parent). Empty string clears the parent (same as --no-parent). Applied after clearLinks/links/addLinks/removeLinks.",
+            "type": "string"
+          },
+          "removeLinks": {
+            "description": "REMOVE the listed links without touching the rest. Applied after clearLinks and after the links/addLinks merge.",
+            "items": {
+              "properties": {
+                "taskId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "parent",
+                    "relates",
+                    "blocks"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "setAttention": {
+            "description": "Flag the task as needing attention (same as the CLI's --set-attention). Only `true` acts; REQUIRES `comment` on the same call — the comment carries the reason and the call is refused with E_USAGE without one. Omit to leave the flag untouched.",
+            "type": "boolean"
+          },
+          "setVerify": {
+            "description": "Your verification verdict: \"pass\" = the task IS implemented correctly (required for an annotated task at review), \"fail\" = it is NOT (the review gate blocks it), \"cannot\" = unverifiable here, which REQUIRES verifyReason. Omit to leave any stored verdict untouched.",
+            "enum": [
+              "pass",
+              "fail",
+              "cannot"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "New status. Moving to review triggers the review gate (comment, and for annotated tasks a verdict, may be required).",
+            "enum": [
+              "backlog",
+              "todo",
+              "in-progress",
+              "review",
+              "done"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "Replacement title. Omit to keep the current one.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "verifyReason": {
+            "description": "Why the task cannot be verified. REQUIRED with setVerify:\"cannot\", and refused as E_USAGE on its own — a reason belongs to a \"cannot\" verdict.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "updateTask",
+          "mapping": "one-to-one",
+          "mode": "both",
+          "requirement": "selected-board"
+        }
+      ],
+      "testId": "contract.mcp-update_task",
+      "title": "Update task",
+      "tool": "update_task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "category": "task-mutate",
+      "cliOnly": false,
+      "cliRef": {
+        "command": "verify",
+        "flags": [
+          "--json",
+          "--url",
+          "--timeout"
+        ]
+      },
+      "declarationParity": {
+        "annotationsMatches": true,
+        "categoryMatches": true,
+        "cliRefMatches": true,
+        "descriptionMatches": true,
+        "present": true,
+        "titleMatches": true
+      },
+      "declaredInApiCore": true,
+      "descriptionSha256": "8778841704d7aabb4cec3e5bc3cf2b52063d8e6c5850d28f217f89640edf350a",
+      "hostedExposed": true,
+      "id": "mcp:verify_task",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "default": false,
+            "description": "Preview only: resolve the id and report that verification WOULD run, without launching a browser or writing anything.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Task id — a full id, or any unique prefix of one, resolved by the same shared rule every other task tool uses. An id that matches nothing is refused with E_NOT_FOUND (this tool runs the CLI verify engine, which has its own code), and every refusal it returns carries a `suggestion`.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "timeoutMs": {
+            "default": 60000,
+            "description": "Per-run timeout in milliseconds (1000-300000, default 60000). Exceeding it refuses with VERIFY_TIMEOUT — raise it for slow apps.",
+            "maximum": 300000,
+            "minimum": 1000,
+            "type": "number"
+          },
+          "url": {
+            "description": "App URL to verify against. Overrides the task's stored url for this run only; omit to use the task's own url.",
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "kind": "mcp",
+      "operationRows": [
+        {
+          "id": "verifyTaskOp",
+          "mapping": "intentionally-different",
+          "mode": "local",
+          "requirement": "local-only"
+        }
+      ],
+      "testId": "contract.mcp-verify_task",
+      "title": "Verify task",
+      "tool": "verify_task"
+    }
+  ],
+  "exitCodes": {
+    "AUTH": 4,
+    "CONFLICT": 5,
+    "GENERAL": 1,
+    "NOT_FOUND": 3,
+    "SUCCESS": 0,
+    "USAGE": 2
+  },
+  "generator": "scripts/generate-cli-mcp-ledger.mjs",
+  "schemaVersion": 1,
+  "sources": {
+    "cliIndex": {
+      "metadataSha256": "c3f0c64fe7fb54c255f8798942a9e343242dd475aec6d128154475bc59b12457",
+      "path": "packages/cli/src/index.ts"
+    },
+    "exitCodes": {
+      "metadataSha256": "022faf909fe67ad5aabc3a499bd6a5d2f8c50057c3cc0c7f02978aa209c4187d",
+      "path": "packages/cli/src/core/exit-codes.ts"
+    },
+    "mcpManifest": {
+      "metadataSha256": "85d618cd1beafc727aa6c40e009a18f21a52e20561249467a79537d4f0e8ed8f",
+      "path": "packages/cli/src/mcp/manifest.ts"
+    },
+    "mcpTools": {
+      "metadataSha256": "847fc806550be7fb29e8bcb5410e31e93f8c52e5536ff85def5ead3255375520",
+      "path": "packages/api-core/src/mcp-tools.ts"
+    },
+    "operationRegistryGen": {
+      "metadataSha256": "37db3c82576c79c07d67a211b8d5f9dedfa5e82abe68f8464a294ed75ac8c559",
+      "path": "packages/cli/src/core/operation-registry.gen.json"
+    },
+    "toolCatalog": {
+      "metadataSha256": "ddfb295dbcbd2194f718b965c73c3fd4e5a1683e12a3366fb7a48f025d60c60b",
+      "path": "packages/cli/tool-catalog.json"
+    },
+    "v0Contract": {
+      "fileSha256": "63f63de79d1bfbf7d8b35e76deba732ac3252f22bfeadd7f5b11939f0f6f3281",
+      "path": "docs/api/v0-contract.json"
+    }
+  },
+  "summary": {
+    "cliCommands": 35,
+    "cliFlags": 181,
+    "cliOnlyMcpTools": 5,
+    "intentionallyNotExposedCommands": 29,
+    "intentionallyNotExposedFlags": 82,
+    "mcpInputFields": 89,
+    "mcpOnlyFields": 31,
+    "mcpTools": 18,
+    "v0Operations": 52
+  },
+  "v0Contract": {
+    "fileSha256": "63f63de79d1bfbf7d8b35e76deba732ac3252f22bfeadd7f5b11939f0f6f3281",
+    "localOnly": [
+      {
+        "method": "DELETE",
+        "path": "/api/mcp",
+        "reason": "MCP session teardown — local transport detail, classified under mcp-get/mcp-post."
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/notifications/subscribers/:subscriberId",
+        "reason": "Local follower deregistration (watching badge) — v0 DELETE /api/v0/notifications/subscribers/:subscriberId is the portable twin."
+      },
+      {
+        "method": "GET",
+        "path": "/api/github-url",
+        "reason": "Folded into GET /api/v0/project scope description — not a standalone v0 op."
+      },
+      {
+        "method": "GET",
+        "path": "/api/health",
+        "reason": "Loopback infra probe (overlay/kanban polling) — not part of the public contract."
+      },
+      {
+        "method": "GET",
+        "path": "/api/notifications",
+        "reason": "Local notification feed for on-machine agents (ticket ecba6126) — the portable contract is v0 GET /api/v0/notifications with the identical body; this route reads the project's own .vibeflow/notifications.jsonl, which does not exist on the hosted side."
+      },
+      {
+        "method": "GET",
+        "path": "/api/notifications/subscribers",
+        "reason": "Local board's live subscriber roster (watching badge, ticket cgor65lm) — the portable facts are v0 GET /api/v0/notifications/subscribers; this one reads the local board process."
+      },
+      {
+        "method": "GET",
+        "path": "/api/pages",
+        "reason": "Browser-only overlay concept (§2.5) — never in v0."
+      },
+      {
+        "method": "GET",
+        "path": "/api/push/workspaces",
+        "reason": "Local→cloud push stays a CLI command (§2.5) — not v0."
+      },
+      {
+        "method": "POST",
+        "path": "/api/notifications/message",
+        "reason": "Task-scoped chat write (mock #3, ticket owcp3ed9kvqngsg2ggzsvuax) — the portable twin is v0 POST /api/v0/notifications/message (comments:write), declared on the hosted side; this route is the local board's /api surface (no auth on the local board by design) and enforces the same limits: trimmed 1..500 chars, live-agent-only (409 NO_LIVE_AGENT), 1 message per subscriber per 5 s (429 RATE_LIMITED)."
+      },
+      {
+        "method": "POST",
+        "path": "/api/notifications/subscribers",
+        "reason": "Local follower registration/heartbeat (watching badge) — v0 POST /api/v0/notifications/subscribers is the portable twin."
+      },
+      {
+        "method": "POST",
+        "path": "/api/push",
+        "reason": "Local→cloud push stays a CLI command (§2.5) — not v0."
+      },
+      {
+        "method": "POST",
+        "path": "/api/stream/agents/:agentId/steer",
+        "reason": "Supervisor steer relay (ADR-0008 item 7, ticket kr4dkgqumwwfegvmacq2w7tx): the local board relays a steer into a live chat. Deliberately local-only for now — `steer_agent` is a CLI-only MCP tool (the hosted twin needs a hosted runner and its own ticket), and booking a v0 route with no v0 handler would ship a declaration nothing serves."
+      },
+      {
+        "method": "POST",
+        "path": "/api/tasks/remove-tag",
+        "reason": "Kanban Tags-filter bulk removal — board-local UI mutation (confirm, mutate, refresh); the portable mutation stays PATCH /api/tasks/:id — not v0."
+      }
+    ],
+    "nonApiCarveOuts": [
+      {
+        "prefix": "/",
+        "reason": "Exact-root redirect to /kanban — no API semantics."
+      },
+      {
+        "prefix": "/__vibeflow__/codecs/",
+        "reason": "WASM image codecs — browser-only (§2.5)."
+      },
+      {
+        "prefix": "/api/docs",
+        "reason": "Phase 1 docs viewer page (Swagger UI, vendored assets, no CDN) rendering the spec — infra, not a v0 operation."
+      },
+      {
+        "prefix": "/api/openapi.json",
+        "reason": "Phase 0 contract viewer source (this ticket) — infra, not a v0 operation."
+      },
+      {
+        "prefix": "/inject",
+        "reason": "Overlay injection page (§2.5)."
+      },
+      {
+        "prefix": "/kanban",
+        "reason": "Local board UI page (§2.5) — the board's own internal UI routes are excluded from the duplication check until the UI migrates onto v0."
+      },
+      {
+        "prefix": "/screenshots/",
+        "reason": "Disk-file screenshot serving; v0 serves screenshots through files ops (§2.5)."
+      },
+      {
+        "prefix": "/trpc",
+        "reason": "tRPC admin/board surface stays for the local UI in v0 (D8 pre-cutover) — named exception, not the public contract."
+      },
+      {
+        "prefix": "/vibeflow-overlay.js",
+        "reason": "Browser bundle (§2.5)."
+      }
+    ],
+    "operations": [
+      {
+        "id": "add-comment",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "comments:write",
+        "v0Path": "/api/v0/tasks/{id}/comments"
+      },
+      {
+        "id": "add-link",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/links"
+      },
+      {
+        "id": "batch-create-tasks",
+        "localBacked": false,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/batch"
+      },
+      {
+        "id": "batch-preflight",
+        "localBacked": false,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/tasks/batch"
+      },
+      {
+        "id": "claim-next",
+        "localBacked": false,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/claim-next"
+      },
+      {
+        "id": "create-agent",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/agents"
+      },
+      {
+        "id": "create-board",
+        "localBacked": false,
+        "method": "POST",
+        "scope": "boards:write",
+        "v0Path": "/api/v0/boards"
+      },
+      {
+        "id": "create-task",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks"
+      },
+      {
+        "id": "create-token",
+        "localBacked": false,
+        "method": "POST",
+        "scope": "tokens:manage",
+        "v0Path": "/api/v0/tokens"
+      },
+      {
+        "id": "delete-agent",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/agents/{agentId}"
+      },
+      {
+        "id": "delete-board",
+        "localBacked": false,
+        "method": "DELETE",
+        "scope": "boards:write",
+        "v0Path": "/api/v0/boards/{id}"
+      },
+      {
+        "id": "delete-comment",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "comments:write",
+        "v0Path": "/api/v0/tasks/{id}/comments/{commentId}"
+      },
+      {
+        "id": "delete-file",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "files:write",
+        "v0Path": "/api/v0/tasks/{id}/files/{fileId}"
+      },
+      {
+        "id": "delete-screenshot",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/screenshot"
+      },
+      {
+        "id": "delete-task",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}"
+      },
+      {
+        "id": "export-prompt",
+        "localBacked": false,
+        "method": "POST",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/tasks/{id}/prompt"
+      },
+      {
+        "id": "get-board",
+        "localBacked": false,
+        "method": "GET",
+        "scope": "boards:read",
+        "v0Path": "/api/v0/boards/{id}"
+      },
+      {
+        "id": "get-changelog",
+        "localBacked": true,
+        "method": "GET",
+        "scope": null,
+        "v0Path": "/api/v0/changelog"
+      },
+      {
+        "id": "get-file",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "files:read",
+        "v0Path": "/api/v0/tasks/{id}/files/{fileId}"
+      },
+      {
+        "id": "get-me",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "profile:read",
+        "v0Path": "/api/v0/me"
+      },
+      {
+        "id": "get-project",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/project"
+      },
+      {
+        "id": "get-settings",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "settings:read",
+        "v0Path": "/api/v0/settings"
+      },
+      {
+        "id": "get-task",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/tasks/{id}"
+      },
+      {
+        "id": "list-agents",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/agents"
+      },
+      {
+        "id": "list-boards",
+        "localBacked": false,
+        "method": "GET",
+        "scope": "boards:read",
+        "v0Path": "/api/v0/boards"
+      },
+      {
+        "id": "list-comments",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "comments:read",
+        "v0Path": "/api/v0/tasks/{id}/comments"
+      },
+      {
+        "id": "list-files",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "files:read",
+        "v0Path": "/api/v0/tasks/{id}/files"
+      },
+      {
+        "id": "list-notifications",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/notifications"
+      },
+      {
+        "id": "list-subscribers",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/notifications/subscribers"
+      },
+      {
+        "id": "list-tasks",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/tasks"
+      },
+      {
+        "id": "list-tokens",
+        "localBacked": false,
+        "method": "GET",
+        "scope": "tokens:manage",
+        "v0Path": "/api/v0/tokens"
+      },
+      {
+        "id": "mark-expanded",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/expanded"
+      },
+      {
+        "id": "mark-opened",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/opened"
+      },
+      {
+        "id": "mcp-get",
+        "localBacked": true,
+        "method": "GET",
+        "scope": "token scopes",
+        "v0Path": "/mcp"
+      },
+      {
+        "id": "mcp-post",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "token scopes",
+        "v0Path": "/mcp"
+      },
+      {
+        "id": "open-stream-chat",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/stream/agents/{agentId}/chats"
+      },
+      {
+        "id": "patch-board",
+        "localBacked": false,
+        "method": "PATCH",
+        "scope": "boards:write",
+        "v0Path": "/api/v0/boards/{id}"
+      },
+      {
+        "id": "patch-comment",
+        "localBacked": true,
+        "method": "PATCH",
+        "scope": "comments:write",
+        "v0Path": "/api/v0/tasks/{id}/comments/{commentId}"
+      },
+      {
+        "id": "patch-settings",
+        "localBacked": true,
+        "method": "PATCH",
+        "scope": "settings:write",
+        "v0Path": "/api/v0/settings"
+      },
+      {
+        "id": "patch-task",
+        "localBacked": true,
+        "method": "PATCH",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}"
+      },
+      {
+        "id": "put-auth-state",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/auth-state"
+      },
+      {
+        "id": "put-baseline",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "files:write",
+        "v0Path": "/api/v0/tasks/{id}/baseline"
+      },
+      {
+        "id": "put-baseline-page",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/baseline-page"
+      },
+      {
+        "id": "put-screenshot",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/screenshot"
+      },
+      {
+        "id": "register-subscriber",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/notifications/subscribers"
+      },
+      {
+        "id": "remove-link",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/links/{type}/{target}"
+      },
+      {
+        "id": "remove-subscriber",
+        "localBacked": true,
+        "method": "DELETE",
+        "scope": "tasks:read",
+        "v0Path": "/api/v0/notifications/subscribers/{id}"
+      },
+      {
+        "id": "revoke-token",
+        "localBacked": false,
+        "method": "DELETE",
+        "scope": "tokens:manage",
+        "v0Path": "/api/v0/tokens/{id}"
+      },
+      {
+        "id": "send-notification-message",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "comments:write",
+        "v0Path": "/api/v0/notifications/message"
+      },
+      {
+        "id": "update-agent",
+        "localBacked": true,
+        "method": "PATCH",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/agents/{agentId}"
+      },
+      {
+        "id": "upload-file",
+        "localBacked": true,
+        "method": "POST",
+        "scope": "files:write",
+        "v0Path": "/api/v0/tasks/{id}/files"
+      },
+      {
+        "id": "verify-task",
+        "localBacked": false,
+        "method": "POST",
+        "scope": "tasks:write",
+        "v0Path": "/api/v0/tasks/{id}/verify"
+      }
+    ],
+    "summary": {
+      "localBackedCount": 39,
+      "localOnlyCount": 13,
+      "nonApiCarveOutCount": 9,
+      "operationCount": 52
+    }
+  }
+}

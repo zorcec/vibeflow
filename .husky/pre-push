@@ -59,6 +59,15 @@ if [ -f "$ROOT/../vibeflow-private/scripts/check-features.mjs" ]; then
   fi
 fi
 
+# CLI/MCP contract ledger drift + coverage guard (fast: reads source metadata
+# only, no build and no test spawn). Fails when a command/tool/flag/schema
+# changed without regenerating docs/contracts/* or when a ledger entry lost a
+# generated case; regenerate with `node scripts/generate-cli-mcp-ledger.mjs`.
+if ! node "$ROOT/scripts/check-contract-coverage.mjs"; then
+  echo "✗ CLI/MCP contract coverage check failed — regenerate with node scripts/generate-cli-mcp-ledger.mjs." >&2
+  exit 1
+fi
+
 # Check every ref's outgoing commits before any optional suite skips. The hook
 # sets `set -e` but not `pipefail`, so the piped identity gate is guarded
 # with `if !` — a bare pipe would swallow its failure and weaken the gate.

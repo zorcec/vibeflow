@@ -60,6 +60,7 @@
     "dev": "tsup --watch",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts && vitest run --config vitest.e2e.pi.config.ts",
+    "test:contract": "vitest run --config vitest.e2e.config.ts tests/e2e/contract-*.generated.test.ts",
     "test:browser": "vitest run --config vitest.pw.config.ts && vitest run --config vitest.pw.pi.config.ts",
     "check:readme-assets": "node scripts/check-readme-assets.mjs --online",
     "lint": "tsc --noEmit",

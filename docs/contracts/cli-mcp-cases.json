@@ -1,0 +1,3579 @@
+{
+  "cases": [
+    {
+      "command": "agents",
+      "entryId": "cli:agents",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [],
+      "id": "cli:agents::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents",
+      "title": "[contract.cli-agents] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents",
+      "title": "[contract.cli-agents] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents add",
+      "entryId": "cli:agents add",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--json",
+        "--model",
+        "--name",
+        "--notify",
+        "--role"
+      ],
+      "id": "cli:agents add::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-add",
+      "title": "[contract.cli-agents-add] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "add",
+        "--name",
+        "contract-probe",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents add",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents add::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-add",
+      "title": "[contract.cli-agents-add] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents add",
+      "entryId": "cli:agents add",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents add::cli-missing-required",
+      "kind": "cli-missing-required",
+      "testId": "contract.cli-agents-add",
+      "title": "[contract.cli-agents-add] missing required arguments or options are refused"
+    },
+    {
+      "args": [
+        "agents",
+        "add",
+        "--model"
+      ],
+      "entryId": "cli:agents add",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents add::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-agents-add",
+      "title": "[contract.cli-agents-add] a value flag (--model) without a value is refused"
+    },
+    {
+      "command": "agents brief",
+      "entryId": "cli:agents brief",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--clear",
+        "--file",
+        "--json",
+        "--set"
+      ],
+      "id": "cli:agents brief::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-brief",
+      "title": "[contract.cli-agents-brief] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "brief",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents brief",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents brief::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-brief",
+      "title": "[contract.cli-agents-brief] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "agents",
+        "brief",
+        "--file"
+      ],
+      "entryId": "cli:agents brief",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents brief::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-agents-brief",
+      "title": "[contract.cli-agents-brief] a value flag (--file) without a value is refused"
+    },
+    {
+      "args": [
+        "--json"
+      ],
+      "check": "brief-object",
+      "command": "agents brief",
+      "entryId": "cli:agents brief",
+      "expect": "json-raw",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:agents brief::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-agents-brief",
+      "title": "[contract.cli-agents-brief] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "agents chat",
+      "entryId": "cli:agents chat",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--force",
+        "--input",
+        "--json",
+        "--local",
+        "--no-stream",
+        "--online",
+        "--stream"
+      ],
+      "id": "cli:agents chat::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-chat",
+      "title": "[contract.cli-agents-chat] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "chat",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents chat",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents chat::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-chat",
+      "title": "[contract.cli-agents-chat] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "agents",
+        "chat",
+        "--input"
+      ],
+      "entryId": "cli:agents chat",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents chat::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-agents-chat",
+      "title": "[contract.cli-agents-chat] a value flag (--input) without a value is refused"
+    },
+    {
+      "command": "agents delegate",
+      "entryId": "cli:agents delegate",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--brief",
+        "--json",
+        "--to"
+      ],
+      "id": "cli:agents delegate::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-delegate",
+      "title": "[contract.cli-agents-delegate] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "delegate",
+        "contract-probe",
+        "--to",
+        "contract-probe",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents delegate",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents delegate::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-delegate",
+      "title": "[contract.cli-agents-delegate] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents delegate",
+      "entryId": "cli:agents delegate",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents delegate::cli-missing-required",
+      "kind": "cli-missing-required",
+      "testId": "contract.cli-agents-delegate",
+      "title": "[contract.cli-agents-delegate] missing required arguments or options are refused"
+    },
+    {
+      "args": [
+        "agents",
+        "delegate",
+        "--brief"
+      ],
+      "entryId": "cli:agents delegate",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents delegate::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-agents-delegate",
+      "title": "[contract.cli-agents-delegate] a value flag (--brief) without a value is refused"
+    },
+    {
+      "command": "agents front",
+      "entryId": "cli:agents front",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--clear",
+        "--json"
+      ],
+      "id": "cli:agents front::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-front",
+      "title": "[contract.cli-agents-front] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "front",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents front",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents front::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-front",
+      "title": "[contract.cli-agents-front] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents list",
+      "entryId": "cli:agents list",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--board",
+        "--json"
+      ],
+      "id": "cli:agents list::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-list",
+      "title": "[contract.cli-agents-list] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "list",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents list",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents list::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-list",
+      "title": "[contract.cli-agents-list] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "agents",
+        "list",
+        "--board"
+      ],
+      "entryId": "cli:agents list",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents list::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-agents-list",
+      "title": "[contract.cli-agents-list] a value flag (--board) without a value is refused"
+    },
+    {
+      "args": [
+        "--json"
+      ],
+      "check": "agents-list-array",
+      "command": "agents list",
+      "entryId": "cli:agents list",
+      "expect": "json-raw",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:agents list::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-agents-list",
+      "title": "[contract.cli-agents-list] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "agents model",
+      "entryId": "cli:agents model",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--clear",
+        "--json"
+      ],
+      "id": "cli:agents model::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-model",
+      "title": "[contract.cli-agents-model] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "model",
+        "contract-probe",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents model",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents model::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-model",
+      "title": "[contract.cli-agents-model] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents model",
+      "entryId": "cli:agents model",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents model::cli-missing-required",
+      "kind": "cli-missing-required",
+      "testId": "contract.cli-agents-model",
+      "title": "[contract.cli-agents-model] missing required arguments or options are refused"
+    },
+    {
+      "command": "agents promote",
+      "entryId": "cli:agents promote",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--json"
+      ],
+      "id": "cli:agents promote::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-promote",
+      "title": "[contract.cli-agents-promote] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "promote",
+        "contract-probe",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents promote",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents promote::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-promote",
+      "title": "[contract.cli-agents-promote] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents promote",
+      "entryId": "cli:agents promote",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents promote::cli-missing-required",
+      "kind": "cli-missing-required",
+      "testId": "contract.cli-agents-promote",
+      "title": "[contract.cli-agents-promote] missing required arguments or options are refused"
+    },
+    {
+      "command": "agents remove",
+      "entryId": "cli:agents remove",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--force",
+        "--json"
+      ],
+      "id": "cli:agents remove::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-remove",
+      "title": "[contract.cli-agents-remove] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "remove",
+        "contract-probe",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents remove",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents remove::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-remove",
+      "title": "[contract.cli-agents-remove] an unknown option is refused without running the command"
+    },
+    {
+      "command": "agents remove",
+      "entryId": "cli:agents remove",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents remove::cli-missing-required",
+      "kind": "cli-missing-required",
+      "testId": "contract.cli-agents-remove",
+      "title": "[contract.cli-agents-remove] missing required arguments or options are refused"
+    },
+    {
+      "command": "agents run",
+      "entryId": "cli:agents run",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--board",
+        "--force",
+        "--input",
+        "--json",
+        "--local",
+        "--name",
+        "--online",
+        "--quiet",
+        "--role",
+        "--worktree",
+        "--worktree-clean"
+      ],
+      "id": "cli:agents run::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-run",
+      "title": "[contract.cli-agents-run] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "run",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents run",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents run::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-run",
+      "title": "[contract.cli-agents-run] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "agents",
+        "run",
+        "--board"
+      ],
+      "entryId": "cli:agents run",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:agents run::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-agents-run",
+      "title": "[contract.cli-agents-run] a value flag (--board) without a value is refused"
+    },
+    {
+      "command": "agents status",
+      "entryId": "cli:agents status",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--clear",
+        "--json",
+        "--local",
+        "--online"
+      ],
+      "id": "cli:agents status::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-agents-status",
+      "title": "[contract.cli-agents-status] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "agents",
+        "status",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:agents status",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:agents status::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-agents-status",
+      "title": "[contract.cli-agents-status] an unknown option is refused without running the command"
+    },
+    {
+      "command": "auth",
+      "entryId": "cli:auth",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--clear",
+        "--json",
+        "--list"
+      ],
+      "id": "cli:auth::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-auth",
+      "title": "[contract.cli-auth] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "auth",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:auth",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:auth::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-auth",
+      "title": "[contract.cli-auth] an unknown option is refused without running the command"
+    },
+    {
+      "command": "auth login",
+      "entryId": "cli:auth login",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--project"
+      ],
+      "id": "cli:auth login::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-auth-login",
+      "title": "[contract.cli-auth-login] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "auth",
+        "login",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:auth login",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:auth login::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-auth-login",
+      "title": "[contract.cli-auth-login] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "auth",
+        "login",
+        "--project"
+      ],
+      "entryId": "cli:auth login",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:auth login::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-auth-login",
+      "title": "[contract.cli-auth-login] a value flag (--project) without a value is refused"
+    },
+    {
+      "command": "auth logout",
+      "entryId": "cli:auth logout",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--project",
+        "--unlink"
+      ],
+      "id": "cli:auth logout::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-auth-logout",
+      "title": "[contract.cli-auth-logout] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "auth",
+        "logout",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:auth logout",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:auth logout::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-auth-logout",
+      "title": "[contract.cli-auth-logout] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "auth",
+        "logout",
+        "--project"
+      ],
+      "entryId": "cli:auth logout",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:auth logout::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-auth-logout",
+      "title": "[contract.cli-auth-logout] a value flag (--project) without a value is refused"
+    },
+    {
+      "command": "auth status",
+      "entryId": "cli:auth status",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--json"
+      ],
+      "id": "cli:auth status::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-auth-status",
+      "title": "[contract.cli-auth-status] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "auth",
+        "status",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:auth status",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:auth status::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-auth-status",
+      "title": "[contract.cli-auth-status] an unknown option is refused without running the command"
+    },
+    {
+      "args": [],
+      "command": "auth status",
+      "contains": "Project:",
+      "entryId": "cli:auth status",
+      "expect": "text",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:auth status::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-auth-status",
+      "title": "[contract.cli-auth-status] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "authors",
+      "entryId": "cli:authors",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [],
+      "id": "cli:authors::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-authors",
+      "title": "[contract.cli-authors] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "authors",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:authors",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:authors::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-authors",
+      "title": "[contract.cli-authors] an unknown option is refused without running the command"
+    },
+    {
+      "command": "authors link",
+      "entryId": "cli:authors link",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--dry-run"
+      ],
+      "id": "cli:authors link::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-authors-link",
+      "title": "[contract.cli-authors-link] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "authors",
+        "link",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:authors link",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:authors link::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-authors-link",
+      "title": "[contract.cli-authors-link] an unknown option is refused without running the command"
+    },
+    {
+      "command": "changelog",
+      "entryId": "cli:changelog",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--all"
+      ],
+      "id": "cli:changelog::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-changelog",
+      "title": "[contract.cli-changelog] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "changelog",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:changelog",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:changelog::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-changelog",
+      "title": "[contract.cli-changelog] an unknown option is refused without running the command"
+    },
+    {
+      "args": [],
+      "command": "changelog",
+      "contains": "What's new",
+      "entryId": "cli:changelog",
+      "expect": "text",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:changelog::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-changelog",
+      "title": "[contract.cli-changelog] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "demo",
+      "entryId": "cli:demo",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--host",
+        "--no-open",
+        "--port",
+        "--reset"
+      ],
+      "id": "cli:demo::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-demo",
+      "title": "[contract.cli-demo] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "demo",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:demo",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:demo::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-demo",
+      "title": "[contract.cli-demo] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "demo",
+        "--host"
+      ],
+      "entryId": "cli:demo",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:demo::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-demo",
+      "title": "[contract.cli-demo] a value flag (--host) without a value is refused"
+    },
+    {
+      "command": "kanban",
+      "entryId": "cli:kanban",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--dev",
+        "--host",
+        "--no-changelog",
+        "--no-open",
+        "--port",
+        "--project"
+      ],
+      "id": "cli:kanban::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-kanban",
+      "title": "[contract.cli-kanban] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "kanban",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:kanban",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:kanban::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-kanban",
+      "title": "[contract.cli-kanban] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "kanban",
+        "--host"
+      ],
+      "entryId": "cli:kanban",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:kanban::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-kanban",
+      "title": "[contract.cli-kanban] a value flag (--host) without a value is refused"
+    },
+    {
+      "command": "login",
+      "entryId": "cli:login",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [],
+      "id": "cli:login::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-login",
+      "title": "[contract.cli-login] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "login",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:login",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:login::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-login",
+      "title": "[contract.cli-login] an unknown option is refused without running the command"
+    },
+    {
+      "command": "logout",
+      "entryId": "cli:logout",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [],
+      "id": "cli:logout::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-logout",
+      "title": "[contract.cli-logout] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "logout",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:logout",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:logout::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-logout",
+      "title": "[contract.cli-logout] an unknown option is refused without running the command"
+    },
+    {
+      "command": "mcp",
+      "entryId": "cli:mcp",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--project"
+      ],
+      "id": "cli:mcp::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-mcp",
+      "title": "[contract.cli-mcp] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "mcp",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:mcp",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:mcp::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-mcp",
+      "title": "[contract.cli-mcp] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "mcp",
+        "--project"
+      ],
+      "entryId": "cli:mcp",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:mcp::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-mcp",
+      "title": "[contract.cli-mcp] a value flag (--project) without a value is refused"
+    },
+    {
+      "entryId": "cli:mcp",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:mcp::cli-mcp-stdio",
+      "kind": "cli-mcp-stdio",
+      "mcpToolCount": 18,
+      "testId": "contract.cli-mcp",
+      "title": "[contract.cli-mcp] spawned stdio server answers initialize and tools/list with pure frames"
+    },
+    {
+      "command": "notifications",
+      "entryId": "cli:notifications",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--exec",
+        "--filter-actor",
+        "--filter-mention",
+        "--filter-reset",
+        "--filter-status",
+        "--filter-taskId",
+        "--filter-taskType",
+        "--filter-type",
+        "--follow",
+        "--json",
+        "--limit",
+        "--local",
+        "--no-filter",
+        "--online",
+        "--since"
+      ],
+      "id": "cli:notifications::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-notifications",
+      "title": "[contract.cli-notifications] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "notifications",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:notifications",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:notifications::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-notifications",
+      "title": "[contract.cli-notifications] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "notifications",
+        "--exec"
+      ],
+      "entryId": "cli:notifications",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:notifications::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-notifications",
+      "title": "[contract.cli-notifications] a value flag (--exec) without a value is refused"
+    },
+    {
+      "args": [
+        "--json"
+      ],
+      "check": "notifications-empty",
+      "command": "notifications",
+      "entryId": "cli:notifications",
+      "expect": "json-envelope",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:notifications::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-notifications",
+      "title": "[contract.cli-notifications] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "notifications filter",
+      "entryId": "cli:notifications filter",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--add",
+        "--check",
+        "--clear",
+        "--global",
+        "--json",
+        "--set",
+        "--show",
+        "--unset"
+      ],
+      "id": "cli:notifications filter::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-notifications-filter",
+      "title": "[contract.cli-notifications-filter] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "notifications",
+        "filter",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:notifications filter",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:notifications filter::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-notifications-filter",
+      "title": "[contract.cli-notifications-filter] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "notifications",
+        "filter",
+        "--add"
+      ],
+      "entryId": "cli:notifications filter",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:notifications filter::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-notifications-filter",
+      "title": "[contract.cli-notifications-filter] a value flag (--add) without a value is refused"
+    },
+    {
+      "command": "openapi",
+      "entryId": "cli:openapi",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--yaml"
+      ],
+      "id": "cli:openapi::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-openapi",
+      "title": "[contract.cli-openapi] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "openapi",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:openapi",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:openapi::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-openapi",
+      "title": "[contract.cli-openapi] an unknown option is refused without running the command"
+    },
+    {
+      "args": [],
+      "command": "openapi",
+      "entryId": "cli:openapi",
+      "expect": "openapi-json",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:openapi::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-openapi",
+      "title": "[contract.cli-openapi] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "entryId": "cli:openapi",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:openapi::cli-v0-openapi",
+      "kind": "cli-v0-openapi",
+      "testId": "contract.cli-openapi",
+      "title": "[contract.cli-openapi] bundled OpenAPI document matches the v0 contract operation count",
+      "v0OperationCount": 52
+    },
+    {
+      "command": "pull",
+      "entryId": "cli:pull",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--board",
+        "--dry-run",
+        "--json",
+        "--no-verify",
+        "--out",
+        "--prefer-local",
+        "--prefer-remote"
+      ],
+      "id": "cli:pull::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-pull",
+      "title": "[contract.cli-pull] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "pull",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:pull",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:pull::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-pull",
+      "title": "[contract.cli-pull] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "pull",
+        "--board"
+      ],
+      "entryId": "cli:pull",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:pull::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-pull",
+      "title": "[contract.cli-pull] a value flag (--board) without a value is refused"
+    },
+    {
+      "command": "push",
+      "entryId": "cli:push",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--board",
+        "--dry-run",
+        "--json",
+        "--keep-local-files",
+        "--no-verify",
+        "--prune-local",
+        "--verbose",
+        "--workspace"
+      ],
+      "id": "cli:push::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-push",
+      "title": "[contract.cli-push] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "push",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:push",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:push::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-push",
+      "title": "[contract.cli-push] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "push",
+        "--board"
+      ],
+      "entryId": "cli:push",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:push::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-push",
+      "title": "[contract.cli-push] a value flag (--board) without a value is refused"
+    },
+    {
+      "command": "serve",
+      "entryId": "cli:serve",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--dev",
+        "--host",
+        "--no-open",
+        "--port",
+        "--project"
+      ],
+      "id": "cli:serve::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-serve",
+      "title": "[contract.cli-serve] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "serve",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:serve",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:serve::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-serve",
+      "title": "[contract.cli-serve] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "serve",
+        "--host"
+      ],
+      "entryId": "cli:serve",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:serve::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-serve",
+      "title": "[contract.cli-serve] a value flag (--host) without a value is refused"
+    },
+    {
+      "command": "setup",
+      "entryId": "cli:setup",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--check",
+        "--dry-run",
+        "--force",
+        "--json",
+        "--project",
+        "--uninstall"
+      ],
+      "id": "cli:setup::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-setup",
+      "title": "[contract.cli-setup] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "setup",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:setup",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:setup::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-setup",
+      "title": "[contract.cli-setup] an unknown option is refused without running the command"
+    },
+    {
+      "command": "status",
+      "entryId": "cli:status",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--json"
+      ],
+      "id": "cli:status::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-status",
+      "title": "[contract.cli-status] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "status",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:status",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:status::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-status",
+      "title": "[contract.cli-status] an unknown option is refused without running the command"
+    },
+    {
+      "args": [],
+      "command": "status",
+      "contains": "Project:",
+      "entryId": "cli:status",
+      "expect": "text",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:status::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-status",
+      "title": "[contract.cli-status] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "tasks",
+      "entryId": "cli:tasks",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--add",
+        "--aggregate",
+        "--all",
+        "--apply",
+        "--assignee",
+        "--attach",
+        "--blocks",
+        "--branch",
+        "--children",
+        "--clear-attention",
+        "--comment",
+        "--commit",
+        "--commit-message",
+        "--decompose",
+        "--delete",
+        "--description",
+        "--dry-run",
+        "--edit",
+        "--fields",
+        "--get",
+        "--get-file",
+        "--json",
+        "--lease-token",
+        "--limit",
+        "--message",
+        "--mine",
+        "--move",
+        "--next",
+        "--no-parent",
+        "--no-verify",
+        "--normalize",
+        "--out",
+        "--override",
+        "--parent",
+        "--priority",
+        "--reindex-sort-keys",
+        "--relates",
+        "--report-file",
+        "--require-result-block",
+        "--search",
+        "--selector",
+        "--set-attention",
+        "--set-parent",
+        "--set-status",
+        "--set-verify",
+        "--sort-key",
+        "--status",
+        "--tag",
+        "--task",
+        "--title",
+        "--type",
+        "--unblocks",
+        "--unrelates",
+        "--url",
+        "--user",
+        "--verify-reason",
+        "--yes"
+      ],
+      "id": "cli:tasks::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "tasks",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:tasks",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:tasks::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "tasks",
+        "--aggregate"
+      ],
+      "entryId": "cli:tasks",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:tasks::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] a value flag (--aggregate) without a value is refused"
+    },
+    {
+      "allowed": [
+        "pass",
+        "fail",
+        "cannot"
+      ],
+      "args": [
+        "tasks",
+        "--set-verify",
+        "__contract_invalid_choice__"
+      ],
+      "entryId": "cli:tasks",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:tasks::cli-invalid-choice",
+      "kind": "cli-invalid-choice",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] an off-list choice for --set-verify is refused"
+    },
+    {
+      "args": [
+        "--json"
+      ],
+      "check": "tasks-list-empty",
+      "command": "tasks",
+      "entryId": "cli:tasks",
+      "expect": "json-envelope",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:tasks::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "entryId": "cli:tasks",
+      "file": "contract-cli-stateful.generated.test.ts",
+      "id": "cli:tasks::cli-lifecycle",
+      "kind": "cli-lifecycle",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] stateful CRUD lifecycle reads back and cleans up"
+    },
+    {
+      "entryId": "cli:tasks",
+      "exitCodes": {
+        "AUTH": 4,
+        "CONFLICT": 5,
+        "GENERAL": 1,
+        "NOT_FOUND": 3,
+        "SUCCESS": 0,
+        "USAGE": 2
+      },
+      "file": "contract-cli-stateful.generated.test.ts",
+      "id": "cli:tasks::cli-exit-codes",
+      "kind": "cli-exit-codes",
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] semantic JSON envelopes and exit codes follow exit-codes.ts"
+    },
+    {
+      "entryId": "cli:tasks",
+      "file": "contract-cli-stateful.generated.test.ts",
+      "id": "cli:tasks::cli-parity",
+      "kind": "cli-parity",
+      "sharedTools": [
+        "add_comment",
+        "attach_file",
+        "claim_next_task",
+        "create_task",
+        "get_file",
+        "get_task",
+        "list_tasks",
+        "update_task"
+      ],
+      "testId": "contract.cli-tasks",
+      "title": "[contract.cli-tasks] CLI and MCP agree across shared task operations"
+    },
+    {
+      "command": "telemetry",
+      "entryId": "cli:telemetry",
+      "file": "contract-cli-help-b.generated.test.ts",
+      "flags": [
+        "--disable",
+        "--enable",
+        "--status"
+      ],
+      "id": "cli:telemetry::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-telemetry",
+      "title": "[contract.cli-telemetry] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "telemetry",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:telemetry",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:telemetry::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-telemetry",
+      "title": "[contract.cli-telemetry] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "--status"
+      ],
+      "command": "telemetry",
+      "contains": "Telemetry status",
+      "entryId": "cli:telemetry",
+      "expect": "text",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:telemetry::cli-happy",
+      "kind": "cli-happy",
+      "testId": "contract.cli-telemetry",
+      "title": "[contract.cli-telemetry] safe read-only happy path keeps stdout pure"
+    },
+    {
+      "command": "verify",
+      "entryId": "cli:verify",
+      "file": "contract-cli-help-a.generated.test.ts",
+      "flags": [
+        "--filter",
+        "--json",
+        "--min-pixel-delta",
+        "--no-verify",
+        "--pixels",
+        "--timeout",
+        "--url"
+      ],
+      "id": "cli:verify::cli-help",
+      "kind": "cli-help",
+      "testId": "contract.cli-verify",
+      "title": "[contract.cli-verify] --help renders the command and every flagged option"
+    },
+    {
+      "args": [
+        "verify",
+        "--contract-unknown-option"
+      ],
+      "entryId": "cli:verify",
+      "file": "contract-cli-args-b.generated.test.ts",
+      "id": "cli:verify::cli-unknown-flag",
+      "kind": "cli-unknown-flag",
+      "testId": "contract.cli-verify",
+      "title": "[contract.cli-verify] an unknown option is refused without running the command"
+    },
+    {
+      "args": [
+        "verify",
+        "--filter"
+      ],
+      "entryId": "cli:verify",
+      "file": "contract-cli-args-a.generated.test.ts",
+      "id": "cli:verify::cli-missing-value",
+      "kind": "cli-missing-value",
+      "testId": "contract.cli-verify",
+      "title": "[contract.cli-verify] a value flag (--filter) without a value is refused"
+    },
+    {
+      "entryId": "cli:verify",
+      "file": "contract-cli-behavior.generated.test.ts",
+      "id": "cli:verify::cli-refusal-envelope",
+      "kind": "cli-refusal-envelope",
+      "testId": "contract.cli-verify",
+      "title": "[contract.cli-verify] unknown task refusal is a JSON envelope on stderr with a clean stdout"
+    },
+    {
+      "entryId": "mcp:add_comment",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:add_comment::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-add_comment",
+      "title": "[contract.mcp-add_comment] tools/list declares title, schema, and annotations",
+      "tool": "add_comment"
+    },
+    {
+      "entryId": "mcp:add_comment",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:add_comment::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "comment": "contract-probe",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "missing-required:comment"
+        },
+        {
+          "args": {
+            "comment": "contract-probe"
+          },
+          "label": "missing-required:id"
+        },
+        {
+          "args": {
+            "author": 123,
+            "comment": "contract-probe",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:author"
+        },
+        {
+          "args": {
+            "author": "__contract_invalid_enum__",
+            "comment": "contract-probe",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "enum:author"
+        },
+        {
+          "args": {
+            "boardId": 123,
+            "comment": "contract-probe",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:boardId"
+        },
+        {
+          "args": {
+            "boardId": "",
+            "comment": "contract-probe",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:boardId"
+        },
+        {
+          "args": {
+            "comment": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:comment"
+        },
+        {
+          "args": {
+            "comment": "",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:comment"
+        },
+        {
+          "args": {
+            "comment": "contract-probe",
+            "dryRun": "not-a-boolean",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "comment": "contract-probe",
+            "id": 123
+          },
+          "label": "type:id"
+        },
+        {
+          "args": {
+            "comment": "contract-probe",
+            "id": ""
+          },
+          "label": "minLength:id"
+        }
+      ],
+      "testId": "contract.mcp-add_comment",
+      "title": "[contract.mcp-add_comment] schema-derived invalid inputs are refused with -32602",
+      "tool": "add_comment"
+    },
+    {
+      "args": {
+        "comment": "contract-probe",
+        "dryRun": true,
+        "id": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:add_comment",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:add_comment::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-add_comment",
+      "title": "[contract.mcp-add_comment] real dry-run tools/call returns JSON",
+      "tool": "add_comment"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--edit",
+        "--comment"
+      ],
+      "entryId": "mcp:add_comment",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:add_comment::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-add_comment",
+      "title": "[contract.mcp-add_comment] cliRef command and flags exist in the live CLI help",
+      "tool": "add_comment"
+    },
+    {
+      "entryId": "mcp:attach_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:attach_file::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-attach_file",
+      "title": "[contract.mcp-attach_file] tools/list declares title, schema, and annotations",
+      "tool": "attach_file"
+    },
+    {
+      "entryId": "mcp:attach_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:attach_file::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "contentB64": "aGk=",
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "missing-required:contentB64"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "missing-required:filename"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "filename": "contract-probe.md"
+          },
+          "label": "missing-required:id"
+        },
+        {
+          "args": {
+            "boardId": 123,
+            "contentB64": "aGk=",
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:boardId"
+        },
+        {
+          "args": {
+            "boardId": "",
+            "contentB64": "aGk=",
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:boardId"
+        },
+        {
+          "args": {
+            "contentB64": 123,
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:contentB64"
+        },
+        {
+          "args": {
+            "contentB64": "",
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:contentB64"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "dryRun": "not-a-boolean",
+            "filename": "contract-probe.md",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "filename": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:filename"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "filename": "",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:filename"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "filename": "contract-probe.md",
+            "id": 123
+          },
+          "label": "type:id"
+        },
+        {
+          "args": {
+            "contentB64": "aGk=",
+            "filename": "contract-probe.md",
+            "id": ""
+          },
+          "label": "minLength:id"
+        }
+      ],
+      "testId": "contract.mcp-attach_file",
+      "title": "[contract.mcp-attach_file] schema-derived invalid inputs are refused with -32602",
+      "tool": "attach_file"
+    },
+    {
+      "args": {
+        "contentB64": "aGk=",
+        "dryRun": true,
+        "filename": "contract-probe.md",
+        "id": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:attach_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:attach_file::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-attach_file",
+      "title": "[contract.mcp-attach_file] real dry-run tools/call returns JSON",
+      "tool": "attach_file"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--edit",
+        "--set-status",
+        "--report-file",
+        "--attach"
+      ],
+      "entryId": "mcp:attach_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:attach_file::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-attach_file",
+      "title": "[contract.mcp-attach_file] cliRef command and flags exist in the live CLI help",
+      "tool": "attach_file"
+    },
+    {
+      "entryId": "mcp:claim_next_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:claim_next_task::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-claim_next_task",
+      "title": "[contract.mcp-claim_next_task] tools/list declares title, schema, and annotations",
+      "tool": "claim_next_task"
+    },
+    {
+      "entryId": "mcp:claim_next_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:claim_next_task::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "boardId": 123
+          },
+          "label": "type:boardId"
+        },
+        {
+          "args": {
+            "boardId": ""
+          },
+          "label": "minLength:boardId"
+        },
+        {
+          "args": {
+            "dryRun": "not-a-boolean"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "override": "not-a-boolean"
+          },
+          "label": "type:override"
+        },
+        {
+          "args": {
+            "tag": "not-an-array"
+          },
+          "label": "type:tag"
+        },
+        {
+          "args": {
+            "tag": [
+              123
+            ]
+          },
+          "label": "items:tag"
+        },
+        {
+          "args": {
+            "type": 123
+          },
+          "label": "type:type"
+        },
+        {
+          "args": {
+            "type": "__contract_invalid_enum__"
+          },
+          "label": "enum:type"
+        },
+        {
+          "args": {
+            "user": 123
+          },
+          "label": "type:user"
+        }
+      ],
+      "testId": "contract.mcp-claim_next_task",
+      "title": "[contract.mcp-claim_next_task] schema-derived invalid inputs are refused with -32602",
+      "tool": "claim_next_task"
+    },
+    {
+      "args": {
+        "dryRun": true
+      },
+      "entryId": "mcp:claim_next_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:claim_next_task::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-claim_next_task",
+      "title": "[contract.mcp-claim_next_task] real dry-run tools/call returns JSON",
+      "tool": "claim_next_task"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--next",
+        "--type",
+        "--tag"
+      ],
+      "entryId": "mcp:claim_next_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:claim_next_task::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-claim_next_task",
+      "title": "[contract.mcp-claim_next_task] cliRef command and flags exist in the live CLI help",
+      "tool": "claim_next_task"
+    },
+    {
+      "entryId": "mcp:create_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:create_task::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-create_task",
+      "title": "[contract.mcp-create_task] tools/list declares title, schema, and annotations",
+      "tool": "create_task"
+    },
+    {
+      "entryId": "mcp:create_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:create_task::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "title": "contract-probe"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {},
+          "label": "missing-required:title"
+        },
+        {
+          "args": {
+            "cssSelector": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:cssSelector"
+        },
+        {
+          "args": {
+            "description": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:description"
+        },
+        {
+          "args": {
+            "dryRun": "not-a-boolean",
+            "title": "contract-probe"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "fields": "not-an-array",
+            "title": "contract-probe"
+          },
+          "label": "type:fields"
+        },
+        {
+          "args": {
+            "fields": [
+              123
+            ],
+            "title": "contract-probe"
+          },
+          "label": "items:fields"
+        },
+        {
+          "args": {
+            "links": "not-an-array",
+            "title": "contract-probe"
+          },
+          "label": "type:links"
+        },
+        {
+          "args": {
+            "links": [
+              "not-an-object"
+            ],
+            "title": "contract-probe"
+          },
+          "label": "items:links"
+        },
+        {
+          "args": {
+            "parent": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:parent"
+        },
+        {
+          "args": {
+            "parent": "",
+            "title": "contract-probe"
+          },
+          "label": "minLength:parent"
+        },
+        {
+          "args": {
+            "priority": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:priority"
+        },
+        {
+          "args": {
+            "priority": "__contract_invalid_enum__",
+            "title": "contract-probe"
+          },
+          "label": "enum:priority"
+        },
+        {
+          "args": {
+            "selector": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:selector"
+        },
+        {
+          "args": {
+            "sortKey": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:sortKey"
+        },
+        {
+          "args": {
+            "status": 123,
+            "title": "contract-probe"
+          },
+          "label": "type:status"
+        },
+        {
+          "args": {
+            "status": "__contract_invalid_enum__",
+            "title": "contract-probe"
+          },
+          "label": "enum:status"
+        },
+        {
+          "args": {
+            "tags": "not-an-array",
+            "title": "contract-probe"
+          },
+          "label": "type:tags"
+        },
+        {
+          "args": {
+            "tags": [
+              123
+            ],
+            "title": "contract-probe"
+          },
+          "label": "items:tags"
+        },
+        {
+          "args": {
+            "title": 123
+          },
+          "label": "type:title"
+        },
+        {
+          "args": {
+            "title": ""
+          },
+          "label": "minLength:title"
+        },
+        {
+          "args": {
+            "title": "contract-probe",
+            "type": 123
+          },
+          "label": "type:type"
+        },
+        {
+          "args": {
+            "title": "contract-probe",
+            "type": "__contract_invalid_enum__"
+          },
+          "label": "enum:type"
+        },
+        {
+          "args": {
+            "title": "contract-probe",
+            "url": 123
+          },
+          "label": "type:url"
+        }
+      ],
+      "testId": "contract.mcp-create_task",
+      "title": "[contract.mcp-create_task] schema-derived invalid inputs are refused with -32602",
+      "tool": "create_task"
+    },
+    {
+      "args": {
+        "dryRun": true,
+        "title": "contract-probe"
+      },
+      "entryId": "mcp:create_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:create_task::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-create_task",
+      "title": "[contract.mcp-create_task] real dry-run tools/call returns JSON",
+      "tool": "create_task"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--add",
+        "--title",
+        "--description",
+        "--type",
+        "--priority",
+        "--tag",
+        "--parent",
+        "--url",
+        "--selector",
+        "--sort-key",
+        "--fields"
+      ],
+      "entryId": "mcp:create_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:create_task::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-create_task",
+      "title": "[contract.mcp-create_task] cliRef command and flags exist in the live CLI help",
+      "tool": "create_task"
+    },
+    {
+      "entryId": "mcp:create_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:create_task::mcp-lifecycle",
+      "kind": "mcp-lifecycle",
+      "testId": "contract.mcp-create_task",
+      "title": "[contract.mcp-create_task] stateful CRUD lifecycle creates, updates, comments, attaches and claims",
+      "tool": "create_task"
+    },
+    {
+      "entryId": "mcp:delegate_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:delegate_task::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-delegate_task",
+      "title": "[contract.mcp-delegate_task] tools/list declares title, schema, and annotations",
+      "tool": "delegate_task"
+    },
+    {
+      "entryId": "mcp:delegate_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:delegate_task::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "agent": "contract-probe",
+            "taskId": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "taskId": "00000000000000000000000000000000"
+          },
+          "label": "missing-required:agent"
+        },
+        {
+          "args": {
+            "agent": "contract-probe"
+          },
+          "label": "missing-required:taskId"
+        },
+        {
+          "args": {
+            "agent": 123,
+            "taskId": "00000000000000000000000000000000"
+          },
+          "label": "type:agent"
+        },
+        {
+          "args": {
+            "agent": "",
+            "taskId": "00000000000000000000000000000000"
+          },
+          "label": "minLength:agent"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "brief": 123,
+            "taskId": "00000000000000000000000000000000"
+          },
+          "label": "type:brief"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "dryRun": "not-a-boolean",
+            "taskId": "00000000000000000000000000000000"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "taskId": 123
+          },
+          "label": "type:taskId"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "taskId": ""
+          },
+          "label": "minLength:taskId"
+        }
+      ],
+      "testId": "contract.mcp-delegate_task",
+      "title": "[contract.mcp-delegate_task] schema-derived invalid inputs are refused with -32602",
+      "tool": "delegate_task"
+    },
+    {
+      "args": {
+        "agent": "contract-probe",
+        "dryRun": true,
+        "taskId": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:delegate_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:delegate_task::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-delegate_task",
+      "title": "[contract.mcp-delegate_task] real dry-run tools/call returns JSON",
+      "tool": "delegate_task"
+    },
+    {
+      "cliCommand": "agents delegate",
+      "cliFlags": [],
+      "entryId": "mcp:delegate_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:delegate_task::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-delegate_task",
+      "title": "[contract.mcp-delegate_task] cliRef command and flags exist in the live CLI help",
+      "tool": "delegate_task"
+    },
+    {
+      "entryId": "mcp:get_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_file::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-get_file",
+      "title": "[contract.mcp-get_file] tools/list declares title, schema, and annotations",
+      "tool": "get_file"
+    },
+    {
+      "entryId": "mcp:get_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_file::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {},
+          "label": "missing-required:id"
+        },
+        {
+          "args": {
+            "fileId": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:fileId"
+        },
+        {
+          "args": {
+            "fileId": "",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:fileId"
+        },
+        {
+          "args": {
+            "filename": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:filename"
+        },
+        {
+          "args": {
+            "filename": "",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:filename"
+        },
+        {
+          "args": {
+            "id": 123
+          },
+          "label": "type:id"
+        },
+        {
+          "args": {
+            "id": ""
+          },
+          "label": "minLength:id"
+        }
+      ],
+      "testId": "contract.mcp-get_file",
+      "title": "[contract.mcp-get_file] schema-derived invalid inputs are refused with -32602",
+      "tool": "get_file"
+    },
+    {
+      "args": {
+        "id": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:get_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_file::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-get_file",
+      "title": "[contract.mcp-get_file] real read-only tools/call returns JSON",
+      "tool": "get_file"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--get",
+        "--get-file",
+        "--out"
+      ],
+      "entryId": "mcp:get_file",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_file::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-get_file",
+      "title": "[contract.mcp-get_file] cliRef command and flags exist in the live CLI help",
+      "tool": "get_file"
+    },
+    {
+      "entryId": "mcp:get_integration_guide",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_integration_guide::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-get_integration_guide",
+      "title": "[contract.mcp-get_integration_guide] tools/list declares title, schema, and annotations",
+      "tool": "get_integration_guide"
+    },
+    {
+      "entryId": "mcp:get_integration_guide",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_integration_guide::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        }
+      ],
+      "testId": "contract.mcp-get_integration_guide",
+      "title": "[contract.mcp-get_integration_guide] schema-derived invalid inputs are refused with -32602",
+      "tool": "get_integration_guide"
+    },
+    {
+      "args": {},
+      "entryId": "mcp:get_integration_guide",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_integration_guide::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-get_integration_guide",
+      "title": "[contract.mcp-get_integration_guide] real read-only tools/call returns JSON",
+      "tool": "get_integration_guide"
+    },
+    {
+      "cliCommand": "kanban",
+      "cliFlags": [],
+      "entryId": "mcp:get_integration_guide",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_integration_guide::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-get_integration_guide",
+      "title": "[contract.mcp-get_integration_guide] cliRef command and flags exist in the live CLI help",
+      "tool": "get_integration_guide"
+    },
+    {
+      "entryId": "mcp:get_notifications",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_notifications::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-get_notifications",
+      "title": "[contract.mcp-get_notifications] tools/list declares title, schema, and annotations",
+      "tool": "get_notifications"
+    },
+    {
+      "entryId": "mcp:get_notifications",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_notifications::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "limit": "not-a-number"
+          },
+          "label": "type:limit"
+        },
+        {
+          "args": {
+            "limit": 0
+          },
+          "label": "min:limit"
+        },
+        {
+          "args": {
+            "limit": 201
+          },
+          "label": "max:limit"
+        },
+        {
+          "args": {
+            "since": 123
+          },
+          "label": "type:since"
+        },
+        {
+          "args": {
+            "target": 123
+          },
+          "label": "type:target"
+        },
+        {
+          "args": {
+            "target": "__contract_invalid_enum__"
+          },
+          "label": "enum:target"
+        }
+      ],
+      "testId": "contract.mcp-get_notifications",
+      "title": "[contract.mcp-get_notifications] schema-derived invalid inputs are refused with -32602",
+      "tool": "get_notifications"
+    },
+    {
+      "args": {},
+      "entryId": "mcp:get_notifications",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_notifications::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-get_notifications",
+      "title": "[contract.mcp-get_notifications] real read-only tools/call returns JSON",
+      "tool": "get_notifications"
+    },
+    {
+      "cliCommand": "notifications",
+      "cliFlags": [
+        "--since",
+        "--limit"
+      ],
+      "entryId": "mcp:get_notifications",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_notifications::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-get_notifications",
+      "title": "[contract.mcp-get_notifications] cliRef command and flags exist in the live CLI help",
+      "tool": "get_notifications"
+    },
+    {
+      "entryId": "mcp:get_project",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_project::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-get_project",
+      "title": "[contract.mcp-get_project] tools/list declares title, schema, and annotations",
+      "tool": "get_project"
+    },
+    {
+      "entryId": "mcp:get_project",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_project::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        }
+      ],
+      "testId": "contract.mcp-get_project",
+      "title": "[contract.mcp-get_project] schema-derived invalid inputs are refused with -32602",
+      "tool": "get_project"
+    },
+    {
+      "args": {},
+      "entryId": "mcp:get_project",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_project::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-get_project",
+      "title": "[contract.mcp-get_project] real read-only tools/call returns JSON",
+      "tool": "get_project"
+    },
+    {
+      "cliCommand": "status",
+      "cliFlags": [],
+      "entryId": "mcp:get_project",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_project::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-get_project",
+      "title": "[contract.mcp-get_project] cliRef command and flags exist in the live CLI help",
+      "tool": "get_project"
+    },
+    {
+      "entryId": "mcp:get_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_task::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-get_task",
+      "title": "[contract.mcp-get_task] tools/list declares title, schema, and annotations",
+      "tool": "get_task"
+    },
+    {
+      "entryId": "mcp:get_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_task::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {},
+          "label": "missing-required:id"
+        },
+        {
+          "args": {
+            "boardId": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:boardId"
+        },
+        {
+          "args": {
+            "boardId": "",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:boardId"
+        },
+        {
+          "args": {
+            "fields": "not-an-array",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:fields"
+        },
+        {
+          "args": {
+            "fields": [
+              123
+            ],
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "items:fields"
+        },
+        {
+          "args": {
+            "id": 123
+          },
+          "label": "type:id"
+        },
+        {
+          "args": {
+            "id": ""
+          },
+          "label": "minLength:id"
+        }
+      ],
+      "testId": "contract.mcp-get_task",
+      "title": "[contract.mcp-get_task] schema-derived invalid inputs are refused with -32602",
+      "tool": "get_task"
+    },
+    {
+      "args": {
+        "id": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:get_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_task::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-get_task",
+      "title": "[contract.mcp-get_task] real read-only tools/call returns JSON",
+      "tool": "get_task"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--get"
+      ],
+      "entryId": "mcp:get_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:get_task::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-get_task",
+      "title": "[contract.mcp-get_task] cliRef command and flags exist in the live CLI help",
+      "tool": "get_task"
+    },
+    {
+      "entryId": "mcp:list_agents",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_agents::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-list_agents",
+      "title": "[contract.mcp-list_agents] tools/list declares title, schema, and annotations",
+      "tool": "list_agents"
+    },
+    {
+      "entryId": "mcp:list_agents",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_agents::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        }
+      ],
+      "testId": "contract.mcp-list_agents",
+      "title": "[contract.mcp-list_agents] schema-derived invalid inputs are refused with -32602",
+      "tool": "list_agents"
+    },
+    {
+      "args": {},
+      "entryId": "mcp:list_agents",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_agents::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-list_agents",
+      "title": "[contract.mcp-list_agents] real read-only tools/call returns JSON",
+      "tool": "list_agents"
+    },
+    {
+      "cliCommand": "agents list",
+      "cliFlags": [],
+      "entryId": "mcp:list_agents",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_agents::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-list_agents",
+      "title": "[contract.mcp-list_agents] cliRef command and flags exist in the live CLI help",
+      "tool": "list_agents"
+    },
+    {
+      "entryId": "mcp:list_boards",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_boards::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-list_boards",
+      "title": "[contract.mcp-list_boards] tools/list declares title, schema, and annotations",
+      "tool": "list_boards"
+    },
+    {
+      "entryId": "mcp:list_boards",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_boards::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        }
+      ],
+      "testId": "contract.mcp-list_boards",
+      "title": "[contract.mcp-list_boards] schema-derived invalid inputs are refused with -32602",
+      "tool": "list_boards"
+    },
+    {
+      "args": {},
+      "entryId": "mcp:list_boards",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_boards::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-list_boards",
+      "title": "[contract.mcp-list_boards] real read-only tools/call returns JSON",
+      "tool": "list_boards"
+    },
+    {
+      "cliCommand": "status",
+      "cliFlags": [],
+      "entryId": "mcp:list_boards",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_boards::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-list_boards",
+      "title": "[contract.mcp-list_boards] cliRef command and flags exist in the live CLI help",
+      "tool": "list_boards"
+    },
+    {
+      "entryId": "mcp:list_tasks",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_tasks::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-list_tasks",
+      "title": "[contract.mcp-list_tasks] tools/list declares title, schema, and annotations",
+      "tool": "list_tasks"
+    },
+    {
+      "entryId": "mcp:list_tasks",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_tasks::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "assignee": 123
+          },
+          "label": "type:assignee"
+        },
+        {
+          "args": {
+            "boardId": 123
+          },
+          "label": "type:boardId"
+        },
+        {
+          "args": {
+            "boardId": ""
+          },
+          "label": "minLength:boardId"
+        },
+        {
+          "args": {
+            "children": "not-a-boolean"
+          },
+          "label": "type:children"
+        },
+        {
+          "args": {
+            "fields": "not-an-array"
+          },
+          "label": "type:fields"
+        },
+        {
+          "args": {
+            "fields": [
+              123
+            ]
+          },
+          "label": "items:fields"
+        },
+        {
+          "args": {
+            "limit": "not-a-number"
+          },
+          "label": "type:limit"
+        },
+        {
+          "args": {
+            "limit": -1
+          },
+          "label": "min:limit"
+        },
+        {
+          "args": {
+            "mine": "not-a-boolean"
+          },
+          "label": "type:mine"
+        },
+        {
+          "args": {
+            "search": 123
+          },
+          "label": "type:search"
+        },
+        {
+          "args": {
+            "search": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "label": "maxLength:search"
+        },
+        {
+          "args": {
+            "status": 123
+          },
+          "label": "type:status"
+        },
+        {
+          "args": {
+            "status": "__contract_invalid_enum__"
+          },
+          "label": "enum:status"
+        },
+        {
+          "args": {
+            "tag": "not-an-array"
+          },
+          "label": "type:tag"
+        },
+        {
+          "args": {
+            "tag": [
+              123
+            ]
+          },
+          "label": "items:tag"
+        },
+        {
+          "args": {
+            "type": 123
+          },
+          "label": "type:type"
+        },
+        {
+          "args": {
+            "type": "__contract_invalid_enum__"
+          },
+          "label": "enum:type"
+        },
+        {
+          "args": {
+            "user": 123
+          },
+          "label": "type:user"
+        }
+      ],
+      "testId": "contract.mcp-list_tasks",
+      "title": "[contract.mcp-list_tasks] schema-derived invalid inputs are refused with -32602",
+      "tool": "list_tasks"
+    },
+    {
+      "args": {},
+      "entryId": "mcp:list_tasks",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_tasks::mcp-call",
+      "kind": "mcp-call",
+      "mode": "read-only",
+      "testId": "contract.mcp-list_tasks",
+      "title": "[contract.mcp-list_tasks] real read-only tools/call returns JSON",
+      "tool": "list_tasks"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--status",
+        "--type",
+        "--user",
+        "--assignee",
+        "--mine",
+        "--tag",
+        "--search",
+        "--limit",
+        "--all",
+        "--fields",
+        "--children"
+      ],
+      "entryId": "mcp:list_tasks",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:list_tasks::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-list_tasks",
+      "title": "[contract.mcp-list_tasks] cliRef command and flags exist in the live CLI help",
+      "tool": "list_tasks"
+    },
+    {
+      "entryId": "mcp:pull",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:pull::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-pull",
+      "title": "[contract.mcp-pull] tools/list declares title, schema, and annotations",
+      "tool": "pull"
+    },
+    {
+      "entryId": "mcp:pull",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:pull::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "board": 123
+          },
+          "label": "type:board"
+        },
+        {
+          "args": {
+            "dryRun": "not-a-boolean"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "out": 123
+          },
+          "label": "type:out"
+        },
+        {
+          "args": {
+            "preferLocal": "not-a-boolean"
+          },
+          "label": "type:preferLocal"
+        },
+        {
+          "args": {
+            "preferRemote": "not-a-boolean"
+          },
+          "label": "type:preferRemote"
+        }
+      ],
+      "testId": "contract.mcp-pull",
+      "title": "[contract.mcp-pull] schema-derived invalid inputs are refused with -32602",
+      "tool": "pull"
+    },
+    {
+      "args": {
+        "dryRun": true
+      },
+      "entryId": "mcp:pull",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:pull::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-pull",
+      "title": "[contract.mcp-pull] real dry-run tools/call returns JSON",
+      "tool": "pull"
+    },
+    {
+      "cliCommand": "pull",
+      "cliFlags": [
+        "--board",
+        "--out",
+        "--prefer-remote",
+        "--prefer-local",
+        "--dry-run"
+      ],
+      "entryId": "mcp:pull",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:pull::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-pull",
+      "title": "[contract.mcp-pull] cliRef command and flags exist in the live CLI help",
+      "tool": "pull"
+    },
+    {
+      "entryId": "mcp:start_kanban",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:start_kanban::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-start_kanban",
+      "title": "[contract.mcp-start_kanban] tools/list declares title, schema, and annotations",
+      "tool": "start_kanban"
+    },
+    {
+      "entryId": "mcp:start_kanban",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:start_kanban::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "dryRun": "not-a-boolean"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "host": 123
+          },
+          "label": "type:host"
+        },
+        {
+          "args": {
+            "port": "not-a-number"
+          },
+          "label": "type:port"
+        },
+        {
+          "args": {
+            "port": 0
+          },
+          "label": "min:port"
+        },
+        {
+          "args": {
+            "port": 65536
+          },
+          "label": "max:port"
+        }
+      ],
+      "testId": "contract.mcp-start_kanban",
+      "title": "[contract.mcp-start_kanban] schema-derived invalid inputs are refused with -32602",
+      "tool": "start_kanban"
+    },
+    {
+      "args": {
+        "dryRun": true
+      },
+      "entryId": "mcp:start_kanban",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:start_kanban::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-start_kanban",
+      "title": "[contract.mcp-start_kanban] real dry-run tools/call returns JSON",
+      "tool": "start_kanban"
+    },
+    {
+      "cliCommand": "kanban",
+      "cliFlags": [
+        "--port",
+        "--host"
+      ],
+      "entryId": "mcp:start_kanban",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:start_kanban::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-start_kanban",
+      "title": "[contract.mcp-start_kanban] cliRef command and flags exist in the live CLI help",
+      "tool": "start_kanban"
+    },
+    {
+      "entryId": "mcp:steer_agent",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:steer_agent::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-steer_agent",
+      "title": "[contract.mcp-steer_agent] tools/list declares title, schema, and annotations",
+      "tool": "steer_agent"
+    },
+    {
+      "entryId": "mcp:steer_agent",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:steer_agent::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "agent": "contract-probe",
+            "text": "contract-probe"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {
+            "text": "contract-probe"
+          },
+          "label": "missing-required:agent"
+        },
+        {
+          "args": {
+            "agent": "contract-probe"
+          },
+          "label": "missing-required:text"
+        },
+        {
+          "args": {
+            "agent": 123,
+            "text": "contract-probe"
+          },
+          "label": "type:agent"
+        },
+        {
+          "args": {
+            "agent": "",
+            "text": "contract-probe"
+          },
+          "label": "minLength:agent"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "dryRun": "not-a-boolean",
+            "text": "contract-probe"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "taskId": 123,
+            "text": "contract-probe"
+          },
+          "label": "type:taskId"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "text": 123
+          },
+          "label": "type:text"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "text": ""
+          },
+          "label": "minLength:text"
+        },
+        {
+          "args": {
+            "agent": "contract-probe",
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "label": "maxLength:text"
+        }
+      ],
+      "testId": "contract.mcp-steer_agent",
+      "title": "[contract.mcp-steer_agent] schema-derived invalid inputs are refused with -32602",
+      "tool": "steer_agent"
+    },
+    {
+      "args": {
+        "agent": "contract-probe",
+        "dryRun": true,
+        "text": "contract-probe"
+      },
+      "entryId": "mcp:steer_agent",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:steer_agent::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-steer_agent",
+      "title": "[contract.mcp-steer_agent] real dry-run tools/call returns JSON",
+      "tool": "steer_agent"
+    },
+    {
+      "cliCommand": "agents chat",
+      "cliFlags": [],
+      "entryId": "mcp:steer_agent",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:steer_agent::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-steer_agent",
+      "title": "[contract.mcp-steer_agent] cliRef command and flags exist in the live CLI help",
+      "tool": "steer_agent"
+    },
+    {
+      "entryId": "mcp:update_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:update_task::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-update_task",
+      "title": "[contract.mcp-update_task] tools/list declares title, schema, and annotations",
+      "tool": "update_task"
+    },
+    {
+      "entryId": "mcp:update_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:update_task::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {},
+          "label": "missing-required:id"
+        },
+        {
+          "args": {
+            "addLinks": "not-an-array",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:addLinks"
+        },
+        {
+          "args": {
+            "addLinks": [
+              "not-an-object"
+            ],
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "items:addLinks"
+        },
+        {
+          "args": {
+            "boardId": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:boardId"
+        },
+        {
+          "args": {
+            "boardId": "",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "minLength:boardId"
+        },
+        {
+          "args": {
+            "branch": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:branch"
+        },
+        {
+          "args": {
+            "clearAttention": "not-a-boolean",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:clearAttention"
+        },
+        {
+          "args": {
+            "clearLinks": "not-a-boolean",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:clearLinks"
+        },
+        {
+          "args": {
+            "comment": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:comment"
+        },
+        {
+          "args": {
+            "commitMessage": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:commitMessage"
+        },
+        {
+          "args": {
+            "description": 123,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:description"
+        },
+        {
+          "args": {
+            "dryRun": "not-a-boolean",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "fields": "not-an-array",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:fields"
+        },
+        {
+          "args": {
+            "fields": [
+              123
+            ],
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "items:fields"
+        },
+        {
+          "args": {
+            "id": 123
+          },
+          "label": "type:id"
+        },
+        {
+          "args": {
+            "id": ""
+          },
+          "label": "minLength:id"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "links": "not-an-array"
+          },
+          "label": "type:links"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "links": [
+              "not-an-object"
+            ]
+          },
+          "label": "items:links"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "parent": 123
+          },
+          "label": "type:parent"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "removeLinks": "not-an-array"
+          },
+          "label": "type:removeLinks"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "removeLinks": [
+              "not-an-object"
+            ]
+          },
+          "label": "items:removeLinks"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "setAttention": "not-a-boolean"
+          },
+          "label": "type:setAttention"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "setVerify": 123
+          },
+          "label": "type:setVerify"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "setVerify": "__contract_invalid_enum__"
+          },
+          "label": "enum:setVerify"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "status": 123
+          },
+          "label": "type:status"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "status": "__contract_invalid_enum__"
+          },
+          "label": "enum:status"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "title": 123
+          },
+          "label": "type:title"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "title": ""
+          },
+          "label": "minLength:title"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "verifyReason": 123
+          },
+          "label": "type:verifyReason"
+        }
+      ],
+      "testId": "contract.mcp-update_task",
+      "title": "[contract.mcp-update_task] schema-derived invalid inputs are refused with -32602",
+      "tool": "update_task"
+    },
+    {
+      "args": {
+        "dryRun": true,
+        "id": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:update_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:update_task::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-update_task",
+      "title": "[contract.mcp-update_task] real dry-run tools/call returns JSON",
+      "tool": "update_task"
+    },
+    {
+      "cliCommand": "tasks",
+      "cliFlags": [
+        "--edit",
+        "--set-status",
+        "--title",
+        "--description",
+        "--branch",
+        "--comment",
+        "--commit-message",
+        "--set-verify",
+        "--verify-reason",
+        "--set-attention",
+        "--clear-attention",
+        "--set-parent",
+        "--no-parent",
+        "--relates",
+        "--blocks",
+        "--unrelates",
+        "--unblocks",
+        "--fields"
+      ],
+      "entryId": "mcp:update_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:update_task::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-update_task",
+      "title": "[contract.mcp-update_task] cliRef command and flags exist in the live CLI help",
+      "tool": "update_task"
+    },
+    {
+      "entryId": "mcp:verify_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:verify_task::mcp-tools-list",
+      "kind": "mcp-tools-list",
+      "testId": "contract.mcp-verify_task",
+      "title": "[contract.mcp-verify_task] tools/list declares title, schema, and annotations",
+      "tool": "verify_task"
+    },
+    {
+      "entryId": "mcp:verify_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:verify_task::mcp-invalid-args",
+      "kind": "mcp-invalid-args",
+      "probes": [
+        {
+          "args": {
+            "__contractUnknownField": true,
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "unknown-field"
+        },
+        {
+          "args": {},
+          "label": "missing-required:id"
+        },
+        {
+          "args": {
+            "dryRun": "not-a-boolean",
+            "id": "00000000000000000000000000000000"
+          },
+          "label": "type:dryRun"
+        },
+        {
+          "args": {
+            "id": 123
+          },
+          "label": "type:id"
+        },
+        {
+          "args": {
+            "id": ""
+          },
+          "label": "minLength:id"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "timeoutMs": "not-a-number"
+          },
+          "label": "type:timeoutMs"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "timeoutMs": 999
+          },
+          "label": "min:timeoutMs"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "timeoutMs": 300001
+          },
+          "label": "max:timeoutMs"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "url": 123
+          },
+          "label": "type:url"
+        },
+        {
+          "args": {
+            "id": "00000000000000000000000000000000",
+            "url": "not-a-uri"
+          },
+          "label": "format:url"
+        }
+      ],
+      "testId": "contract.mcp-verify_task",
+      "title": "[contract.mcp-verify_task] schema-derived invalid inputs are refused with -32602",
+      "tool": "verify_task"
+    },
+    {
+      "args": {
+        "dryRun": true,
+        "id": "00000000000000000000000000000000"
+      },
+      "entryId": "mcp:verify_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:verify_task::mcp-call",
+      "kind": "mcp-call",
+      "mode": "dry-run",
+      "testId": "contract.mcp-verify_task",
+      "title": "[contract.mcp-verify_task] real dry-run tools/call returns JSON",
+      "tool": "verify_task"
+    },
+    {
+      "cliCommand": "verify",
+      "cliFlags": [
+        "--json",
+        "--url",
+        "--timeout"
+      ],
+      "entryId": "mcp:verify_task",
+      "file": "contract-mcp.generated.test.ts",
+      "id": "mcp:verify_task::mcp-cli-ref",
+      "kind": "mcp-cli-ref",
+      "testId": "contract.mcp-verify_task",
+      "title": "[contract.mcp-verify_task] cliRef command and flags exist in the live CLI help",
+      "tool": "verify_task"
+    }
+  ],
+  "counts": {
+    "contract-cli-args-a.generated.test.ts": 30,
+    "contract-cli-args-b.generated.test.ts": 29,
+    "contract-cli-behavior.generated.test.ts": 12,
+    "contract-cli-help-a.generated.test.ts": 18,
+    "contract-cli-help-b.generated.test.ts": 17,
+    "contract-cli-stateful.generated.test.ts": 3,
+    "contract-mcp.generated.test.ts": 73
+  },
+  "files": [
+    "contract-cli-help-a.generated.test.ts",
+    "contract-cli-help-b.generated.test.ts",
+    "contract-cli-args-a.generated.test.ts",
+    "contract-cli-args-b.generated.test.ts",
+    "contract-cli-behavior.generated.test.ts",
+    "contract-cli-stateful.generated.test.ts",
+    "contract-mcp.generated.test.ts"
+  ],
+  "generator": "scripts/generate-cli-mcp-ledger.mjs",
+  "ledger": "docs/contracts/cli-mcp-ledger.json",
+  "schemaVersion": 1
+}

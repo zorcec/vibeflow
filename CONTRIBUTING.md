@@ -78,7 +78,9 @@ behavioral suites and checks must pass before a change is committed:
 | `pnpm run lint:symbols` | ESLint over `packages/*/src/**` |
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
 | `pnpm run test:integration` | integration (verify flow across a temp project) |
-| `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) |
+| `pnpm run test:e2e` | end-to-end (CLI spawned as a child process, including the generated contract specs) |
+| `pnpm run test:contract` | generated CLI/MCP contract specs only (real spawned CLI + stdio MCP) |
+| `pnpm run contract:check` | contract ledger drift + coverage guard (fast, also in `.husky/pre-push`) |
 | `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |
 
@@ -86,7 +88,28 @@ behavioral suites and checks must pass before a change is committed:
 you. Integration, e2e and browser are not in the pre-commit hook — the
 browser suite needs a browser a contributor may not have installed, so it
 stays a documented step rather than a hook that fails locally. The
-pre-push hook runs the affected behavioral suites (`scripts/affected-suites.mjs`).
+pre-push hook runs `scripts/check-contract-coverage.mjs` and then the affected
+behavioral suites (`scripts/affected-suites.mjs`).
+
+### CLI/MCP contract coverage
+
+The public CLI commands and local MCP tools are tracked in a generated ledger
+(`docs/contracts/cli-mcp-ledger.json`) derived from the command tree, the
+operation registry, the MCP manifest/declarations, the tool catalog, the v0
+contract and the exit codes. The generated specs under
+`packages/cli/tests/e2e/contract-*.generated.test.ts` exercise every ledger
+entry against real child processes and the real stdio MCP server. After
+changing a command, flag, MCP tool, schema or intentional exception, run:
+
+```bash
+node scripts/generate-cli-mcp-ledger.mjs
+node scripts/check-contract-coverage.mjs
+pnpm run build
+pnpm run test:contract
+```
+
+See [`docs/contracts/README.md`](docs/contracts/README.md) for the ledger schema
+and the generated case matrix.
 
 ## Pull request checklist
 
