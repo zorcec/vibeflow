@@ -434,7 +434,7 @@ describe("Kanban board", () => {
     expect(addBtnCount).toBe(5);
   });
 
-  it("clicking '+' on the Todo column opens the detail panel with status 'To Do'", async () => {
+  it("[kanban-board.add-card-from-column] clicking '+' on the Todo column opens the detail panel with status 'To Do'", async () => {
     await openAddTask(page, "todo");
 
     // Detail panel opens
@@ -2279,7 +2279,7 @@ describe("Kanban board", () => {
   });
 
   // ── Drag-drop between columns ─────────────────────────────────────────────
-  it("dragging a task card from todo to done changes its status", async () => {
+  it("[kanban-board.drag-changes-status] dragging a task card from todo to done changes its status", async () => {
     // Drags use the real pointer, so the geometry under the cursor matters: the board
     // reserves the detail panel's width while it is open, and an earlier test can leave
     // it open. The panel no longer closes on a card mousedown (69572df1), so set the
@@ -2989,7 +2989,7 @@ describe("Kanban board", () => {
   });
 
   // ── Delete confirmation with children ─────────────────────────────────────
-  it("delete dialog offers recursive delete that removes the whole subtree", async () => {
+  it("[task-panel.delete-a-task-or-its-subtree] delete dialog offers recursive delete that removes the whole subtree", async () => {
     const post = async (title: string, parentId?: string) => {
       const r = await fetch(API, {
         method: "POST",
