@@ -63,6 +63,10 @@ import {
   shouldShowWhatsNew,
   type ChangelogSection,
 } from "./whats-new.js";
+import {
+  legacyToV2Href,
+  reportKanbanDesignSwitch,
+} from "./design-switch.js";
 
 // SAFETY: __SAAS_MODE__ is injected by the CLI build to switch UI behavior.
 const SAAS_MODE =
@@ -91,6 +95,45 @@ const CURRENT_USER_ID =
   (window as unknown as { __VIBEFLOW_USER__?: string }).__VIBEFLOW_USER__ ||
   "local-viewer";
 
+function LegacyDesignSwitchBanner({ href }: { href: string }) {
+  const [dismissed, setDismissed] = React.useState(false);
+  if (dismissed) return null;
+  return (
+    <div
+      id="design-switch-banner"
+      className="kb-design-switch-banner"
+      role="region"
+      aria-label="New board design"
+    >
+      <div className="kb-design-switch-banner-text">
+        <strong className="kb-design-switch-banner-title">
+          New board design available
+        </strong>
+        <span className="kb-design-switch-banner-copy">
+          Try the redesigned board with a cleaner layout.
+        </span>
+      </div>
+      <a
+        id="design-switch-banner-link"
+        className="kb-design-switch-banner-link"
+        href={href}
+        onClick={() => reportKanbanDesignSwitch("legacy", "v2")}
+      >
+        Try the new board
+      </a>
+      <button
+        id="design-switch-banner-dismiss"
+        type="button"
+        className="kb-design-switch-banner-dismiss"
+        aria-label="Dismiss new board notice"
+        title="Dismiss"
+        onClick={() => setDismissed(true)}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
 
 function OnlineModeOverlay({ onClose }: { onClose?: () => void }) {
   return (
@@ -1965,6 +2008,19 @@ function BoardApp() {
     setStreamChat(null);
   }, [chatTransport]);
 
+  const currentLegacyPath =
+    panelState.open && panelState.task
+      ? taskPanelUrl(panelState.task.id, panelState.tab)
+      : typeof window !== "undefined" &&
+          parseKanbanDeepLink(window.location.pathname)
+        ? window.location.pathname
+        : "/kanban";
+  const v2BoardHref = legacyToV2Href(
+    currentLegacyPath,
+    typeof window !== "undefined" ? window.location.search : "",
+    typeof window !== "undefined" ? window.location.hash : "",
+  );
+
   return (
     <>
       {SAAS_MODE && !overlayDismissed && (
@@ -2013,6 +2069,8 @@ function BoardApp() {
           </>
         }
       />
+
+      <LegacyDesignSwitchBanner href={v2BoardHref} />
 
       <FilterBar
         onRemoveTagFromAll={handleRemoveTagFromAll}
