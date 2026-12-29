@@ -96,7 +96,7 @@ describe("Kanban board", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("[task-panel.delete-a-task-or-its-subtree] delete dialog offers recursive delete that removes the whole subtree", async () => {
+  it("delete dialog offers recursive delete that removes the whole subtree", async () => {
     const post = async (title: string, parentId?: string) => {
       const r = await fetch(API, {
         method: "POST",

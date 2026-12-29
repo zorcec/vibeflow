@@ -94,7 +94,7 @@ describe("Kanban board", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("[kanban-board.add-card-from-column] clicking '+' on the Todo column opens the detail panel with status 'To Do'", async () => {
+  it("clicking '+' on the Todo column opens the detail panel with status 'To Do'", async () => {
     await openAddTask(page, "todo");
 
     // Detail panel opens

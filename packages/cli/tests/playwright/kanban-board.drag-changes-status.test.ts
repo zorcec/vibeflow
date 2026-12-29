@@ -147,7 +147,7 @@ describe("Kanban board", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("[kanban-board.drag-changes-status] dragging a task card from todo to done changes its status", async () => {
+  it("dragging a task card from todo to done changes its status", async () => {
     // Drags use the real pointer, so the geometry under the cursor matters: the board
     // reserves the detail panel's width while it is open, and an earlier test can leave
     // it open. The panel no longer closes on a card mousedown (69572df1), so set the

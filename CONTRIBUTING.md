@@ -91,6 +91,10 @@ stays a documented step rather than a hook that fails locally. The
 pre-push hook runs `scripts/check-contract-coverage.mjs` and then the affected
 behavioral suites (`scripts/affected-suites.mjs`).
 
+Browser specs live in `packages/cli/tests/playwright/` and link to feature IDs
+by path: the file is named `<feature-id>.test.ts`, and its test titles carry no
+`[feature-id]` prefix.
+
 ### CLI/MCP contract coverage
 
 The public CLI commands and local MCP tools are tracked in a generated ledger

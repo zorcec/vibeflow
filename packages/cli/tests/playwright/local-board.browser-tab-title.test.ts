@@ -144,7 +144,7 @@ describe("board browser-tab title (local)", () => {
     rmSync(devTempDir, { recursive: true, force: true });
   });
 
-  it("[local-board.browser-tab-title] /kanban and /v2/kanban take the resolved /api/project name (trimmed, first letter uppercased)", async () => {
+  it("/kanban and /v2/kanban take the resolved /api/project name (trimmed, first letter uppercased)", async () => {
     for (const route of ROUTES) {
       const page = await context.newPage();
       try {
@@ -161,7 +161,7 @@ describe("board browser-tab title (local)", () => {
     }
   }, 60_000);
 
-  it("[local-board.browser-tab-title] /kanban and /v2/kanban keep the static shell title while /api/project is pending, then update", async () => {
+  it("/kanban and /v2/kanban keep the static shell title while /api/project is pending, then update", async () => {
     for (const route of ROUTES) {
       const page = await context.newPage();
       try {
@@ -190,7 +190,7 @@ describe("board browser-tab title (local)", () => {
     }
   }, 60_000);
 
-  it("[local-board.browser-tab-title] /kanban and /v2/kanban keep the static shell title when /api/project fails or returns no name", async () => {
+  it("/kanban and /v2/kanban keep the static shell title when /api/project fails or returns no name", async () => {
     for (const route of ROUTES) {
       for (const outcome of [
         {
@@ -224,7 +224,7 @@ describe("board browser-tab title (local)", () => {
     }
   }, 60_000);
 
-  it("[local-board.browser-tab-title] /kanban and /v2/kanban dev shells fall back to the dev static title and append (dev) after resolution", async () => {
+  it("/kanban and /v2/kanban dev shells fall back to the dev static title and append (dev) after resolution", async () => {
     for (const route of ROUTES) {
       // The served shell itself carries the dev static title before JS runs.
       const shell = await (await fetch(`${devBase}${route.path}`)).text();

@@ -87,7 +87,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
   });
 
   // ── Annotation mode ─────────────────────────────────────────────────────
-  it("[overlay.annotate-a-component] Alt+A enables annotation mode (adds class to body)", async () => {
+  it("Alt+A enables annotation mode (adds class to body)", async () => {
     await page.keyboard.press("Alt+a");
     const active = await page.evaluate(() =>
       document.body.classList.contains("vibeflow-overlay-active"),
