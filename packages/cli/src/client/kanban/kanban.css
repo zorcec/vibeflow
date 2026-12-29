@@ -197,3 +197,90 @@
   filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.55));
  }
 }
+
+/* ── Classic/v2 design switch banner (local /kanban) ──
+   A compact in-flow strip under the header; it takes its own height in the
+   column flex layout and never overlays lanes or the panel. Colours come from
+   the shared semantic --t-* tier so every board theme stays legible. */
+.kb-design-switch-banner {
+ flex: 0 0 auto;
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ min-height: 36px;
+ padding: 6px 12px;
+ background: var(--t-accent-soft-bg);
+ border-bottom: 1px solid var(--t-accent-soft-border);
+ color: var(--t-text);
+ font-size: 12px;
+ line-height: 1.4;
+}
+.kb-design-switch-banner-text {
+ display: flex;
+ flex: 1 1 auto;
+ flex-wrap: wrap;
+ align-items: baseline;
+ gap: 2px 8px;
+ min-width: 0;
+}
+.kb-design-switch-banner-title {
+ flex: none;
+ font-weight: 600;
+ color: var(--t-text);
+}
+.kb-design-switch-banner-copy {
+ min-width: 0;
+ color: var(--t-text-muted);
+}
+.kb-design-switch-banner-link {
+ flex: none;
+ padding: 3px 6px;
+ border-radius: 6px;
+ color: var(--t-accent);
+ font-weight: 600;
+ text-decoration: none;
+ white-space: nowrap;
+}
+.kb-design-switch-banner-link:hover {
+ text-decoration: underline;
+}
+.kb-design-switch-banner-link:focus-visible {
+ outline: 2px solid var(--t-accent);
+ outline-offset: 2px;
+}
+.kb-design-switch-banner-dismiss {
+ flex: none;
+ width: 24px;
+ height: 24px;
+ padding: 0;
+ border: 0;
+ border-radius: 6px;
+ background: transparent;
+ color: var(--t-text-muted);
+ font: inherit;
+ font-size: 16px;
+ line-height: 1;
+ cursor: pointer;
+}
+.kb-design-switch-banner-dismiss:hover {
+ background: var(--t-hover);
+ color: var(--t-text);
+}
+.kb-design-switch-banner-dismiss:focus-visible {
+ outline: 2px solid var(--t-accent);
+ outline-offset: 2px;
+}
+@media (max-width: 767px) {
+ .kb-design-switch-banner {
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 10px;
+ }
+ .kb-design-switch-banner-copy {
+  display: none;
+ }
+ .kb-design-switch-banner-dismiss {
+  width: 30px;
+  height: 30px;
+ }
+}

@@ -157,6 +157,7 @@ import {
   registerClientErrorRoute,
   reportCliError,
 } from "./cli-error-report.js";
+import { registerClientKanbanSwitchRoute } from "./kanban-switch-telemetry.js";
 import type { FSWatcher } from "chokidar";
 
 /** Validates task IDs to prevent path traversal attacks. Task IDs are hex strings:
@@ -2960,6 +2961,8 @@ async function serveApiOnly(
   // Ticket 5087f5e3: browser error forwarding (flag-gated, 204 when off).
   // Registered for online AND offline — the board is served in both.
   registerClientErrorRoute(app);
+  // Kanban design switch forwarding (same existing telemetry flag/opt-out).
+  registerClientKanbanSwitchRoute(app);
   const serveUrls = resolveServeUrls(options.host ?? "localhost", options.port);
   registerInjectPage(
     app,
@@ -3287,6 +3290,7 @@ li{margin:8px 0}</style></head>
   registerInjectPage(app, serveUrls);
   // Ticket 5087f5e3: browser error forwarding (flag-gated, 204 when off).
   registerClientErrorRoute(app);
+  registerClientKanbanSwitchRoute(app);
 
   // ── File watcher ─────────────────────────────────────────────────────────
   let watcher: FSWatcher | null = null;

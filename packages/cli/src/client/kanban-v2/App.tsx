@@ -43,7 +43,7 @@ import type {
   V2User,
 } from "@vibeflow-tools/ui/v2/kanban";
 import { V2KanbanApp } from "@vibeflow-tools/ui/v2/kanban";
-import { ScrollText, Users } from "lucide-react";
+import { ArrowLeft, ScrollText, Users } from "lucide-react";
 import { api } from "../kanban/api.js";
 import {
   ThemeSwitcher,
@@ -75,6 +75,10 @@ import {
   parseV2DeepLink,
   v2TaskPanelUrl,
 } from "./deep-link.js";
+import {
+  reportKanbanDesignSwitch,
+  v2ToLegacyHref,
+} from "../kanban/design-switch.js";
 
 // SAFETY: server-injected globals (same contract as the v1 board).
 const CLI_VERSION =
@@ -1004,8 +1008,48 @@ export function App() {
     [loadTasks],
   );
 
+  const classicBoardHref = v2ToLegacyHref(
+    typeof window !== "undefined" ? window.location.pathname : V2_BOARD_PATH,
+    typeof window !== "undefined" ? window.location.search : "",
+    typeof window !== "undefined" ? window.location.hash : "",
+  );
+  const handleClassicBoardClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+  ) => {
+    reportKanbanDesignSwitch("v2", "legacy");
+    const fresh = v2ToLegacyHref(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+    );
+    const modified =
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0;
+    if (
+      !modified &&
+      fresh !== event.currentTarget.getAttribute("href")
+    ) {
+      event.preventDefault();
+      window.location.assign(fresh);
+    }
+  };
+
   const headerActions = (
     <>
+      <a
+        id="back-to-classic"
+        className="v2-btn v2-btn-secondary v2-btn-sm v2-hdr-btn v2-design-switch-link"
+        href={classicBoardHref}
+        aria-label="Back to classic board"
+        title="Back to classic board"
+        onClick={handleClassicBoardClick}
+      >
+        <ArrowLeft aria-hidden="true" className="v2-ic v2-ic-sm" />
+        <span className="v2-hdr-label">Back to classic</span>
+      </a>
       {frontDoor ? (
         <AgentFrontDoorChip
           agent={frontDoor}

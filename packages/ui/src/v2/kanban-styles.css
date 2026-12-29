@@ -2344,3 +2344,15 @@ body.v2-host-body #agent-stream-refusal {
     font-size: 9.5px;
   }
 }
+
+/* ---------- Classic/v2 design switch link ---------- */
+.v2-design-switch-link {
+  flex: none;
+  color: var(--v2-text);
+  text-decoration: none;
+}
+.v2-design-switch-link:hover,
+.v2-design-switch-link:visited {
+  color: var(--v2-text);
+  text-decoration: none;
+}
