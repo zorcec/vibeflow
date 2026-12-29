@@ -148,4 +148,73 @@ describe("Kanban board", () => {
       { timeout: 10_000 },
     );
   });
+
+  it("changing a parent to done carries its children to done", async () => {
+    const post = async (title: string, parentId?: string) => {
+      const r = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          status: "todo",
+          selector: "/",
+          ...(parentId
+            ? { links: [{ taskId: parentId, type: "parent" }] }
+            : {}),
+        }),
+      });
+      const data = (await r.json()) as { task: { id: string } };
+      return data.task.id;
+    };
+    const stamp = Date.now();
+    const parentTitle = `Cascade parent ${stamp}`;
+    const childTitle = `Cascade child ${stamp}`;
+    const parentId = await post(parentTitle);
+    const childId = await post(childTitle, parentId);
+    await waitForTaskOnBoard(page, parentTitle);
+    await waitForTaskOnBoard(page, childTitle);
+
+    await openTaskByTitle(page, parentTitle);
+    await page.waitForSelector("#detail-panel.open");
+    await page.click('button[data-status="done"]');
+
+    await page.waitForFunction(
+      (pId) => {
+        const doneCards = document.querySelectorAll(
+          '[data-column-id="done"] article[data-task-id]',
+        );
+        return [...doneCards].some(
+          (c) => c.getAttribute("data-task-id") === pId,
+        );
+      },
+      parentId,
+      { timeout: 10_000 },
+    );
+
+    await expect
+      .poll(
+        async () => {
+          const res = await fetch(`${API}/${childId}`);
+          const data = (await res.json()) as { status?: string };
+          return data.status;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("done");
+
+    await page.reload();
+    await page.waitForSelector("#kanban-board");
+    await page.waitForFunction(
+      (pId) => {
+        const doneCards = document.querySelectorAll(
+          '[data-column-id="done"] article[data-task-id]',
+        );
+        return [...doneCards].some(
+          (c) => c.getAttribute("data-task-id") === pId,
+        );
+      },
+      parentId,
+      { timeout: 10_000 },
+    );
+  });
 });
