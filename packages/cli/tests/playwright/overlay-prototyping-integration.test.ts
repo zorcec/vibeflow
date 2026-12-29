@@ -223,7 +223,7 @@ export const Fragment = R.Fragment;
   });
 
   // ── Phase 1: Before overlay injection ────────────────────────────────────
-  it("real VariantDevToolbar button is visible before overlay injection", async () => {
+  it("[overlay-verify.prototyping-toolbar] real VariantDevToolbar button is visible before overlay injection", async () => {
     const visible = await page.evaluate(() => {
       const btn = document.querySelector('[aria-label="Toggle variant dev toolbar"]') as HTMLElement;
       if (!btn) return false;
@@ -249,7 +249,7 @@ export const Fragment = R.Fragment;
   });
 
   // ── Phase 2: Inject overlay (simulating bookmarklet) ─────────────────────
-  it("overlay injects successfully after page load", async () => {
+  it("[overlay-verify.prototyping-toolbar] overlay injects successfully after page load", async () => {
     const overlayScript = getOverlayScript(API_PORT);
     await page.evaluate((script) => {
       const s = document.createElement("script");
@@ -341,7 +341,7 @@ export const Fragment = R.Fragment;
     expect(menuItems).toContain("Hide Vibeflow");
   });
 
-  it("clicking 'Prototyping' opens the variant panel via __vf_prototyping API", async () => {
+  it("[overlay-verify.prototyping-toolbar] clicking 'Prototyping' opens the variant panel via __vf_prototyping API", async () => {
     // Close any open menu first
     await page.mouse.click(10, 10);
     await page.waitForTimeout(100);

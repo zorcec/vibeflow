@@ -299,7 +299,7 @@ describe("Tier 2b — Vite unbundled source pointer (React 18+ _debugStack)", ()
     expect(result?.col).toBe(5);
   });
 
-  it("annotating #checkout-btn saves file/line from Vite _debugStack (Tier 2b)", async () => {
+  it("[overlay-verify.source-pointers] annotating #checkout-btn saves file/line from Vite _debugStack (Tier 2b)", async () => {
     await page.click("#checkout-btn", { button: "right" });
     expect(await shadowExists(page, ".vibeflow-context-menu")).toBe(true);
 

@@ -90,7 +90,7 @@ describe("#5c follower filter preview", () => {
     return last;
   }
 
-  it("the config file narrows delivery and the preview reports the server's own counts", async () => {
+  it("[agents-team.agent-notification-filter] the config file narrows delivery and the preview reports the server's own counts", async () => {
     const taskId = createTask(tempDir, {
       title: "Filter preview target",
       description: "seeded by agent-filter-preview.test.ts",

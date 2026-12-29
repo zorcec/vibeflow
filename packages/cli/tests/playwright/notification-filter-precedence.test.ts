@@ -183,7 +183,7 @@ describe("notification filter precedence", () => {
     else process.env.VIBEFLOW_EVENTS = savedEvents;
   });
 
-  it("resolves file > board, flag > both, and keeps the file when the board is cleared", async () => {
+  it("[agents-team.notification-filter-precedence] resolves file > board, flag > both, and keeps the file when the board is cleared", async () => {
     // ── 1. File beats the board on `type`; the board still supplies `taskId`.
     const firstHome = newHome("home-file");
     const first = spawnFollower([], firstHome);

@@ -245,7 +245,7 @@ afterAll(async () => {
 
 describe("verify --pixels (real browser, real evidence)", () => {
   it(
-    "bootstraps the pixel baseline on the first --pixels run",
+    "[overlay-verify.pixel-diff] bootstraps the pixel baseline on the first --pixels run",
     async () => {
       const result = await runCliJson(["verify", taskId, "--pixels", "--json"]);
       expect(result.taskId).toBe(taskId);
@@ -268,7 +268,7 @@ describe("verify --pixels (real browser, real evidence)", () => {
   );
 
   it(
-    "reports a small delta when nothing visible changed",
+    "[overlay-verify.pixel-diff] reports a small delta when nothing visible changed",
     async () => {
       const result = await runCliJson(["verify", taskId, "--pixels", "--json"]);
       expect(result.ok).toBe(true);
@@ -284,7 +284,7 @@ describe("verify --pixels (real browser, real evidence)", () => {
   );
 
   it(
-    "fails a --min-pixel-delta demand on the unchanged board",
+    "[overlay-verify.pixel-diff] fails a --min-pixel-delta demand on the unchanged board",
     async () => {
       // Default threshold 0 never fails on its own (proven by the runs
       // above: ok true). A positive demand fails when nothing visible changed.

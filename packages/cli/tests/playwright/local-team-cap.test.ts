@@ -64,7 +64,7 @@ describe("local team cap", () => {
     rmSync(cliHome, { recursive: true, force: true });
   });
 
-  it("refuses a third agent from the CLI and the route, and keeps both rows with the online-board line", async () => {
+  it("[agents-team.local-team-cap] refuses a third agent from the CLI and the route, and keeps both rows with the online-board line", async () => {
     // 1. The CLI refuses the third add and names the cap and the way out.
     const cli = await spawnCliIsolated(
       ["agents", "add", "--name", "Carol", "--json"],

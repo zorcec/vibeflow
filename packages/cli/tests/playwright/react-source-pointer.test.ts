@@ -285,7 +285,7 @@ describe("React source pointer — line numbers persisted in task files", () => 
     expect(result?.col).toBe(7);
   });
 
-  it("annotating #submit-btn via right-click saves file/line/col/component in the task", async () => {
+  it("[overlay-verify.source-pointers] annotating #submit-btn via right-click saves file/line/col/component in the task", async () => {
     // Right-click to open context menu
     await page.click("#submit-btn", { button: "right" });
     expect(await shadowExists(page, ".vibeflow-context-menu")).toBe(true);

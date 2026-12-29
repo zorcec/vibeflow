@@ -156,7 +156,7 @@ describe("kanban child-popover anchoring (CLI)", () => {
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("a 30-child popover opens adjacent to its chip, inside the viewport", async () => {
+  it("[board-ui.child-popover] a 30-child popover opens adjacent to its chip, inside the viewport", async () => {
     const { chip, pop, viewport } = await hoverChip(bigParentId);
     // Adjacent: 6px margin below the chip, or flipped just above it.
     const belowGap = pop.top - chip.bottom;

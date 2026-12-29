@@ -123,7 +123,7 @@ describe("settings → theme: staged, committed, persisted (CLI)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("stages a preview, rewinds it on Cancel, and never stores the choice", async () => {
+  it("[board-ui.theme-preview] stages a preview, rewinds it on Cancel, and never stores the choice", async () => {
     expect(await currentTheme()).toBeNull();
     expect(await storedTheme()).toBeNull();
 
@@ -163,7 +163,7 @@ describe("settings → theme: staged, committed, persisted (CLI)", () => {
     await dismissSettings("#settings-cancel");
   }, 60_000);
 
-  it("Apply commits the staged theme and it survives a reload", async () => {
+  it("[board-ui.theme-preview] Apply commits the staged theme and it survives a reload", async () => {
     await openThemeTab();
     await page.locator('[data-theme-option="dracula"]').click();
     await expect.poll(currentTheme, { timeout: 5_000 }).toBe("dracula");

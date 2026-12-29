@@ -131,7 +131,7 @@ describe("#5b send-to-agent button", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("picks the live roster target, sends ONE addressed comment, and empties once the writer leaves", async () => {
+  it("[agents-team.send-task-to-agent] picks the live roster target, sends ONE addressed comment, and empties once the writer leaves", async () => {
     await openTaskByTitle(page, "Send button target");
 
     // The panel-header twin of the card's button (same shared component).

@@ -297,7 +297,7 @@ describe("Overlay hostile-host-CSS zero-visual-change guard (P7.3)", () => {
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders pixel-identical shadow paint on clean and hostile hosts", async () => {
+  it("[overlay.looks-right-on-any-host-page] renders pixel-identical shadow paint on clean and hostile hosts", async () => {
     const neutral = await context.newPage();
     let clip: Region;
     let neutralShot: Buffer;
@@ -326,7 +326,7 @@ describe("Overlay hostile-host-CSS zero-visual-change guard (P7.3)", () => {
     }
   });
 
-  it("outer !important element rules do not win inside the shadow root", async () => {
+  it("[overlay.looks-right-on-any-host-page] outer !important element rules do not win inside the shadow root", async () => {
     const page = await context.newPage();
     try {
       await page.goto(`http://localhost:${HOSTILE_PORT}/index.html`, {

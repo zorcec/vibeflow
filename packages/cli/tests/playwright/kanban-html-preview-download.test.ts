@@ -119,7 +119,7 @@ describe("html attachment: in-modal sandboxed preview + named download", () => {
     rmSync(uploadDir, { recursive: true, force: true });
   });
 
-  it("previews in a fully sandboxed iframe and downloads with the real name and bytes", async () => {
+  it("[task-panel.files-attach-preview-and-delete] previews in a fully sandboxed iframe and downloads with the real name and bytes", async () => {
     // Preview: the file NAME opens the modal (not a new tab).
     await page.locator(`#dp-files-pane [title="${FILE_NAME}"]`).first().click();
     await page.waitForSelector("#file-preview-modal", { timeout: 10_000 });

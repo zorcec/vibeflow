@@ -171,7 +171,7 @@ describe("Overlay token isolation on :host (P7.1)", () => {
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders identical pixels inside the shadow root on neutral and hostile hosts", async () => {
+  it("[overlay.looks-right-on-any-host-page] renders identical pixels inside the shadow root on neutral and hostile hosts", async () => {
     const neutral = await context.newPage();
     try {
       await neutral.goto(`http://localhost:${NEUTRAL_PORT}/index.html`, {

@@ -162,7 +162,7 @@ describe("kanban child-popover visible rows (CLI)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders every child and scrolls inside the list — no +N more", async () => {
+  it("[board-ui.child-popover] renders every child and scrolls inside the list — no +N more", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
     const guard: ErrorGuard = guardPage(page);
     try {

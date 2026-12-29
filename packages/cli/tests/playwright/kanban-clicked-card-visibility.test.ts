@@ -164,7 +164,7 @@ describe("clicked card stays visible (aa9cf784)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("keeps the clicked card visible next to the owner's 860px panel", async () => {
+  it("[kanban-board.clicked-card-stays-visible] keeps the clicked card visible next to the owner's 860px panel", async () => {
     const { context, page, guard } = await openBoard(
       { width: 1440, height: 900 },
       WIDE_PANEL,
@@ -211,7 +211,7 @@ describe("clicked card stays visible (aa9cf784)", () => {
     await context.close();
   }, 60000);
 
-  it("moves nothing when the panel does not cover the card (2560x1400)", async () => {
+  it("[kanban-board.clicked-card-stays-visible] moves nothing when the panel does not cover the card (2560x1400)", async () => {
     const { context, page, guard } = await openBoard(
       { width: 2560, height: 1400 },
       WIDE_PANEL,

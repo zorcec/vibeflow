@@ -632,7 +632,7 @@ describe("Kanban board", () => {
   });
 
   // ── Task detail panel shows source info ───────────────────────────────────
-  it("task detail panel shows file/line/col/component when task has source info", async () => {
+  it("[task-panel.where-the-task-was-flagged] task detail panel shows file/line/col/component when task has source info", async () => {
     // Create a task via API that has source metadata
     const res = await fetch(API, {
       method: "POST",
@@ -675,7 +675,7 @@ describe("Kanban board", () => {
     expect(rowText).toContain("SubmitButton");
   });
 
-  it("task detail panel hides source section when task has no source info", async () => {
+  it("[task-panel.where-the-task-was-flagged] task detail panel hides source section when task has no source info", async () => {
     // Create a plain task with no source fields
     const res = await fetch(API, {
       method: "POST",
@@ -1180,7 +1180,7 @@ describe("Kanban board", () => {
     expect(consoleLogsText).toContain(errorSig);
   });
 
-  it("auto-scrolls comments pane to latest comment", async () => {
+  it("[task-panel.activity-opens-on-the-newest-message] auto-scrolls comments pane to latest comment", async () => {
     const taskRes = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1238,7 +1238,7 @@ describe("Kanban board", () => {
     expect(isAtBottom).toBe(true);
   });
 
-  it("offers to send a pending panel comment when closing", async () => {
+  it("[task-panel.unsent-comment-is-offered] offers to send a pending panel comment when closing", async () => {
     const taskRes = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1289,7 +1289,7 @@ describe("Kanban board", () => {
     expect(comments.some((c) => c.text.includes("auto-sent"))).toBe(true);
   });
 
-  it("pasting an image in detail panel uploads it as a task file", async () => {
+  it("[task-panel.paste-an-image-onto-a-task] pasting an image in detail panel uploads it as a task file", async () => {
     const taskRes = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1906,7 +1906,7 @@ describe("Kanban board", () => {
     expect(panelStillOpen).toBe(true);
   });
 
-  it("detail panel stays open when clicking #task reference link in markdown preview", async () => {
+  it("[task-panel.description-preview-and-edit] detail panel stays open when clicking #task reference link in markdown preview", async () => {
     // Create two tasks: A (host) and B (referenced).
     const taskARes = await fetch(API, {
       method: "POST",
@@ -2001,7 +2001,7 @@ describe("Kanban board", () => {
     );
   });
 
-  it("clicking non-link area of description preview enters edit mode", async () => {
+  it("[task-panel.description-preview-and-edit] clicking non-link area of description preview enters edit mode", async () => {
     const res = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2399,7 +2399,7 @@ describe("Kanban board", () => {
     );
   });
 
-  it("description switches between preview and editor based on focus (Grammarly regression)", async () => {
+  it("[task-panel.description-preview-and-edit] description switches between preview and editor based on focus (Grammarly regression)", async () => {
     const title = `Preview tab test ${Date.now()}`;
     // Create a task with markdown description
     const res = await fetch(API, {
@@ -2453,7 +2453,7 @@ describe("Kanban board", () => {
 
   // ── PasteHintBanner — each test needs fresh localStorage for banner state ──
 
-  it("shows paste hint banner in Activity tab", async () => {
+  it("[task-panel.paste-hint-banner] shows paste hint banner in Activity tab", async () => {
     const bannerContext = await browser.newContext({
       viewport: { width: 1440, height: 900 },
     });
@@ -2476,7 +2476,7 @@ describe("Kanban board", () => {
     await bannerContext.close();
   });
 
-  it("dismisses paste hint banner when × is clicked", async () => {
+  it("[task-panel.paste-hint-banner] dismisses paste hint banner when × is clicked", async () => {
     const bannerContext = await browser.newContext({
       viewport: { width: 1440, height: 900 },
     });
@@ -2524,7 +2524,7 @@ describe("Kanban board", () => {
     await bannerContext.close();
   });
 
-  it("banner does not reappear after dismissal (localStorage persistence)", async () => {
+  it("[task-panel.paste-hint-banner] banner does not reappear after dismissal (localStorage persistence)", async () => {
     const bannerContext = await browser.newContext({
       viewport: { width: 1440, height: 900 },
     });
@@ -2885,7 +2885,7 @@ describe("Kanban board", () => {
   });
 
   // ── Filter tabs ───────────────────────────────────────────────────────────
-  it("filter tabs exist: All, Todo, In Progress, Review", async () => {
+  it("[kanban-board.status-filter-tabs] filter tabs exist: All, Todo, In Progress, Review", async () => {
     const tabTexts = await page.evaluate(() => {
       return Array.from(document.querySelectorAll("button[data-status]")).map(
         (b) => b.textContent?.trim(),
@@ -2897,7 +2897,7 @@ describe("Kanban board", () => {
     expect(tabTexts.some((t) => t?.startsWith("Review"))).toBe(true);
   });
 
-  it("clicking Todo filter shows only todo tasks", async () => {
+  it("[kanban-board.status-filter-tabs] clicking Todo filter shows only todo tasks", async () => {
     await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2914,7 +2914,7 @@ describe("Kanban board", () => {
     expect(visibleCards).toBeGreaterThanOrEqual(1);
   });
 
-  it("clicking All filter restores all tasks", async () => {
+  it("[kanban-board.status-filter-tabs] clicking All filter restores all tasks", async () => {
     await page.click("button[data-status='todo']");
     await page.waitForTimeout(300);
     const todoCount = await page.evaluate(
@@ -3115,7 +3115,7 @@ describe("Kanban board", () => {
   });
 
   // ── Unlink parent link ────────────────────────────────────────────────────
-  it("unlink: opens confirm modal, confirm removes parent link and child becomes root", async () => {
+  it("[kanban-board.unlink-a-child] unlink: opens confirm modal, confirm removes parent link and child becomes root", async () => {
     const post = async (title: string, parentId?: string) => {
       const r = await fetch(API, {
         method: "POST",
@@ -3246,7 +3246,7 @@ describe("Kanban board", () => {
   });
 
   // ── Background auto-save must not change panel visibility ─────────────────
-  it("auto-save on blur while clicking another card keeps the panel open on that card", async () => {
+  it("[task-panel.panel-follows-the-card-you-click] auto-save on blur while clicking another card keeps the panel open on that card", async () => {
     // Explicit starting state — earlier tests in this file leave the panel in
     // whatever state they ended with.
     await closePanelIfOpen(page);
@@ -3347,7 +3347,7 @@ describe("Kanban board", () => {
   // the panel, which collapses the board's reserved right inset, so the cards reflow
   // between mousedown and mouseup — the click can land on a different element, openPanel
   // never runs, and the panel ends up closed with the clicked card never opening.
-  it("clicking the card that is already open keeps the panel open on it", async () => {
+  it("[task-panel.panel-follows-the-card-you-click] clicking the card that is already open keeps the panel open on it", async () => {
     await closePanelIfOpen(page);
     const stamp = Date.now();
     const title = `Panel self-click ${stamp}`;
@@ -3648,7 +3648,7 @@ describe("Task reference navigation", () => {
     expect(href).toBe(`#task-${taskBId}`);
   });
 
-  it("clicking a task reference link opens the referenced task", async () => {
+  it("[task-panel.jump-to-a-referenced-task] clicking a task reference link opens the referenced task", async () => {
     // Deterministic start: this used to rely on the previous spec leaving Task A
     // open, which made the whole block order-dependent (it failed only when the
     // full suite ran, never in isolation).
@@ -3664,7 +3664,7 @@ describe("Task reference navigation", () => {
     await clickUntilTitle(`a[data-task-ref="${taskBId}"]`, "Task Beta");
   });
 
-  it("shows back button after navigating via a task reference", async () => {
+  it("[task-panel.jump-to-a-referenced-task] shows back button after navigating via a task reference", async () => {
     // Deterministic start: open B directly, then navigate to it via A so the
     // back stack exists (the previous spec's state is not assumed).
     await openTaskDeepLinked(taskAId, "Task Alpha");
@@ -3675,7 +3675,7 @@ describe("Task reference navigation", () => {
     expect(backTitle ?? "").toMatch(/Back to|Go back/);
   });
 
-  it("clicking back button returns to the previous task", async () => {
+  it("[task-panel.jump-to-a-referenced-task] clicking back button returns to the previous task", async () => {
     await page.click("#dp-back");
 
     await page.waitForFunction(

@@ -171,7 +171,7 @@ describe("Overlay on existing app (API-only / cross-origin)", () => {
   });
 
   // ── Overlay mounts ────────────────────────────────────────────────────────
-  it("overlay mounts with shadow root on existing-app page", async () => {
+  it("[overlay-verify.annotate-any-page] overlay mounts with shadow root on existing-app page", async () => {
     const mode = await page.evaluate(() => {
       const host = document.querySelector("#vibeflow-studio-root") as HTMLElement;
       return host?.shadowRoot?.mode;

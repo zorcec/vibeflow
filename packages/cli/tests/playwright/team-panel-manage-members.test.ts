@@ -92,7 +92,7 @@ describe("team panel manage members", () => {
     await page.waitForSelector(PANEL, { state: "visible", timeout: 10_000 });
   }
 
-  it("promotes a worker, persists the wake toggle, and removes an agent", async () => {
+  it("[agents-team.team-panel-manage-members] promotes a worker, persists the wake toggle, and removes an agent", async () => {
     const page = await context.newPage();
     page.on("pageerror", (error) => pageErrors.push(error.message));
     try {

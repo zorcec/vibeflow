@@ -178,7 +178,7 @@ describe("a second live socket under the same name is refused", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("refuses the loser, routes the chat click to the winner, and frees the name on disconnect", async () => {
+  it("[agents-team.second-live-socket-refused] refuses the loser, routes the chat click to the winner, and frees the name on disconnect", async () => {
     // Winner attaches first.
     const first = await attach();
     const registered = await first.next((m) => (m.t === "registered" ? m : null));

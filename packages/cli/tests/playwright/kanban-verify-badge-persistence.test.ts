@@ -214,14 +214,14 @@ describe("verify badge persists through card open (staleness-guarded)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders the verified badge before any interaction", async () => {
+  it("[board-ui.verify-badge-persists] renders the verified badge before any interaction", async () => {
     const badgeSel = `[data-task-id="${rootTaskId}"] [data-verify-state="verified"]`;
     await page.waitForSelector(badgeSel, { state: "visible", timeout: 8_000 });
     const label = await page.getAttribute(badgeSel, "aria-label");
     expect(label).toBe("Verified — implemented correctly");
   });
 
-  it("keeps the verified badge after clicking the card, 5s idle, and closing the panel", async () => {
+  it("[board-ui.verify-badge-persists] keeps the verified badge after clicking the card, 5s idle, and closing the panel", async () => {
     const badgeSel = `[data-task-id="${rootTaskId}"] [data-verify-state="verified"]`;
     const panelOpen = page.waitForSelector("#detail-panel.open", {
       timeout: 8_000,

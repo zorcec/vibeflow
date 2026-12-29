@@ -109,7 +109,7 @@ describe("child-row Unlink only takes space while visible", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("takes no space at rest — the hidden Unlink button collapses to zero width", async () => {
+  it("[kanban-board.unlink-a-child] takes no space at rest — the hidden Unlink button collapses to zero width", async () => {
     // Guard against a missing button reading as "0 width": the panel row
     // must actually render the affordance (onDetach is wired here).
     await expect

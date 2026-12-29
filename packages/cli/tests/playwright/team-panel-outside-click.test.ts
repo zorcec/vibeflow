@@ -124,7 +124,7 @@ describe("team panel closes on outside click (ejd4n3bochyz5blb0vzwp9aw)", () => 
     return [point![0], point![1]];
   };
 
-  it("a press on the board outside the panel hides the panel", async () => {
+  it("[agents-team.team-panel-dismisses-on-outside-press] a press on the board outside the panel hides the panel", async () => {
     const page = await openPanel();
     try {
       await clickOutside(page);

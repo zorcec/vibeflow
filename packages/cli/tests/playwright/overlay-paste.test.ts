@@ -286,7 +286,7 @@ describe("Overlay popover — paste screenshot to attach", () => {
     return data.files.filter((f) => match.test(f.name));
   }
 
-  it("pasting an image shows a thumbnail chip with the screenshot name", async () => {
+  it("[overlay.paste-a-file-into-the-report] pasting an image shows a thumbnail chip with the screenshot name", async () => {
     await openPopover("paste-cta");
     await pasteIntoPopover("image");
     await waitForChips(1);
@@ -450,7 +450,7 @@ describe("Overlay popover — paste screenshot to attach", () => {
     expect(tasks.tasks).toHaveLength(0);
   });
 
-  it("saving uploads the pasted screenshot onto the created task", async () => {
+  it("[overlay.paste-a-file-into-the-report] saving uploads the pasted screenshot onto the created task", async () => {
     await openPopover("paste-cta");
     await pasteIntoPopover("image");
     await waitForChips(1);
@@ -528,7 +528,7 @@ describe("Overlay popover — paste screenshot to attach", () => {
     await closePopover();
   });
 
-  it("pasting a csv attaches it with its name kept", async () => {
+  it("[overlay.paste-a-file-into-the-report] pasting a csv attaches it with its name kept", async () => {
     await openPopover("paste-title");
     await pasteIntoPopover("csv");
     await waitForChips(1);

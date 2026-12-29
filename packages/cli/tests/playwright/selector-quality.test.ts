@@ -202,7 +202,7 @@ describe("CSS selector quality — data-task-id / data-id support", () => {
   });
 
   // ── data-task-id: annotating the card element itself ─────────────────────
-  it("selector for element with data-task-id uses [data-task-id=...] anchor", async () => {
+  it("[overlay-verify.source-pointers] selector for element with data-task-id uses [data-task-id=...] anchor", async () => {
     const sel = await getCssSelector(page, "[data-task-id='task-001']");
     expect(sel).toContain("data-task-id");
     expect(sel).toContain("task-001");

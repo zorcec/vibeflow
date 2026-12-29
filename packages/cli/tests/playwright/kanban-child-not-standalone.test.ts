@@ -125,7 +125,7 @@ describe("a parented task is not a standalone card (parent/child view)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("does NOT render the child as a standalone card in its own column", async () => {
+  it("[kanban-board.children-are-rows-inside-the-card] does NOT render the child as a standalone card in its own column", async () => {
     // The parent is a root, so it IS a card — in ITS column (backlog).
     expect(await columnCardIds("backlog")).toEqual([parentId]);
 
@@ -139,7 +139,7 @@ describe("a parented task is not a standalone card (parent/child view)", () => {
     expect(await columnTaskIds("review")).not.toContain(grandchildId);
   });
 
-  it("renders the child as a row inside its parent's card", async () => {
+  it("[kanban-board.children-are-rows-inside-the-card] renders the child as a row inside its parent's card", async () => {
     const tree = await page.evaluate(
       (ids) => {
         const rowFor = (id: string) =>

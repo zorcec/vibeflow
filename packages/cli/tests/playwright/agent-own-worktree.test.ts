@@ -131,7 +131,7 @@ describe("an agent's own worktree", () => {
     rmSync(cliHome, { recursive: true, force: true });
   });
 
-  it("creates the tree, reuses it with uncommitted work, and refuses a dirty clean by name", async () => {
+  it("[agents-team.agent-own-worktree] creates the tree, reuses it with uncommitted work, and refuses a dirty clean by name", async () => {
     // 1. Fresh run: worktree created on the agent's branch and printed; attaches.
     running = spawnRun(["--name", "Ana", "--worktree"]);
     const createdLine = await running.waitForLine((line) => line.startsWith("worktree:"));

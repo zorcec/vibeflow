@@ -77,7 +77,7 @@ describe("team panel notification-filter editor (d7hb4f5iqbrpn82ym5awls07)", () 
     return page;
   };
 
-  it("sets one dimension from the row and shows the server's own read-back", async () => {
+  it("[agents-team.agent-row-notification-filter-editor] sets one dimension from the row and shows the server's own read-back", async () => {
     const page = await openPanel();
     try {
       const panel = page.locator(PANEL);
@@ -120,7 +120,7 @@ describe("team panel notification-filter editor (d7hb4f5iqbrpn82ym5awls07)", () 
     }
   }, 30_000);
 
-  it("clearing the last dimension answers `no filter` and leaves the model alone", async () => {
+  it("[agents-team.agent-row-notification-filter-editor] clearing the last dimension answers `no filter` and leaves the model alone", async () => {
     const page = await openPanel();
     try {
       const panel = page.locator(PANEL);

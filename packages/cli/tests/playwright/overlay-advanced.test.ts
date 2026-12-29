@@ -32,7 +32,7 @@ describe("Batch B — overlay advanced payload contract", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("built overlay bundle ships the Advanced section", async () => {
+  it("[overlay-verify.advanced-fields-and-primitives] built overlay bundle ships the Advanced section", async () => {
     const res = await fetch(`${BASE}/vibeflow-overlay.js`);
     expect(res.ok).toBe(true);
     const script = await res.text();
@@ -40,7 +40,7 @@ describe("Batch B — overlay advanced payload contract", () => {
     expect(script).toContain("Priority");
   });
 
-  it("POST /api/tasks carries modal priority + tags onto the task", async () => {
+  it("[overlay-verify.advanced-fields-and-primitives] POST /api/tasks carries modal priority + tags onto the task", async () => {
     // Exact payload shape OverlayAddModal sends when Advanced is filled in
     const res = await fetch(`${BASE}/api/tasks`, {
       method: "POST",

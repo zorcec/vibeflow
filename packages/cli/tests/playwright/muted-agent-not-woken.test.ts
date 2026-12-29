@@ -147,7 +147,7 @@ describe("a muted agent is not woken by a task event", () => {
     else process.env.VIBEFLOW_EVENTS = savedEvents;
   });
 
-  it("refuses a muted worker's feed read, wakes the unmuted agent, and resumes after unmute", async () => {
+  it("[agents-team.muted-agent-not-woken] refuses a muted worker's feed read, wakes the unmuted agent, and resumes after unmute", async () => {
     // 1. Unmuted Lead: its follower registers and is woken by a task event.
     const leadHome = join(cliHome, "lead");
     mkdirSync(leadHome);

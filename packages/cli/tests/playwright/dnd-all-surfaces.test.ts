@@ -226,7 +226,7 @@ describe("DnD all surfaces", () => {
     expect(after.status).toBe("in-progress");
   }, 30000);
 
-  it("Surface 2: card → reorder within same column (top edge)", async () => {
+  it("[kanban-board.drag-reorders] Surface 2: card → reorder within same column (top edge)", async () => {
     const r1 = await createTask({
       title: "REORDER-A",
       status: "todo",
@@ -292,7 +292,7 @@ describe("DnD all surfaces", () => {
     expect(orderAfter[0]).toContain("REORDER-C");
   }, 30000);
 
-  it("Surface 3: card → column background (append to bottom)", async () => {
+  it("[kanban-board.drop-on-lane-background-appends] Surface 3: card → column background (append to bottom)", async () => {
     const b1 = await createTask({
       title: "BG-TEST",
       status: "todo",
@@ -332,7 +332,7 @@ describe("DnD all surfaces", () => {
     expect(after.status).toBe("done");
   }, 30000);
 
-  it("Surface 4: card → make child (center drop)", async () => {
+  it("[kanban-board.drag-to-make-a-child] Surface 4: card → make child (center drop)", async () => {
     const parent = await createTask({
       title: "PARENT",
       status: "todo",
@@ -390,7 +390,7 @@ describe("DnD all surfaces", () => {
     });
   }, 30000);
 
-  it("Surface 5: card → reorder AFTER the hovered card (bottom band)", async () => {
+  it("[kanban-board.drag-reorders] Surface 5: card → reorder AFTER the hovered card (bottom band)", async () => {
     // Regression: the make-child drop slot is rendered inside every childless
     // card for the whole drag, and the article rect counted it as card
     // content — so the 'after' band started *below* the card, on top of the

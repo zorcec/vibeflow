@@ -159,7 +159,7 @@ describe("local kanban child detach + status-dot parity", () => {
       .toBe(0);
   });
 
-  it("click unlinks — confirming removes the child row and frees the child", async () => {
+  it("[kanban-board.unlink-a-child] click unlinks — confirming removes the child row and frees the child", async () => {
     await page.locator(wrapSelector()).hover();
     await page.locator(`${wrapSelector()} .relation-remove`).click();
     // The shared RelationsSection gates removal behind a confirm modal.

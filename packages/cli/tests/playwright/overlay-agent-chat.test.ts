@@ -108,7 +108,7 @@ describe("Overlay agent chat panel", () => {
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("flag on: trigger renders, opens a live panel, close tears it down", async () => {
+  it("[overlay.chat-with-an-agent-from-the-page] flag on: trigger renders, opens a live panel, close tears it down", async () => {
     const page = await context.newPage();
     try {
       await page.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
@@ -139,7 +139,7 @@ describe("Overlay agent chat panel", () => {
     }
   }, 120_000);
 
-  it("flag off: no chat trigger is rendered", async () => {
+  it("[overlay.chat-with-an-agent-from-the-page] flag off: no chat trigger is rendered", async () => {
     delete process.env.VIBEFLOW_FEATURES;
     const dir2 = mkdtempSync(join(tmpdir(), "vf-chat-pw-off-"));
     writeFileSync(join(dir2, "index.html"), PAGE_HTML);

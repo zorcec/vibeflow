@@ -74,7 +74,7 @@ describe("a board refusal is shown as a sentence and never crashes the board", (
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders a nested refusal as sentence + code chip, keeps the board usable, and renders a flat one as text", async () => {
+  it("[agents-team.refusal-envelope-cannot-crash-the-board] renders a nested refusal as sentence + code chip, keeps the board usable, and renders a flat one as text", async () => {
     const page: Page = await context.newPage();
     page.on("pageerror", (error) => pageErrors.push(error.message));
     try {

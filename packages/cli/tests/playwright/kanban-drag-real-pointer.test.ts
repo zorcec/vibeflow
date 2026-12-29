@@ -210,7 +210,7 @@ describe("kanban DnD with a real pointer (drag-abort regression)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("reorders a real drag instead of aborting it at dragstart", async () => {
+  it("[kanban-board.drag-with-a-real-pointer] reorders a real drag instead of aborting it at dragstart", async () => {
     const patches: string[] = [];
     page.on("request", (req) => {
       if (req.method() === "PATCH") patches.push(req.url());
@@ -391,7 +391,7 @@ describe("kanban DnD edge auto-scroll with a real pointer (d4814bb7)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("scrolls a tall lane so a card below the fold becomes the drop target", async () => {
+  it("[kanban-board.drag-with-a-real-pointer] scrolls a tall lane so a card below the fold becomes the drop target", async () => {
     const context = await browser.newContext({
       viewport: { width: 1310, height: 720 },
     });

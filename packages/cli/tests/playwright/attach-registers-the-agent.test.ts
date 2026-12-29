@@ -132,7 +132,7 @@ describe("attaching registers the agent", () => {
     return { page, close: () => page.close() };
   }
 
-  it("registers a new worker from the CLI, shows it in the Team panel, and only refreshes on a second run", async () => {
+  it("[agents-team.attach-registers-the-agent] registers a new worker from the CLI, shows it in the Team panel, and only refreshes on a second run", async () => {
     // 1. First run: the board learns Ana from the CLI attach itself.
     running = spawnAgent("Ana");
     const firstLine = await running.waitForLine();

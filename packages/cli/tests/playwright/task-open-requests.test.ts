@@ -113,7 +113,7 @@ describe("Task open request counts (d4c533f9)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("opening one task fetches files and comments exactly once each", async () => {
+  it("[board-ui.task-open-requests-once] opening one task fetches files and comments exactly once each", async () => {
     const filesReqs: string[] = [];
     const commentsReqs: string[] = [];
     const onRequest = (req: { method(): string; url(): string }) => {

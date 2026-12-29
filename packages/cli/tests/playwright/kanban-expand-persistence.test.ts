@@ -95,7 +95,7 @@ describe("kanban per-user expand state (CLI)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("keeps a card expanded across a reload and collapses it for another user", async () => {
+  it("[board-ui.card-expand-persistence] keeps a card expanded across a reload and collapses it for another user", async () => {
     const parent = await createTask("Parent with children");
     await createTask("Child of parent", [{ taskId: parent.id, type: "parent" }]);
 
@@ -133,7 +133,7 @@ describe("kanban per-user expand state (CLI)", () => {
     await expect.poll(() => chip.getAttribute("aria-expanded")).toBe("true");
   }, 60_000);
 
-  it("shows the unread dot only until the card is opened", async () => {
+  it("[board-ui.card-expand-persistence] shows the unread dot only until the card is opened", async () => {
     // Created as a DIFFERENT user: core createTask seeds openedBy with the
     // creator (c4b42965), so a card this viewer created is by design never
     // "new" for them — the dot belongs to tasks this viewer has not opened.

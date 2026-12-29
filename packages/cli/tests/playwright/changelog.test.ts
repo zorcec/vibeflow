@@ -98,7 +98,7 @@ describe("What's New changelog modal", () => {
     await context.close();
   });
 
-  it("opens the modal when the served version is newer than stored", async () => {
+  it("[docs-site.changelog-modal] opens the modal when the served version is newer than stored", async () => {
     // Seed with the second-latest version so only the top version is "newer".
     // Seeding with a very old version like 0.0.1 makes every section appear,
     // because sectionsSince returns all sections newer than the stored version.
@@ -132,7 +132,7 @@ describe("What's New changelog modal", () => {
     await context.close();
   });
 
-  it("closing marks the version seen — reload stays quiet", async () => {
+  it("[docs-site.changelog-modal] closing marks the version seen — reload stays quiet", async () => {
     const { context, page, guard } = await openBoard("0.0.1");
     await page.waitForSelector("#whats-new-modal");
     await page.click("#whats-new-close");

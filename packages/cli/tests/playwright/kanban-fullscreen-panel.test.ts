@@ -136,7 +136,7 @@ describe("fullscreen detail panel (cba0ade6)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("seeded flag fullscreen-opens, toggle restores exact width, reload persists, X/Escape close", async () => {
+  it("[task-panel.fullscreen-panel] seeded flag fullscreen-opens, toggle restores exact width, reload persists, X/Escape close", async () => {
     seedSettings({
       viewMode: "board",
       panelWidth: PANEL_WIDTH,

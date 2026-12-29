@@ -147,7 +147,7 @@ describe("click an agent → live chat", () => {
     await page.waitForSelector(TEAM_PANEL, { state: "visible", timeout: 10_000 });
   }
 
-  it("opens a fresh session, streams, carries typing, and ends on close", async () => {
+  it("[agents-team.live-chat-session] opens a fresh session, streams, carries typing, and ends on close", async () => {
     // Dismiss a first-run modal if one appears.
     for (let i = 0; i < 3; i += 1) {
       if ((await page.$('[data-role="dialog-backdrop"]')) === null) break;
@@ -326,7 +326,7 @@ describe("click an agent → live chat", () => {
     }
   }, 60_000);
 
-  it("shows ONE activity status tracking the stream with zero layout shift (ticket m3au6klfo1krjbvpbkqb5bwe)", async () => {
+  it("[agents-team.chat-activity-status] shows ONE activity status tracking the stream with zero layout shift (ticket m3au6klfo1krjbvpbkqb5bwe)", async () => {
     await openRoster();
     await page.click(`[aria-label="Chat with ${AGENT2}"]`);
     await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
@@ -653,7 +653,7 @@ describe("click an agent → live chat", () => {
     await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
   }, 60_000);
 
-  it("shows sent → delivered → read ticks on the user line, with the hover status toolbar, surviving a reload", async () => {
+  it("[agents-team.chat-message-delivery-ticks] shows sent → delivered → read ticks on the user line, with the hover status toolbar, surviving a reload", async () => {
     await openRoster();
     await page.click(`[aria-label="Chat with ${AGENT}"]`);
     await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
@@ -807,6 +807,89 @@ describe("click an agent → live chat", () => {
     await page.click('#agent-stream-panel button[aria-label="Close chat"]');
     await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5000 });
   }, 60_000);
+
+  it(
+    "[agents-team.team-panel-lists-agents-with-state] Team panel lists every agent with working, available or unavailable status",
+    async () => {
+      const boardStatus = async (name: string): Promise<string | undefined> => {
+        const res = await fetch(`${BASE}/api/v0/agents`);
+        const body = (await res.json()) as {
+          agents?: Array<{ name?: string; status?: string }>;
+        };
+        return body.agents?.find((row) => row.name === name)?.status;
+      };
+      const rowFor = (name: string) => page.locator(`${TEAM_PANEL} li[data-agent-row="${name}"]`);
+      const rowStatus = async (name: string): Promise<{ state: string | null; label: string }> => {
+        const row = rowFor(name);
+        await row.waitFor({ timeout: 10_000 });
+        return {
+          state: await row.locator("[data-agent-status]").getAttribute("data-agent-status"),
+          label: await row.locator("[data-agent-status-label]").innerText(),
+        };
+      };
+
+      // Keep both attached sockets on the same liveness clock the adapter answers.
+      agent.send(JSON.stringify({ t: "heartbeat" }));
+      agent2.send(JSON.stringify({ t: "heartbeat" }));
+      await expect
+        .poll(
+          async () => ({
+            [AGENT]: await boardStatus(AGENT),
+            [AGENT2]: await boardStatus(AGENT2),
+          }),
+          { timeout: 15_000 },
+        )
+        .toEqual({ [AGENT]: "available", [AGENT2]: "available" });
+
+      await openRoster();
+      expect(await rowStatus(AGENT)).toEqual({ state: "available", label: "available" });
+      expect(await rowStatus(AGENT2)).toEqual({ state: "available", label: "available" });
+
+      // An active chat turn makes that agent working; a fresh roster read shows it.
+      await page.click(`[aria-label="Chat with ${AGENT2}"]`);
+      await page.waitForSelector("#agent-stream-panel", { timeout: 10_000 });
+      const chatId = await page.getAttribute("#agent-stream-panel", "data-chat-id");
+      expect(chatId).toMatch(/^chat_/);
+      agent2.send(
+        JSON.stringify({
+          t: "frames",
+          chatId,
+          frames: [{ kind: "message", role: "agent", text: "picking up the task" }],
+        }),
+      );
+      await page.waitForFunction(
+        () => document.body.innerText.includes("picking up the task"),
+        undefined,
+        { timeout: 8_000 },
+      );
+      await openRoster();
+      await expect
+        .poll(() => rowStatus(AGENT2), { timeout: 10_000 })
+        .toEqual({ state: "working", label: "working" });
+
+      // Closing the turn returns the attached agent to available. The Team
+      // panel overlays the right-hand dock, so close it before closing the chat.
+      await page.click('#team-panel button[aria-label="Close team panel"]');
+      await page.waitForSelector(TEAM_PANEL, { state: "detached", timeout: 5_000 });
+      await page.click('#agent-stream-panel button[aria-label="Close chat"]');
+      await page.waitForSelector("#agent-stream-panel", { state: "detached", timeout: 5_000 });
+      await openRoster();
+      await expect
+        .poll(() => rowStatus(AGENT2), { timeout: 10_000 })
+        .toEqual({ state: "available", label: "available" });
+
+      // Losing the socket leaves the row listed, now unavailable.
+      await page.click('#team-panel button[aria-label="Close team panel"]');
+      await page.waitForSelector(TEAM_PANEL, { state: "detached", timeout: 5_000 });
+      agent2.close();
+      await expect.poll(() => boardStatus(AGENT2), { timeout: 15_000 }).toBe("unavailable");
+      await openRoster();
+      await expect
+        .poll(() => rowStatus(AGENT2), { timeout: 10_000 })
+        .toEqual({ state: "unavailable", label: "unavailable" });
+    },
+    60_000,
+  );
 
   it("a dead agent reads unavailable, and clicking it is refused by name instead of opening an empty chat", async () => {
     // Withdraw the agent and wait for the BOARD to see the socket gone —

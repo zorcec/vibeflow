@@ -137,7 +137,7 @@ describe("files pane upload → preview → delete (CLI)", () => {
     rmSync(uploadDir, { recursive: true, force: true });
   });
 
-  it("uploads a picked file, previews it, and deletes it for real", async () => {
+  it("[task-panel.files-attach-preview-and-delete] uploads a picked file, previews it, and deletes it for real", async () => {
     await openFilesPane();
     await expect
       .poll(() => page.getByText("No files attached.").isVisible(), {

@@ -347,7 +347,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
   //   captured because nothing observable fires (no throw, no console.error).
   //   Users must use throw or console.error to trigger capture.
   //
-  it("Bug type report includes captured console errors in task description", async () => {
+  it("[overlay.bug-report-carries-the-console] Bug type report includes captured console errors in task description", async () => {
     // Generate a distinctly identifiable console error before annotating
     const errorSignature = "VibeflowBugTest_" + Date.now();
     await page.evaluate((sig) => { console.error("Test error:", sig); }, errorSignature);
@@ -419,7 +419,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
     expect(bugTask?.description).toContain("Console logs");
   });
 
-  it("Bug type report captures window.onerror errors (throw new Error)", async () => {
+  it("[overlay.bug-report-carries-the-console] Bug type report captures window.onerror errors (throw new Error)", async () => {
     // Generate an uncaught error via window ErrorEvent — equivalent to `throw new Error(sig)`
     // firing on the page (e.g. from a script tag or setTimeout callback).
     // Using dispatchEvent directly is more reliable in headless Playwright than async throws.
@@ -481,7 +481,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
   });
 
   // ── Hide / Show Vibeflow badge ─────────────────────────────────────────────
-  it("right-clicking corner trigger shows Hide Vibeflow menu", async () => {
+  it("[overlay.hide-or-disable-the-badge] right-clicking corner trigger shows Hide Vibeflow menu", async () => {
     expect(await shadowExists(page, ".vibeflow-corner-trigger")).toBe(true);
 
     // Get trigger position and right-click it
@@ -512,7 +512,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
     await page.click("body");
   });
 
-  it("corner trigger context menu also shows Disable Vibeflow option", async () => {
+  it("[overlay.hide-or-disable-the-badge] corner trigger context menu also shows Disable Vibeflow option", async () => {
     expect(await shadowExists(page, ".vibeflow-corner-trigger")).toBe(true);
 
     const pos = await page.evaluate(() => {
@@ -541,7 +541,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
     await page.click("body");
   });
 
-  it("clicking Hide Vibeflow hides the corner trigger", async () => {
+  it("[overlay.hide-or-disable-the-badge] clicking Hide Vibeflow hides the corner trigger", async () => {
     expect(await shadowExists(page, ".vibeflow-corner-trigger")).toBe(true);
 
     const pos = await page.evaluate(() => {
@@ -658,7 +658,7 @@ describe("Overlay — Shadow DOM visual isolation on dark-theme host", () => {
     await page.click("body");
   });
 
-  it("clicking Disable Vibeflow removes the overlay entirely", async () => {
+  it("[overlay.hide-or-disable-the-badge] clicking Disable Vibeflow removes the overlay entirely", async () => {
     expect(await shadowExists(page, ".vibeflow-corner-trigger")).toBe(true);
 
     // Right-click a page element and click "Disable Vibeflow"

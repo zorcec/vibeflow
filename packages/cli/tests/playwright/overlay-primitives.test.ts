@@ -152,7 +152,7 @@ describe("Overlay utility subset isolation (P7.2)", () => {
     expect(cn("px-4", "px-6")).toBe("px-6");
   });
 
-  it("a primitive styled with utilities renders correctly inside the shadow root", async () => {
+  it("[overlay-verify.advanced-fields-and-primitives] a primitive styled with utilities renders correctly inside the shadow root", async () => {
     const page = await context.newPage();
     try {
       await page.goto(`http://localhost:${PORT}/index.html`, {
@@ -175,7 +175,7 @@ describe("Overlay utility subset isolation (P7.2)", () => {
     }
   });
 
-  it("the utilities change the painted pixels, not just computed values", async () => {
+  it("[overlay-verify.advanced-fields-and-primitives] the utilities change the painted pixels, not just computed values", async () => {
     const page = await context.newPage();
     try {
       await page.goto(`http://localhost:${PORT}/index.html`, {

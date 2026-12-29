@@ -120,7 +120,7 @@ describe("kanban deep links open the right task and tab (CLI)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("a bare task link opens the panel on Details and keeps the canonical path", async () => {
+  it("[tasks.deep-link-opens-task] a bare task link opens the panel on Details and keeps the canonical path", async () => {
     await openDeepLink(`/kanban/${taskId}`);
     await page.waitForSelector("#detail-panel.open", { timeout: 15_000 });
 
@@ -140,7 +140,7 @@ describe("kanban deep links open the right task and tab (CLI)", () => {
     );
   });
 
-  it("the tab slugs open their own panes, and reload lands there again", async () => {
+  it("[tasks.deep-link-opens-task] the tab slugs open their own panes, and reload lands there again", async () => {
     await openDeepLink(`/kanban/${taskId}/activity`);
     await page.waitForSelector("#detail-panel.open", { timeout: 15_000 });
     expect(await paneVisible("dp-activity-pane")).toBe(true);
@@ -172,7 +172,7 @@ describe("kanban deep links open the right task and tab (CLI)", () => {
       .toBe(`/kanban/${taskId}`);
   });
 
-  it("a well-formed id that names no task renders the plain board", async () => {
+  it("[tasks.deep-link-opens-task] a well-formed id that names no task renders the plain board", async () => {
     // Right shape (30 hex chars), names no task — the parse accepts it and
     // the board must still come up instead of hanging on an empty panel.
     const missing = "0".repeat(30);

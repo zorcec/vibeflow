@@ -345,7 +345,7 @@ afterAll(async () => {
 
 describe("verify page-wide (real browser, real evidence)", () => {
   it(
-    "writes the full evidence set and back-fills the page-wide baselines",
+    "[overlay-verify.baseline-and-page-wide] writes the full evidence set and back-fills the page-wide baselines",
     async () => {
       const result = await runCliJson(["verify", taskId, "--json"]);
 
@@ -439,7 +439,7 @@ describe("verify page-wide (real browser, real evidence)", () => {
   );
 
   it(
-    "html_query text reports the change made after the baseline",
+    "[overlay-verify.baseline-and-page-wide] html_query text reports the change made after the baseline",
     async () => {
       const parsed = await runCliJson([
         "verify",

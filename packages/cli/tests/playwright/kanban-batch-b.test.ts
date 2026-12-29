@@ -72,7 +72,7 @@ describe("Batch B — view modes + fit-screen (compact view)", () => {
   // This replaces the old "three switches / compact rows" test — that
   // behaviour was removed, so the guard now pins its absence rather than a
   // rewritten version of the old assertions.
-  it("kanban is the only view — no Board/Compact/List toggle", async () => {
+  it("[kanban-board.kanban-is-the-only-view] kanban is the only view — no Board/Compact/List toggle", async () => {
     await seedTask("ONLY-VIEW-task", "todo", "ONLY-VIEW-DESCRIPTION");
     await page.goto(`${BASE}/kanban`);
     await page.waitForSelector("#kanban-board");
@@ -90,7 +90,7 @@ describe("Batch B — view modes + fit-screen (compact view)", () => {
 
   // Owner rule: fit-to-screen applies to the DONE lane only. Other lanes
   // render every card with normal scrolling.
-  it("fit-screen hides overflowing DONE cards behind a +N more chip", async () => {
+  it("[kanban-board.done-lane-never-lies] fit-screen hides overflowing DONE cards behind a +N more chip", async () => {
     for (let i = 0; i < 14; i++) {
       await seedTask(`FITSCREEN-DONE-${i}`, "done");
     }

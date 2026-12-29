@@ -189,7 +189,7 @@ describe("needs-attention renders as an icon on every surface (no pill)", () => 
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("card title row renders the bell icon, not the pill", async () => {
+  it("[board-ui.attention-bell] card title row renders the bell icon, not the pill", async () => {
     const sel = `article.task-card[data-task-id="${rootTaskId}"] [data-attention-state="flagged"]`;
     await page.waitForSelector(sel, { state: "visible", timeout: 8_000 });
     const probe = await page.$eval(
@@ -333,7 +333,7 @@ describe("needs-attention renders as an icon on every surface (no pill)", () => 
     await page.click("#dp-close");
   });
 
-  it("card bell glow visibly breathes — the breath PAINTS, not just computes (p2udqv44cd5zqv1tiqir6ifn)", async () => {
+  it("[board-ui.attention-bell] card bell glow visibly breathes — the breath PAINTS, not just computes (p2udqv44cd5zqv1tiqir6ifn)", async () => {
     // Owner report (three rounds): "breathing animation on the bell … still
     // not there". The rule resolved and the computed filter varied, but the
     // 0→5px/0.5-alpha shadow painted a ~6% channel delta on an 11px glyph —

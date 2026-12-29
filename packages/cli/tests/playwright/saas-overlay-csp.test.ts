@@ -103,7 +103,7 @@ describe("overlay loader — Content-Security-Policy", () => {
     } finally { await closePage(page); }
   });
 
-  it("initialises the real overlay through the allowed external-script path", async () => {
+  it("[overlay-verify.csp-fallback] initialises the real overlay through the allowed external-script path", async () => {
     const page = await fixture("/allowed");
     try {
       await page.evaluate(guide.consoleSnippet);
@@ -111,7 +111,7 @@ describe("overlay loader — Content-Security-Policy", () => {
     } finally { await closePage(page); }
   });
 
-  it("initialises the real overlay with board and origin via blob fallback under the exact reported header", async () => {
+  it("[overlay-verify.csp-fallback] initialises the real overlay with board and origin via blob fallback under the exact reported header", async () => {
     const page = await fixture("/reported-new");
     try {
       // Execute the issued bookmarklet rather than just a hand-written loader.
@@ -120,7 +120,7 @@ describe("overlay loader — Content-Security-Policy", () => {
     } finally { await closePage(page); }
   });
 
-  it("shows a visible CSP remedy and console error when external and blob scripts are both blocked", async () => {
+  it("[overlay-verify.csp-fallback] shows a visible CSP remedy and console error when external and blob scripts are both blocked", async () => {
     const page = await fixture("/blocked");
     try {
       const errors: string[] = [];

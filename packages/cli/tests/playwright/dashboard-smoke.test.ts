@@ -80,7 +80,7 @@ describe("Dashboard smoke tests", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("loads without console errors", async () => {
+  it("[kanban-board.local-board-loads-cleanly] loads without console errors", async () => {
     const errors = consoleErrors.filter((m) => m.type === "error");
     expect(errors).toEqual([]);
   });
@@ -117,7 +117,7 @@ describe("Dashboard smoke tests", () => {
     expect(visible).toBe(true);
   });
 
-  it("lane container fills the viewport height (bottom == viewport bottom)", async () => {
+  it("[kanban-board.local-board-loads-cleanly] lane container fills the viewport height (bottom == viewport bottom)", async () => {
     // Owner bug freexczpmuqzcvzxdtgimm2o: the kanban lane container must be
     // 100% of the viewport below the header — no bottom gutter, no clipping.
     const geom = await page.evaluate(() => {

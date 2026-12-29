@@ -130,7 +130,7 @@ describe("steering a live worker", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("delivers one steer, refuses upward and repeat steers, and degrades to board acts when offline", async () => {
+  it("[agents-team.steer-a-live-worker] delivers one steer, refuses upward and repeat steers, and degrades to board acts when offline", async () => {
     const base = `http://localhost:${instance.port}`;
     worker = await connect(`ws://localhost:${instance.port}/api/stream/agent`);
     worker.hello({

@@ -95,7 +95,7 @@ describe("copy-id pill actually copies the task id", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("reveals the pill on card hover (the reveal selector still matches)", async () => {
+  it("[tasks.copy-task-id] reveals the pill on card hover (the reveal selector still matches)", async () => {
     const card = page.locator(`article.task-card[data-task-id="${taskId}"]`);
     const pill = card.locator('[data-role="copy-id"]');
     await pill.waitFor({ state: "attached" });
@@ -141,7 +141,7 @@ describe("copy-id pill actually copies the task id", () => {
     expect(clip).toBe(taskId);
   });
 
-  it("puts the task id on the clipboard when the pill is clicked", async () => {
+  it("[tasks.copy-task-id] puts the task id on the clipboard when the pill is clicked", async () => {
     const card = page.locator(`article.task-card[data-task-id="${taskId}"]`);
     const pill = card.locator('[data-role="copy-id"]');
     await card.hover();
@@ -152,7 +152,7 @@ describe("copy-id pill actually copies the task id", () => {
     expect(clip).toBe(taskId);
   });
 
-  it("says so when the clipboard refuses, instead of lying with a check", async () => {
+  it("[tasks.copy-task-id] says so when the clipboard refuses, instead of lying with a check", async () => {
     // Simulate the insecure-origin / denied-permission reality: the async
     // clipboard API is unavailable AND the legacy execCommand path reports a
     // failed copy (returns false). This is the shape a LAN `http://192.168.…`

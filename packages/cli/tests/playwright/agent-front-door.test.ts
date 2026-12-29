@@ -159,7 +159,7 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     return { page, posts };
   };
 
-  it("a board with an orchestrator opens the chat on IT — no picker", async () => {
+  it("[agents-team.front-door-opens-owner-chat] a board with an orchestrator opens the chat on IT — no picker", async () => {
     const { page, posts } = await open(orchestrator);
     try {
       const chip = page.locator(CHIP);
@@ -192,7 +192,7 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     }
   }, 60_000);
 
-  it("the Team panel shows an agent's model and sets and clears it", async () => {
+  it("[agents-team.per-agent-model] the Team panel shows an agent's model and sets and clears it", async () => {
     const { page } = await open(orchestrator);
     try {
       await page.click(TEAM);
@@ -232,7 +232,7 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     }
   }, 60_000);
 
-  it("an unconnected seed shows no chat badge, and clicking nothing invents no chat", async () => {
+  it("[agents-team.front-door-opens-seed-chat] an unconnected seed shows no chat badge, and clicking nothing invents no chat", async () => {
     const { page, posts } = await open(seeded);
     try {
       // A seed has NO ROW behind it, so nothing observed its presence — it is
@@ -257,7 +257,7 @@ describe("P2-1 · the chat defaults to the board's front door", () => {
     }
   }, 60_000);
 
-  it("a board that decided NOTHING keeps no header agent, opens no chat, and invents no agent", async () => {
+  it("[agents-team.no-owner-chip-when-undecided] a board that decided NOTHING keeps no header agent, opens no chat, and invents no agent", async () => {
     const { page, posts } = await open(undecided);
     try {
       // The board READ its registry (open() waits for that response), so "no
