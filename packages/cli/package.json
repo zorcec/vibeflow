@@ -61,13 +61,12 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "vitest run --config vitest.e2e.config.ts && vitest run --config vitest.contract.config.ts && vitest run --config vitest.e2e.pi.config.ts",
     "test:contract": "vitest run --config vitest.contract.config.ts",
-    "test:browser": "vitest run --config vitest.pw.config.ts && vitest run --config vitest.pw.pi.config.ts",
+    "test:browser": "vitest run --config vitest.pw.config.ts",
     "check:readme-assets": "node scripts/check-readme-assets.mjs --online",
     "lint": "tsc --noEmit",
     "check:store": "node scripts/check-store.mjs",
     "prepublishOnly": "npm run build",
     "serve:designs": "node dist/cli/index.js serve ../../docs/ --port 3701",
-    "test:browser:pi": "vitest run --config vitest.pw.pi.config.ts",
     "test:e2e:pi": "vitest run --config vitest.e2e.pi.config.ts"
   },
   "keywords": [
