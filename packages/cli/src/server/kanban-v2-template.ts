@@ -134,7 +134,7 @@ function devShell(opts: KanbanOptions): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>Vibeflow — Board (v2 dev)</title>
+  <title>Vibeflow — Board (dev)</title>
   <link rel="icon" href="${FAVICON_DATA_URI}" type="image/svg+xml">
   <style>${KANBAN_CSS}</style>
   <style>${KANBAN_V2_CSS}</style>

@@ -18,6 +18,7 @@ import {
   compareTaskOrder,
   computeTreeReorder,
   maxSortKey,
+  formatBoardTitle,
   HeaderActionButton,
   getDescendants,
   applyInitialTheme,
@@ -69,6 +70,9 @@ const SAAS_MODE =
 // SAFETY: __BOARD_URL__ is injected by the CLI build to point to the target page.
 const BOARD_URL =
   (window as unknown as { __BOARD_URL__?: string }).__BOARD_URL__ ?? "";
+// SAFETY: __VIBEFLOW_DEV__ is injected by the CLI dev shell.
+const DEV_MODE =
+  (window as unknown as { __VIBEFLOW_DEV__?: boolean }).__VIBEFLOW_DEV__ === true;
 // SAFETY: __BOARD_NAME__ is injected by the CLI server into the kanban HTML.
 const BOARD_NAME =
   (window as unknown as { __BOARD_NAME__?: string }).__BOARD_NAME__ ?? "";
@@ -437,6 +441,14 @@ function BoardApp() {
     tags: [],
   });
   const [projectName, setProjectName] = React.useState("Proto Board");
+  // Resolved `/api/project` name only — null until real metadata lands so the
+  // header placeholder ("Proto Board") never reaches the browser-tab title.
+  const [resolvedProjectName, setResolvedProjectName] = React.useState<
+    string | null
+  >(null);
+  React.useEffect(() => {
+    document.title = formatBoardTitle(resolvedProjectName, { dev: DEV_MODE });
+  }, [resolvedProjectName]);
   const [wsConnected, setWsConnected] = React.useState(false);
   const [hadWsConnection, setHadWsConnection] = React.useState(false);
   const [gitUserName, setGitUserName] = React.useState("You");
@@ -996,7 +1008,10 @@ function BoardApp() {
   async function loadMeta() {
     try {
       const data = await api.getProject();
-      if (data.name) setProjectName(data.name);
+      if (data.name) {
+        setProjectName(data.name);
+        setResolvedProjectName(data.name);
+      }
       if (data.gitUserName) setGitUserName(data.gitUserName);
     } catch {
       /* metadata is optional — display defaults stand */

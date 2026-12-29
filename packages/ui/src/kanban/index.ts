@@ -61,6 +61,7 @@ export {
   markCommentsSeen,
   formatFileSize,
   formatDate,
+  formatBoardTitle,
   generateSortKeyBetween,
   initialSortKeys,
   compareTaskOrder,

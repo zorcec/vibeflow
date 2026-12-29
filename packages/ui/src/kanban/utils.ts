@@ -41,6 +41,26 @@ export function formatDate(iso: string): string {
   }
 }
 
+/**
+ * Browser-tab title for a board, shared by every board surface.
+ *
+ * The project name leads and the first letter is uppercased (matching the
+ * header's display name); surrounding whitespace is trimmed. A missing or
+ * blank name keeps the static shell title (`Vibeflow — Board`) so a loading
+ * placeholder such as the local header's "Proto Board" never reaches the tab.
+ * Dev boards carry a ` (dev)` suffix.
+ */
+export function formatBoardTitle(
+  projectName: string | null | undefined,
+  options: { dev?: boolean } = {},
+): string {
+  const name = (projectName ?? "").trim();
+  const devSuffix = options.dev ? " (dev)" : "";
+  if (!name) return `Vibeflow — Board${devSuffix}`;
+  const displayName = name.charAt(0).toUpperCase() + name.slice(1);
+  return `${displayName} — Vibeflow Board${devSuffix}`;
+}
+
 // ---------------------------------------------------------------------------
 // Fractional sort key generation for kanban drag-and-drop ordering.
 //

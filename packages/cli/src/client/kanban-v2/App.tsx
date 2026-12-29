@@ -15,6 +15,7 @@ import {
   applyTheme,
   compareTaskOrder,
   computeReorder,
+  formatBoardTitle,
   getThemeDefinition,
   markOnboarded,
   maxSortKey,
@@ -81,6 +82,10 @@ const CLI_VERSION =
 const CURRENT_USER_ID =
   (window as unknown as { __VIBEFLOW_USER__?: string }).__VIBEFLOW_USER__ ||
   "local-viewer";
+// SAFETY: __VIBEFLOW_DEV__ is injected by the CLI dev shell.
+const DEV_MODE =
+  (window as unknown as { __VIBEFLOW_DEV__?: boolean }).__VIBEFLOW_DEV__ ===
+  true;
 
 const COLLAPSED_KEY = "vibeflow.v2.kanban.collapsed-subtasks";
 const ALL_STATUSES: TaskStatus[] = [
@@ -160,6 +165,14 @@ export function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [projectName, setProjectName] = useState("Board");
+  // Resolved `/api/project` name only — null until real metadata lands so the
+  // header placeholder ("Board") never reaches the browser-tab title.
+  const [resolvedProjectName, setResolvedProjectName] = useState<string | null>(
+    null,
+  );
+  useEffect(() => {
+    document.title = formatBoardTitle(resolvedProjectName, { dev: DEV_MODE });
+  }, [resolvedProjectName]);
   const [gitUserName, setGitUserName] = useState("You");
   const gitUserNameRef = useRef("You");
   gitUserNameRef.current = gitUserName;
@@ -365,7 +378,10 @@ export function App() {
   const loadMeta = useCallback(async () => {
     try {
       const data = await api.getProject();
-      if (data.name) setProjectName(data.name);
+      if (data.name) {
+        setProjectName(data.name);
+        setResolvedProjectName(data.name);
+      }
       if (data.gitUserName) setGitUserName(data.gitUserName);
     } catch {
       /* metadata optional */
