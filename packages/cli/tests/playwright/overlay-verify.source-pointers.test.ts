@@ -261,7 +261,7 @@ describe("annotating elements records framework source pointers", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("annotating a React element records file, line, col and component", async () => {
+  it("React annotation captures source file, line, column and component name", async () => {
     const task = await annotateViaContextMenu(
       "#submit-btn",
       "Fix submit button styling",
@@ -275,7 +275,7 @@ describe("annotating elements records framework source pointers", () => {
     expect(task.component).toContain("SubmitButton");
   });
 
-  it("annotating a Vite _debugStack element records file/line/col/component", async () => {
+  it("Vite _debugStack annotation resolves its unbundled CheckoutButton source location", async () => {
     const task = await annotateViaContextMenu(
       "#checkout-btn",
       "Fix checkout button alignment",

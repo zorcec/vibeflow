@@ -164,7 +164,7 @@ describe("overlay annotates any page on another origin", () => {
     expect(status).toBe(200);
   });
 
-  it("CORS POST /api/tasks succeeds from the existing-app origin", async () => {
+  it("existing-app origin creates a task with a cross-origin POST", async () => {
     const result = await page.evaluate(async (url) => {
       const r = await fetch(url, {
         method: "POST",
