@@ -240,14 +240,24 @@ Inline variants always win over registered ones when both are provided.
 
 ## Persistence
 
-Active variants are persisted in two places:
+Active variants are persisted in two places and resolved per scope in this order: URL param → localStorage → first/default variant.
 
 | Layer | Storage | Scope |
 |-------|---------|-------|
-| URL param | `?vf-<name>=<variant>` | Shareable — copy the URL to share a specific variant |
-| localStorage | `vf-<name>` | Session — survives page reloads in the same browser |
+| URL param | `?vf[Scope]=variant` (URL-encoded: `?vf%5BScope%5D=variant`) | Shareable — copy the URL to share a specific variant |
+| localStorage | `__vf__Scope` (e.g. `__vf__Hero`) | Session — survives page reloads in the same browser |
 
-URL takes precedence over localStorage.
+URL takes precedence over localStorage. If a scope has no URL param, that browser's saved `__vf__Scope` selection is used, falling back to the scope's first/default variant when nothing is saved. An explicit URL value for the default variant is allowed and overrides any saved selection, e.g. `?vf%5BHero%5D=default`.
+
+### Sharing multiple scopes
+
+Include one `vf[Scope]` parameter per scope you want to pin, for example:
+
+```text
+?vf%5BHero%5D=compact&vf%5BCard%5D=dense
+```
+
+Any scope omitted from the URL falls back to that browser's saved selection or its first/default variant. To verify a shared link, open it in a fresh browser profile so no saved `__vf__Scope` values mask what the URL sets.
 
 ---
 
