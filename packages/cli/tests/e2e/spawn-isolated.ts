@@ -126,24 +126,41 @@ export function spawnCliIsolated(
   opts: SpawnCliOptions,
 ): Promise<SpawnCliResult> {
   return new Promise((resolve) => {
+    // Detached so a deadline kill hits the whole group: a CLI command that
+    // launched Chromium must not leave descendants holding the pipes open.
     const child = spawn(process.execPath, [CLI_ENTRY, ...args], {
       cwd: opts.cwd,
       env: isolatedCliEnv(opts),
+      detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (d) => (stdout += d));
-    child.stderr.on("data", (d) => (stderr += d));
+    let settled = false;
     const start = Date.now();
-    const timer = setTimeout(
-      () => child.kill("SIGKILL"),
-      opts.timeoutMs ?? 15_000,
-    );
-    child.on("close", (code) => {
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       resolve({ stdout, stderr, code, elapsedMs: Date.now() - start });
-    });
+    };
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => {
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // Group already exited.
+        }
+      }
+      child.kill("SIGKILL");
+      child.stdout.destroy();
+      child.stderr.destroy();
+      finish(null);
+    }, opts.timeoutMs ?? 15_000);
+    child.on("error", () => finish(null));
+    child.on("close", (code) => finish(code));
   });
 }
 

@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { chromium } from "playwright";
 import type { Browser, BrowserContext, Page } from "playwright";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -69,28 +69,54 @@ function runCli(
   timeoutMs = 90_000,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    execFile(
-      "node",
-      [CLI, ...args],
-      {
-        cwd: tempDir,
-        encoding: "utf-8",
-        timeout: timeoutMs,
-        env: {
-          ...isolatedCliEnv({ home, cwd: tempDir }),
-          PLAYWRIGHT_BROWSERS_PATH: BROWSERS_PATH,
-        },
+    // Spawn in its own process group so a timeout can kill the CLI AND any
+    // descendant Chromium it launched. Killing only the direct child leaves
+    // Chromium holding stdout/stderr open, so the runner hangs past its
+    // timeout under load.
+    const child = spawn("node", [CLI, ...args], {
+      cwd: tempDir,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...isolatedCliEnv({ home, cwd: tempDir }),
+        PLAYWRIGHT_BROWSERS_PATH: BROWSERS_PATH,
       },
-      (err, stdout, stderr) => {
-        const code =
-          err && typeof (err as NodeJS.ErrnoException).code === "number"
-            ? (err as NodeJS.ErrnoException).code
-            : err
-              ? 1
-              : 0;
-        resolve({ code, stdout, stderr });
-      },
-    );
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (code: number) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    };
+    const timer = setTimeout(() => {
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // Group already exited.
+        }
+      }
+      child.kill("SIGKILL");
+      // Even if a descendant escaped the group, never wait on its pipes.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      finish(124);
+    }, timeoutMs);
+    child.stdout?.setEncoding("utf-8");
+    child.stderr?.setEncoding("utf-8");
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", () => finish(1));
+    child.on("close", (code, signal) => {
+      finish(typeof code === "number" ? code : signal ? 1 : 0);
+    });
   });
 }
 
