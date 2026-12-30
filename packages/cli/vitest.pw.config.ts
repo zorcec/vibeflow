@@ -2,8 +2,7 @@ import { defineConfig } from "vitest/config";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 
-// Adaptive browser worker sizing (mirrors the private repo's shared
-// scripts/lib/test-workers.mjs): never hardcode a pool size. Each browser
+// Adaptive browser worker sizing: never hardcode a pool size. Each browser
 // file boots its own kanban server + headless Chromium (~1.3 GB peak), so a
 // fixed 4-wide pool both starves a small box and leaves capacity unused on a
 // large one.
