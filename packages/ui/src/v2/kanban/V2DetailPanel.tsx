@@ -692,6 +692,7 @@ export function V2DetailPanel({
                         markdown={task.description}
                         className="v2-desc-md"
                         taskLookup={taskLookup}
+                        taskIds={allTasks.map((item) => item.id)}
                       />
                     ) : (
                       <span className="v2-desc-placeholder">
