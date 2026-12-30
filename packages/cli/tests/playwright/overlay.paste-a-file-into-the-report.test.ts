@@ -217,7 +217,9 @@ describe("overlay popover paste-to-attach", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("pasting an image shows a thumbnail chip with the pasted name", async () => {
+  it("pasted images and csv files show chips, upload on save and clear on remove", async () => {
+    // Step: pasting an image shows a thumbnail chip with the pasted name
+    {
     await openPopover("paste-cta");
     await pasteIntoPopover("image");
     await waitForChips(1);
@@ -246,9 +248,10 @@ describe("overlay popover paste-to-attach", () => {
     expect(thumb.src.startsWith("blob:")).toBe(true);
     expect(thumb.w).toBeGreaterThan(0);
     await closePopover();
-  });
+    }
 
-  it("saving uploads the pasted screenshot onto the created task", async () => {
+    // Step: saving uploads the pasted screenshot onto the created task
+    {
     await openPopover("paste-cta");
     await pasteIntoPopover("image");
     await waitForChips(1);
@@ -265,9 +268,10 @@ describe("overlay popover paste-to-attach", () => {
     expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
     expect(String.fromCharCode(...bytes.slice(8, 12))).toBe("WEBP");
     await closePopover();
-  });
+    }
 
-  it("pasting a csv attaches it with its name kept", async () => {
+    // Step: pasting a csv attaches it with its name kept
+    {
     await openPopover("paste-title");
     await pasteIntoPopover("csv");
     await waitForChips(1);
@@ -292,9 +296,10 @@ describe("overlay popover paste-to-attach", () => {
     const files = await waitForFile(taskId, /^data\.csv$/);
     expect(files).toHaveLength(1);
     await closePopover();
-  });
+    }
 
-  it("× removes the buffered screenshot without creating a task", async () => {
+    // Step: × removes the buffered screenshot without creating a task
+    {
     const before = (await fetch(`${base}/api/tasks`).then((r) =>
       r.json(),
     )) as { tasks: unknown[] };
@@ -330,5 +335,6 @@ describe("overlay popover paste-to-attach", () => {
       r.json(),
     )) as { tasks: unknown[] };
     expect(after.tasks).toHaveLength(before.tasks.length);
-  });
+    }
+  }, 180000);
 });

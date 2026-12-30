@@ -82,7 +82,9 @@ describe("copy-id pill actually copies the task id", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("reveals the pill on card hover", async () => {
+  it("the copy-id pill reveals on hover, copies the task id and reports a clipboard refusal", async () => {
+    // Step: reveals the pill on card hover
+    {
     const card = page.locator(`article.task-card[data-task-id="${taskId}"]`);
     const pill = card.locator('[data-role="copy-id"]');
     await pill.waitFor({ state: "attached" });
@@ -106,9 +108,10 @@ describe("copy-id pill actually copies the task id", () => {
       taskId,
       { timeout: 5_000 },
     );
-  });
+    }
 
-  it("the detail panel's copy pill is pressable", async () => {
+    // Step: the detail panel's copy pill is pressable
+    {
     await openTaskByTitle(page, "Copy id from this card");
     const pill = page.locator('#dp-id [data-role="copy-id"]');
     await pill.waitFor({ state: "visible", timeout: 8_000 });
@@ -123,9 +126,10 @@ describe("copy-id pill actually copies the task id", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       taskId,
     );
-  });
+    }
 
-  it("puts the task id on the clipboard when the pill is clicked", async () => {
+    // Step: puts the task id on the clipboard when the pill is clicked
+    {
     const card = page.locator(`article.task-card[data-task-id="${taskId}"]`);
     const pill = card.locator('[data-role="copy-id"]');
     await card.hover();
@@ -133,9 +137,10 @@ describe("copy-id pill actually copies the task id", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       taskId,
     );
-  });
+    }
 
-  it("says so when the clipboard refuses, instead of lying with a check", async () => {
+    // Step: says so when the clipboard refuses, instead of lying with a check
+    {
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
@@ -159,5 +164,6 @@ describe("copy-id pill actually copies the task id", () => {
     expect(state.copied, "a failed copy must NOT claim success").toBeNull();
     expect(state.failed, "a failed copy must be visible").toBe("true");
     expect(`${state.label} ${state.title}`.toLowerCase()).toContain("fail");
-  });
+    }
+  }, 120000);
 });

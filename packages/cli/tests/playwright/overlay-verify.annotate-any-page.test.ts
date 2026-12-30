@@ -142,7 +142,9 @@ describe("overlay annotates any page on another origin", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("mounts with an open shadow root and visible corner trigger", async () => {
+  it("overlay mounts on another origin, its CORS API works, Alt+A annotates and Escape exits", async () => {
+    // Step: mounts with an open shadow root and visible corner trigger
+    {
     const probe = await page.evaluate(() => {
       const host = document.querySelector("#vibeflow-studio-root") as HTMLElement;
       return {
@@ -154,17 +156,19 @@ describe("overlay annotates any page on another origin", () => {
     });
     expect(probe.mode).toBe("open");
     expect(probe.hasTrigger).toBe(true);
-  });
+    }
 
-  it("CORS GET /api/tasks succeeds from the existing-app origin", async () => {
+    // Step: CORS GET /api/tasks succeeds from the existing-app origin
+    {
     const status = await page.evaluate(async (url) => {
       const r = await fetch(url);
       return r.status;
     }, `${apiBase}/api/tasks`);
     expect(status).toBe(200);
-  });
+    }
 
-  it("existing-app origin creates a task with a cross-origin POST", async () => {
+    // Step: existing-app origin creates a task with a cross-origin POST
+    {
     const result = await page.evaluate(async (url) => {
       const r = await fetch(url, {
         method: "POST",
@@ -179,9 +183,10 @@ describe("overlay annotates any page on another origin", () => {
     }, `${apiBase}/api/tasks`);
     expect(result.success).toBe(true);
     expect(result.task.title).toBe("CORS task");
-  });
+    }
 
-  it("CORS OPTIONS preflight returns 204 with reflected origin", async () => {
+    // Step: CORS OPTIONS preflight returns 204 with reflected origin
+    {
     const res = await fetch(`${apiBase}/api/tasks`, {
       method: "OPTIONS",
       headers: {
@@ -193,9 +198,10 @@ describe("overlay annotates any page on another origin", () => {
     expect(res.status).toBe(204);
     expect(res.headers.get("access-control-allow-origin")).toBe(appBase);
     expect(res.headers.get("access-control-allow-methods")).toContain("POST");
-  });
+    }
 
-  it("Alt+A enables annotation and clicking a plain element saves a task", async () => {
+    // Step: Alt+A enables annotation and clicking a plain element saves a task
+    {
     await page.keyboard.press("Alt+a");
     expect(
       await page.evaluate(() =>
@@ -238,9 +244,10 @@ describe("overlay annotates any page on another origin", () => {
     const saved = tasks.find((task) => task.title === "Fix main button");
     expect(saved).toBeDefined();
     expect(saved?.selector).toContain("primary-btn");
-  });
+    }
 
-  it("Escape exits annotation mode", async () => {
+    // Step: Escape exits annotation mode
+    {
     if (await shadowExists(page, ".vibeflow-popover")) {
       await page.keyboard.press("Escape");
     }
@@ -250,5 +257,6 @@ describe("overlay annotates any page on another origin", () => {
         document.body.classList.contains("vibeflow-overlay-active"),
       ),
     ).toBe(false);
-  });
+    }
+  }, 180000);
 });

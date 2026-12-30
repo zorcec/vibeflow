@@ -72,7 +72,9 @@ describe("team panel notification-filter editor", () => {
     return page;
   };
 
-  it("sets one dimension from the row and shows the server's own read-back", async () => {
+  it("sets one dimension from the team row and clearing the last dimension answers no filter", async () => {
+    // Step: sets one dimension from the row and shows the server's own read-back
+    {
     const page = await openPanel();
     try {
       const panel = page.locator(PANEL);
@@ -113,9 +115,10 @@ describe("team panel notification-filter editor", () => {
     } finally {
       await page.close();
     }
-  }, 30_000);
+    }
 
-  it("clearing the last dimension answers `no filter` and leaves the model alone", async () => {
+    // Step: clearing the last dimension answers `no filter` and leaves the model alone
+    {
     const page = await openPanel();
     try {
       const panel = page.locator(PANEL);
@@ -163,5 +166,6 @@ describe("team panel notification-filter editor", () => {
     } finally {
       await page.close();
     }
-  }, 30_000);
+    }
+  }, 120000);
 });

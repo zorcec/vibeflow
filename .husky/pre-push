@@ -54,7 +54,7 @@ PUSH_INFO="$(cat)"
 # sibling, ADR-0023). When that sibling is checked out beside this repo, run its
 # gate so a renamed or deleted public test file is refused HERE, before the push.
 if [ -f "$ROOT/../vibeflow-private/scripts/check-features.mjs" ]; then
-  if ! node "$ROOT/../vibeflow-private/scripts/check-features.mjs"; then
+  if ! node "$ROOT/../vibeflow-private/scripts/check-features.mjs" --one-test=fail; then
     echo "✗ feature catalog check failed — a public browser test file named by a pin was renamed or removed." >&2
     exit 1
   fi

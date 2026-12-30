@@ -221,7 +221,9 @@ afterAll(async () => {
 });
 
 describe("verify --pixels (real browser, real evidence)", () => {
-  it("bootstraps the pixel baseline on the first --pixels run", async () => {
+  it("pixel verification bootstraps a baseline, reports deltas and enforces a minimum demand", async () => {
+    // Step: bootstraps the pixel baseline on the first --pixels run
+    {
     const result = await runCliJson(["verify", taskId, "--pixels", "--json"]);
     expect(result.taskId).toBe(taskId);
     expect(result.ok).toBe(true);
@@ -237,9 +239,10 @@ describe("verify --pixels (real browser, real evidence)", () => {
     );
     expect(reported).toContain("verify-baseline-pixels.png");
     expect(reported).toContain("verify-after-pixels.png");
-  }, 120_000);
+    }
 
-  it("reports a small delta when nothing visible changed", async () => {
+    // Step: reports a small delta when nothing visible changed
+    {
     const result = await runCliJson(["verify", taskId, "--pixels", "--json"]);
     expect(result.ok).toBe(true);
     expect(result.pixelDelta.sameSize).toBe(true);
@@ -247,9 +250,10 @@ describe("verify --pixels (real browser, real evidence)", () => {
     expect(result.verdict).toContain(
       `PIXEL_DELTA=${result.pixelDelta.max}/255`,
     );
-  }, 120_000);
+    }
 
-  it("fails a --min-pixel-delta demand on the unchanged board", async () => {
+    // Step: fails a --min-pixel-delta demand on the unchanged board
+    {
     const result = await runCliJson([
       "verify",
       taskId,
@@ -262,9 +266,10 @@ describe("verify --pixels (real browser, real evidence)", () => {
     expect(result.pixelDelta.sameSize).toBe(true);
     expect(result.pixelDelta.max).toBeLessThanOrEqual(15);
     expect(result.verdict).toContain("NOT met");
-  }, 120_000);
+    }
 
-  it("reports a large delta after a visible change and satisfies the demand", async () => {
+    // Step: reports a large delta after a visible change and satisfies the demand
+    {
     const patched = await fetch(`${base}/api/tasks/${taskId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -290,5 +295,6 @@ describe("verify --pixels (real browser, real evidence)", () => {
     ]);
     expect(demanded.ok).toBe(true);
     expect(demanded.pixelDelta.max).toBeGreaterThanOrEqual(40);
-  }, 180_000);
+    }
+  }, 600000);
 });
