@@ -1,10 +1,29 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, Bot, Trash2 } from "lucide-react";
 import { Avatar } from "../primitives";
-import { MarkdownPreview } from "../../kanban/index";
+import { MarkdownPreview, type MentionQuery } from "../../kanban/index";
 import { resolveAttribution } from "../../kanban/attribution";
-import type { Comment, V2User } from "./types";
-import { v2FormatRelative, v2UserFor } from "./utils";
+import {
+  applyTaskRefQuery,
+  applyUserMentionQuery,
+  buildUserMentionDirectory,
+  filterTaskRefCandidates,
+  filterUserMentionCandidates,
+  findTaskRefQuery,
+  findUserMentionQuery,
+  type TaskRefQuery,
+} from "./mention-picker";
+import type { Comment, V2Task, V2User } from "./types";
+import { v2FormatRelative, v2TaskCode, v2UserFor } from "./utils";
 
 export interface V2CommentsProps {
   comments: readonly Comment[];
@@ -22,7 +41,33 @@ export interface V2CommentsProps {
   taskAuthorName?: string;
   viewerName?: string;
   taskLookup?: (id: string) => { title: string; status: string } | undefined;
+  /** Task index for the `#` picker (threaded from the detail panel). */
+  tasks?: readonly V2Task[];
 }
+
+type PickerState =
+  | { kind: "user"; query: MentionQuery; active: number }
+  | { kind: "task"; query: TaskRefQuery; active: number };
+
+type PickerOption =
+  | {
+      kind: "user";
+      key: string;
+      handle: string;
+      token: string;
+      detail: string;
+      hover: string;
+    }
+  | {
+      kind: "task";
+      key: string;
+      task: V2Task;
+      token: string;
+      detail: string;
+      hover: string;
+    };
+
+const EMPTY_TASKS: readonly V2Task[] = [];
 
 function prefersReducedMotion(): boolean {
   return (
@@ -47,10 +92,21 @@ export function V2Comments({
   taskAuthorName,
   viewerName,
   taskLookup,
+  tasks,
 }: V2CommentsProps) {
   const [internalText, setInternalText] = useState("");
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    left: number;
+    top: number;
+    width: number;
+  } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const scrollAfterAdd = useRef(false);
+  const pickerMenuId = useId();
   const currentUser = v2UserFor(users, { assigneeId: currentUserId });
   const viewer = viewerName ?? currentUser.name;
   const text = draft !== undefined ? draft : internalText;
@@ -59,9 +115,83 @@ export function V2Comments({
     onDraftChange?.(value);
   };
   const count = comments.length;
+  const taskList = tasks ?? EMPTY_TASKS;
+
+  const userDirectory = useMemo(
+    () => buildUserMentionDirectory(users),
+    [users],
+  );
+
+  const lookupTask = useCallback(
+    (id: string) => {
+      const fromHost = taskLookup?.(id);
+      if (fromHost) return fromHost;
+      const needle = id.toLowerCase();
+      const hit = taskList.find((task) => {
+        if (!task?.id) return false;
+        return (
+          task.id.toLowerCase() === needle ||
+          (task.code ?? v2TaskCode(task)).toLowerCase() === needle
+        );
+      });
+      return hit
+        ? { title: hit.title ?? `Task ${id}`, status: hit.status ?? "unknown" }
+        : undefined;
+    },
+    [taskLookup, taskList],
+  );
+
+  const taskIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const task of taskList) {
+      if (task?.id) ids.add(task.id);
+    }
+    return [...ids];
+  }, [taskList]);
+
+  const mentionLookup = useCallback(
+    (handle: string) => userDirectory.byHandle.get(handle.toLowerCase())?.name,
+    [userDirectory],
+  );
+
+  const pickerOptions = useMemo<PickerOption[]>(() => {
+    if (!picker) return [];
+    if (picker.kind === "user") {
+      return filterUserMentionCandidates(
+        userDirectory,
+        picker.query.query,
+      ).map((candidate) => {
+        const user = userDirectory.byHandle.get(candidate.name.toLowerCase());
+        const fullName = user?.name ?? candidate.name;
+        return {
+          kind: "user" as const,
+          key: `user:${candidate.name}`,
+          handle: candidate.name,
+          token: `@${candidate.name}`,
+          detail:
+            fullName.toLowerCase() === candidate.name.toLowerCase()
+              ? ""
+              : fullName,
+          hover: fullName,
+        };
+      });
+    }
+    return filterTaskRefCandidates(taskList, picker.query.query).map((task) => ({
+      kind: "task" as const,
+      key: `task:${task.id}`,
+      task,
+      token: `#${v2TaskCode(task)}`,
+      detail: task.title ?? "",
+      hover: task.title ?? task.id,
+    }));
+  }, [picker, userDirectory, taskList]);
 
   useEffect(() => {
     if (draft === undefined) setInternalText("");
+  }, [taskId]);
+
+  useEffect(() => {
+    setPicker(null);
   }, [taskId]);
 
   useEffect(() => {
@@ -73,16 +203,125 @@ export function V2Comments({
     });
   }, [count]);
 
+  useLayoutEffect(() => {
+    if (!picker) {
+      setMenuPosition(null);
+      return;
+    }
+    const measure = () => {
+      const input = inputRef.current;
+      if (!input) return;
+      const rect = input.getBoundingClientRect();
+      const menuHeight = menuRef.current?.offsetHeight ?? 0;
+      const width = Math.max(180, Math.min(340, rect.width));
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - width - 8),
+      );
+      const above = rect.top - menuHeight - 6;
+      const below = rect.bottom + 6;
+      const top =
+        above >= 8
+          ? above
+          : Math.max(
+              8,
+              Math.min(below, window.innerHeight - menuHeight - 8),
+            );
+      setMenuPosition((prev) =>
+        prev && prev.left === left && prev.top === top && prev.width === width
+          ? prev
+          : { left, top, width },
+      );
+    };
+    measure();
+    const menu = menuRef.current;
+    const observer =
+      typeof ResizeObserver !== "undefined" && menu
+        ? new ResizeObserver(measure)
+        : null;
+    if (observer && menu) observer.observe(menu);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [picker?.kind, picker?.query.query, pickerOptions.length]);
+
+  const updatePicker = (nextValue: string, cursor: number) => {
+    const mentionQuery =
+      userDirectory.candidates.length > 0
+        ? findUserMentionQuery(nextValue, cursor)
+        : null;
+    const taskQuery =
+      taskList.length > 0 ? findTaskRefQuery(nextValue, cursor) : null;
+    let next: PickerState | null = null;
+    if (mentionQuery && (!taskQuery || mentionQuery.start > taskQuery.start)) {
+      if (filterUserMentionCandidates(userDirectory, mentionQuery.query).length > 0) {
+        next = { kind: "user", query: mentionQuery, active: 0 };
+      }
+    } else if (
+      taskQuery &&
+      filterTaskRefCandidates(taskList, taskQuery.query).length > 0
+    ) {
+      next = { kind: "task", query: taskQuery, active: 0 };
+    }
+    setPicker(next);
+  };
+
+  const selectPickerOption = (index: number) => {
+    const activePicker = picker;
+    const option = pickerOptions[index];
+    if (!activePicker || !option) return;
+    const cursor = inputRef.current?.selectionStart ?? text.length;
+    let result: { value: string; caret: number };
+    if (option.kind === "user" && activePicker.kind === "user") {
+      result = applyUserMentionQuery(
+        text,
+        activePicker.query,
+        cursor,
+        option.handle,
+      );
+    } else if (option.kind === "task" && activePicker.kind === "task") {
+      result = applyTaskRefQuery(
+        text,
+        activePicker.query,
+        cursor,
+        option.task.id,
+      );
+    } else {
+      return;
+    }
+    setText(result.value);
+    setPicker(null);
+    requestAnimationFrame(() => {
+      const node = inputRef.current;
+      if (!node) return;
+      node.focus();
+      node.setSelectionRange(result.caret, result.caret);
+    });
+  };
+
   const submit = () => {
     const next = text.trim();
     if (!next) return;
     scrollAfterAdd.current = true;
+    setPicker(null);
     onAdd(next);
     setText("");
   };
 
+  const portalHost =
+    typeof document !== "undefined"
+      ? ((rootRef.current?.closest(".vf2") as HTMLElement | null) ??
+        document.body)
+      : null;
+  const menuOpen =
+    Boolean(picker) && pickerOptions.length > 0 && Boolean(portalHost);
+
   return (
-    <div data-role="v2-comments">
+    <div data-role="v2-comments" ref={rootRef}>
       <div className="v2-comment-list" ref={listRef}>
         {taskCreatedAt ? (
           <div className="v2-activity-row" data-role="v2-activity-created">
@@ -141,7 +380,9 @@ export function V2Comments({
                     <MarkdownPreview
                       markdown={comment.text}
                       className="v2-activity-md"
-                      taskLookup={taskLookup}
+                      taskLookup={lookupTask}
+                      taskIds={taskIds}
+                      mentionLookup={mentionLookup}
                     />
                   </span>
                   <span className="v2-activity-time">
@@ -187,7 +428,9 @@ export function V2Comments({
                   <MarkdownPreview
                     markdown={comment.text}
                     className="v2-comment-text"
-                    taskLookup={taskLookup}
+                    taskLookup={lookupTask}
+                    taskIds={taskIds}
+                    mentionLookup={mentionLookup}
                   />
                 </div>
               </div>
@@ -210,16 +453,77 @@ export function V2Comments({
           decorative
         />
         <input
+          ref={inputRef}
           value={text}
           placeholder="Write a comment…"
           aria-label="Write a comment"
           autoComplete="off"
-          onChange={(event) => setText(event.currentTarget.value)}
+          aria-autocomplete="list"
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? pickerMenuId : undefined}
+          aria-activedescendant={
+            menuOpen && picker
+              ? `${pickerMenuId}-opt-${picker.active}`
+              : undefined
+          }
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setText(next);
+            updatePicker(next, event.currentTarget.selectionStart ?? next.length);
+          }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            if (
+              event.key === "Enter" &&
+              (event.metaKey || event.ctrlKey)
+            ) {
               event.preventDefault();
               submit();
+              return;
             }
+            if (!picker || pickerOptions.length === 0) return;
+            switch (event.key) {
+              case "ArrowDown":
+                event.preventDefault();
+                setPicker((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        active: (prev.active + 1) % pickerOptions.length,
+                      }
+                    : prev,
+                );
+                break;
+              case "ArrowUp":
+                event.preventDefault();
+                setPicker((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        active:
+                          (prev.active - 1 + pickerOptions.length) %
+                          pickerOptions.length,
+                      }
+                    : prev,
+                );
+                break;
+              case "Enter":
+                event.preventDefault();
+                selectPickerOption(picker.active);
+                break;
+              case "Escape":
+                event.preventDefault();
+                event.stopPropagation();
+                setPicker(null);
+                break;
+              case "Tab":
+                setPicker(null);
+                break;
+              default:
+                break;
+            }
+          }}
+          onBlur={() => {
+            setPicker(null);
           }}
         />
         <button
@@ -231,6 +535,61 @@ export function V2Comments({
           <ArrowDown aria-hidden="true" className="v2-ic v2-ic-sm" />
         </button>
       </form>
+      {menuOpen && picker && portalHost
+        ? createPortal(
+            <div
+              ref={menuRef}
+              id={pickerMenuId}
+              role="listbox"
+              aria-label={
+                picker.kind === "user" ? "Mention a user" : "Reference a task"
+              }
+              data-role="v2-mention-picker"
+              data-picker-kind={picker.kind}
+              data-mention-suggest={picker.kind === "user" ? "true" : undefined}
+              data-task-ref-suggest={
+                picker.kind === "task" ? "true" : undefined
+              }
+              className="v2-menu v2-mention-menu"
+              style={{
+                left: menuPosition?.left ?? -9999,
+                top: menuPosition?.top ?? -9999,
+                width: menuPosition?.width ?? 280,
+                visibility: menuPosition ? "visible" : "hidden",
+              }}
+            >
+              {pickerOptions.map((option, index) => (
+                <button
+                  key={option.key}
+                  id={`${pickerMenuId}-opt-${index}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === picker.active}
+                  data-v2-picker-item={option.key}
+                  className="v2-menu-item v2-mention-item"
+                  title={option.hover}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                  }}
+                  onClick={() => {
+                    selectPickerOption(index);
+                  }}
+                  onMouseEnter={() => {
+                    setPicker((prev) =>
+                      prev ? { ...prev, active: index } : prev,
+                    );
+                  }}
+                >
+                  <span className="v2-mention-token">{option.token}</span>
+                  {option.detail ? (
+                    <span className="v2-mention-detail">{option.detail}</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>,
+            portalHost,
+          )
+        : null}
     </div>
   );
 }

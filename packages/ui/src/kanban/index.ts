@@ -238,6 +238,15 @@ export { MarkdownEditableField } from "./components/shared/MarkdownEditableField
 export { AutoExpandTextarea } from "./components/shared/AutoExpandTextarea";
 export { MarkdownPreview } from "./components/shared/MarkdownPreview";
 export type { TaskHoverInfo } from "../MarkdownPreview";
+export {
+  findMentionQuery,
+  filterMentionCandidates,
+  applyMentionQuery,
+} from "./components/shared/mention-suggest";
+export type {
+  MentionCandidate,
+  MentionQuery,
+} from "./components/shared/mention-suggest";
 export { TypePicker } from "./components/shared/TypePicker";
 // Canonical type-filter vocabulary (ticket zbew735s) — the filter offers the
 // three options from this ONE constant; legacy aliases map via

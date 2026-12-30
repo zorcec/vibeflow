@@ -742,6 +742,7 @@ export function V2DetailPanel({
                 <V2Comments
                   comments={comments}
                   users={users}
+                  tasks={allTasks}
                   currentUserId={currentUserId}
                   viewerName={viewer}
                   draft={commentDraft}

@@ -1547,6 +1547,34 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+.v2-mention-menu {
+  max-width: calc(100vw - 16px);
+  max-height: min(240px, 50dvh);
+  overflow-y: auto;
+  padding: 4px;
+}
+.v2-mention-item {
+  gap: 8px;
+  min-height: 30px;
+}
+.v2-mention-item[aria-selected="true"] {
+  background: var(--v2-inset);
+}
+.v2-mention-token {
+  flex: none;
+  font-family: var(--v2-mono);
+  font-size: 11px;
+  color: var(--v2-accent);
+}
+.v2-mention-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--v2-text-3);
+}
 
 /* ---------- Task form in the detail surface (create / edit) ---------- */
 .v2-task-form {
@@ -2179,6 +2207,12 @@
 .v2-comment-text a,
 .v2-activity-md a {
   color: var(--v2-accent) !important;
+}
+.v2-comment-text [data-mention],
+.v2-desc-md [data-mention],
+.v2-activity-md [data-mention] {
+  color: var(--v2-accent) !important;
+  font-family: var(--v2-mono);
 }
 .v2-activity-row {
   display: flex;

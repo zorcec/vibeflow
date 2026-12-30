@@ -18,18 +18,40 @@ interface Props {
       fallback. Omit only where the caller has no task list (e.g. the
       standalone file preview) — there the CLI-board fetch remains. */
   taskLookup?: (id: string) => TaskHoverInfo | undefined;
+  /** Extra task ids to turn into references besides 30-char hex ids. */
+  taskIds?: readonly string[];
+  /** Resolve a `@handle` mention to the person's full name for hover/title. */
+  mentionLookup?: (handle: string) => string | undefined;
 }
 
-export function MarkdownPreview({ markdown, className, style, taskLookup }: Props) {
+type HoverPreview =
+  | {
+      kind: "task";
+      id: string;
+      title: string;
+      status: string;
+      x: number;
+      y: number;
+    }
+  | {
+      kind: "mention";
+      handle: string;
+      name: string;
+      x: number;
+      y: number;
+    };
+
+export function MarkdownPreview({
+  markdown,
+  className,
+  style,
+  taskLookup,
+  taskIds,
+  mentionLookup,
+}: Props) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const cacheRef = React.useRef<Record<string, { title: string; status: string }>>({});
-  const [hoverPreview, setHoverPreview] = React.useState<{
-    id: string;
-    title: string;
-    status: string;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [hoverPreview, setHoverPreview] = React.useState<HoverPreview | null>(null);
 
   React.useEffect(() => {
     const root = rootRef.current;
@@ -42,41 +64,49 @@ export function MarkdownPreview({ markdown, className, style, taskLookup }: Prop
     async function handleOver(ev: MouseEvent) {
       const target = ev.target as HTMLElement | null;
       const link = target?.closest("a[data-task-ref]") as HTMLAnchorElement | null;
-      if (!link) {
+      if (link) {
+        ev.preventDefault();
+        const id = link.getAttribute("data-task-ref");
+        if (!id) return;
+
+        const rect = link.getBoundingClientRect();
+        const cached = cacheRef.current[id];
+        if (cached) {
+          setHoverPreview({ kind: "task", id, title: cached.title, status: cached.status, x: rect.left, y: rect.bottom + 6 });
+          return;
+        }
+
+        if (taskLookup) {
+          const hit = taskLookup(id);
+          const info = hit ?? { title: `Task ${id}`, status: "unknown" };
+          cacheRef.current[id] = info;
+          setHoverPreview({ kind: "task", id, title: info.title, status: info.status, x: rect.left, y: rect.bottom + 6 });
+          return;
+        }
+        try {
+          const res = await fetch(`/api/tasks/${id}`);
+          const data = await res.json() as { title?: string; status?: string };
+          const info = {
+            title: data.title ?? `Task ${id}`,
+            status: data.status ?? "unknown",
+          };
+          cacheRef.current[id] = info;
+          setHoverPreview({ kind: "task", id, title: info.title, status: info.status, x: rect.left, y: rect.bottom + 6 });
+        } catch {
+          setHoverPreview({ kind: "task", id, title: `Task ${id}`, status: "unknown", x: rect.left, y: rect.bottom + 6 });
+        }
+        return;
+      }
+
+      const mention = target?.closest("[data-mention]") as HTMLElement | null;
+      const handle = mention?.getAttribute("data-mention") ?? null;
+      const name = handle ? mentionLookup?.(handle) : undefined;
+      if (!mention || !handle || !name) {
         clearPreview();
         return;
       }
-
-      ev.preventDefault();
-      const id = link.getAttribute("data-task-ref");
-      if (!id) return;
-
-      const rect = link.getBoundingClientRect();
-      const cached = cacheRef.current[id];
-      if (cached) {
-        setHoverPreview({ id, title: cached.title, status: cached.status, x: rect.left, y: rect.bottom + 6 });
-        return;
-      }
-
-      if (taskLookup) {
-        const hit = taskLookup(id);
-        const info = hit ?? { title: `Task ${id}`, status: "unknown" };
-        cacheRef.current[id] = info;
-        setHoverPreview({ id, title: info.title, status: info.status, x: rect.left, y: rect.bottom + 6 });
-        return;
-      }
-      try {
-        const res = await fetch(`/api/tasks/${id}`);
-        const data = await res.json() as { title?: string; status?: string };
-        const info = {
-          title: data.title ?? `Task ${id}`,
-          status: data.status ?? "unknown",
-        };
-        cacheRef.current[id] = info;
-        setHoverPreview({ id, title: info.title, status: info.status, x: rect.left, y: rect.bottom + 6 });
-      } catch {
-        setHoverPreview({ id, title: `Task ${id}`, status: "unknown", x: rect.left, y: rect.bottom + 6 });
-      }
+      const rect = mention.getBoundingClientRect();
+      setHoverPreview({ kind: "mention", handle, name, x: rect.left, y: rect.bottom + 6 });
     }
 
     // When a task-ref link is clicked, dispatch a custom event BEFORE the browser
@@ -99,7 +129,7 @@ export function MarkdownPreview({ markdown, className, style, taskLookup }: Prop
       root.removeEventListener("mouseleave", clearPreview);
       root.removeEventListener("click", handleRefClick);
     };
-  }, [taskLookup]);
+  }, [taskLookup, mentionLookup]);
 
   return (
     <div style={{ position: "relative" }}>
@@ -109,10 +139,15 @@ export function MarkdownPreview({ markdown, className, style, taskLookup }: Prop
         style={style}
         // renderMarkdown() HTML-escapes &, <, > before any transformation —
         // no raw user HTML reaches the DOM.
-        dangerouslySetInnerHTML={{ __html: renderMarkdown(markdown) }} // nosemgrep
+        dangerouslySetInnerHTML={{
+          __html: renderMarkdown(markdown, { taskIds, mentionLookup }),
+        }} // nosemgrep
       />
       {hoverPreview && (
         <div
+          data-role={
+            hoverPreview.kind === "task" ? "task-ref-hover" : "mention-hover"
+          }
           style={{
             position: "fixed",
             left: hoverPreview.x,
@@ -129,9 +164,18 @@ export function MarkdownPreview({ markdown, className, style, taskLookup }: Prop
             minWidth: 180,
           }}
         >
-          <div style={{ color: "#60a5fa", fontFamily: "Menlo,monospace", marginBottom: 3 }}>#{hoverPreview.id}</div>
-          <div style={{ fontWeight: 600, marginBottom: 3 }}>{hoverPreview.title}</div>
-          <div style={{ color: "#94a3b8" }}>status: {hoverPreview.status}</div>
+          {hoverPreview.kind === "task" ? (
+            <>
+              <div style={{ color: "#60a5fa", fontFamily: "Menlo,monospace", marginBottom: 3 }}>#{hoverPreview.id}</div>
+              <div style={{ fontWeight: 600, marginBottom: 3 }}>{hoverPreview.title}</div>
+              <div style={{ color: "#94a3b8" }}>status: {hoverPreview.status}</div>
+            </>
+          ) : (
+            <>
+              <div style={{ color: "#60a5fa", fontFamily: "Menlo,monospace", marginBottom: 3 }}>@{hoverPreview.handle}</div>
+              <div style={{ fontWeight: 600 }}>{hoverPreview.name}</div>
+            </>
+          )}
         </div>
       )}
     </div>

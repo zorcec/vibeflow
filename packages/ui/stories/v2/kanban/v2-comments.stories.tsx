@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { V2Comments } from "@vibeflow-tools/ui/v2/kanban";
 import type { Comment } from "@vibeflow-tools/ui/v2/kanban";
-import { V2_COMMENTS, V2_CURRENT_USER, V2_USERS } from "../fixtures";
+import { V2_COMMENTS, V2_CURRENT_USER, V2_TASKS, V2_USERS } from "../fixtures";
 import { logV2Action, vf2Decorator } from "../decorators";
 
 const meta: Meta<typeof V2Comments> = {
@@ -22,6 +22,7 @@ function CommentsDemo() {
       <V2Comments
         comments={comments}
         users={V2_USERS}
+        tasks={V2_TASKS}
         currentUserId={V2_CURRENT_USER}
         onAdd={(text) => {
           setComments((current) => [
@@ -59,6 +60,7 @@ export const Empty: Story = {
       <V2Comments
         comments={[]}
         users={V2_USERS}
+        tasks={V2_TASKS}
         currentUserId={V2_CURRENT_USER}
         onAdd={(text) => logV2Action("add comment", text)}
         onDelete={(id) => logV2Action("delete comment", id)}

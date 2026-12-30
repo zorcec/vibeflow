@@ -51,7 +51,29 @@ function renderTables(markdown: string): string {
   return out.join("\n");
 }
 
-export function renderMarkdown(md: string): string {
+export interface RenderMarkdownOptions {
+  /** Extra task refs beyond the full 30-char hex default (e.g. v2 task ids). */
+  taskIds?: readonly string[];
+  /** Resolve a `@handle` to the full display name used for its hover tooltip. */
+  mentionLookup?: (handle: string) => string | undefined;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+export function renderMarkdown(
+  md: string,
+  options: RenderMarkdownOptions = {},
+): string {
   if (!md)
     return '<span style="color:var(--t-text-body);font-style:italic;">No description yet</span>';
   const escaped = md
@@ -60,8 +82,7 @@ export function renderMarkdown(md: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
   const withTables = renderTables(escaped);
-  return (
-    withTables
+  const html = withTables
       .replace(
         /^### (.+)$/gm,
         '<h3 style="font-weight:700;margin:0.8em 0 0.3em;font-size:1.05em;color:var(--t-text-sub);">$1</h3>',
@@ -121,7 +142,13 @@ export function renderMarkdown(md: string): string {
       // a mention inside backticks is left alone.
       .replace(
         /(^|[^\w@])@([a-z0-9][a-z0-9._-]{0,63})/gi,
-        '$1<span data-mention="$2" style="color:var(--t-accent-soft);font-family:Menlo,monospace;">@$2</span>',
+        (_match, prefix: string, handle: string) => {
+          const fullName = options.mentionLookup?.(handle);
+          const title = fullName
+            ? ` title="${escapeHtmlAttribute(fullName)}"`
+            : "";
+          return `${prefix}<span data-mention="${handle}"${title} style="color:var(--t-accent-soft);font-family:Menlo,monospace;">@${handle}</span>`;
+        },
       )
       .replace(
         /^[-*] (.+)$/gm,
@@ -140,6 +167,29 @@ export function renderMarkdown(md: string): string {
       .replace(
         /^(?!<[a-z]|$).+$/gm,
         (line) => `<p style="margin:0.5em 0;">${line}</p>`,
-      )
+      );
+
+  const knownTaskIds = new Map<string, string>();
+  for (const rawId of options.taskIds ?? []) {
+    const id = rawId.trim();
+    if (!id || /^[a-f0-9]{30}$/i.test(id)) continue;
+    knownTaskIds.set(id.toLowerCase(), id);
+  }
+  if (knownTaskIds.size === 0) return html;
+
+  const alternatives = [...knownTaskIds.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join("|");
+  const taskRefPattern = new RegExp(
+    `(^|[^\\w])#(${alternatives})(?![A-Za-z0-9_-])`,
+    "gi",
+  );
+  return html.replace(
+    taskRefPattern,
+    (_match: string, prefix: string, matchedId: string) => {
+      const canonical = knownTaskIds.get(matchedId.toLowerCase()) ?? matchedId;
+      return `${prefix}<a href="#task-${canonical}" data-task-ref="${escapeHtmlAttribute(canonical)}" style="color:var(--t-accent-soft);text-decoration:underline;font-family:Menlo,monospace;">#${escapeHtmlAttribute(canonical)}</a>`;
+    },
   );
 }
