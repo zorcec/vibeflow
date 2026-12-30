@@ -18,9 +18,12 @@ the hook runs just those.
 
 The CLI and UI unit suites (including the jsdom six-theme axe sweep, the
 story-matrix discovery test and the static design-system contract tests) were
-removed by owner directive 2026-12-28; the browser story suite (`test:stories`,
-each story's `play` + axe) is the remaining design-system proof until the
-feature-list replacements land.
+removed by owner directive 2026-12-28, and **no unit tests** are added
+(2026-12-30). The browser story suite (`test:stories`, each story's `play` +
+axe) is the design-system proof; user-visible behavior is proven by feature-list
+rows linked to path-named Playwright tests (`<feature-id>.test.ts`).
+`test:browser` sizes its fork pool adaptively from CPU/available memory (hard
+cap 5; `VIBEFLOW_TEST_WORKERS` override clamped by memory).
 
 ## Slow lane — `pnpm gate:ui`
 

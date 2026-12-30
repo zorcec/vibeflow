@@ -346,11 +346,18 @@ npx @vibeflow-tools/cli kanban
 ## Contributing
 
 ```bash
-pnpm install       # install dependencies
-pnpm build:cli     # build CLI
-pnpm test:e2e      # end-to-end tests
-pnpm test:browser  # Playwright browser tests
+pnpm install          # install dependencies
+pnpm build            # build CLI
+pnpm test:integration # integration tests
+pnpm test:e2e         # end-to-end tests
+pnpm test:contract    # generated CLI/MCP contract specs
+pnpm test:browser     # path-named Playwright feature tests
 ```
+
+There are **no unit tests**: coverage is feature-list rows linked to path-named Playwright tests
+(`packages/cli/tests/playwright/<feature-id>.test.ts`) plus metadata-derived CLI/MCP contract
+specs. The browser lane (`test:browser`) sizes its fork pool adaptively from CPU and available
+memory (hard cap 5; `VIBEFLOW_TEST_WORKERS` override is still memory-clamped).
 
 ---
 

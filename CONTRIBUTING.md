@@ -14,10 +14,14 @@ pnpm build
 # Run integration tests
 pnpm test:integration
 
-# Run e2e tests
+# Run e2e tests (includes generated CLI/MCP contract specs at the end)
 pnpm test:e2e
 
+# Run only the generated CLI/MCP contract specs
+pnpm test:contract
+
 # Run browser tests (needs a browser once: npx playwright install chromium)
+# Adaptive fork pool: min(CPU, available memory, hard cap 5); VIBEFLOW_TEST_WORKERS overrides within the memory bound.
 pnpm test:browser
 
 # Run the design-system story tests in headless chromium
@@ -69,9 +73,11 @@ If you are a coding agent, use: `agent/feat-name` or `agent/fix-name`.
 
 ## Required checks
 
-Every suite has its own script and no script runs the others. The CLI/UI
-unit suites were removed (owner directive 2026-12-28); the remaining
-behavioral suites and checks must pass before a change is committed:
+Every suite has its own script and no script runs the others. There are **no
+unit tests** (owner directive 2026-12-30; the CLI/UI unit suites were removed
+earlier). Coverage is feature-list rows linked to path-named Playwright tests,
+plus metadata-derived CLI/MCP contract specs. The behavioral suites and checks
+must pass before a change is committed:
 
 | Command | What it covers |
 | --- | --- |
@@ -81,19 +87,21 @@ behavioral suites and checks must pass before a change is committed:
 | `pnpm run test:e2e` | end-to-end (CLI spawned as a child process, including the generated contract specs) |
 | `pnpm run test:contract` | generated CLI/MCP contract specs in their own ≤2-fork lane (real spawned CLI + stdio MCP) |
 | `pnpm run contract:check` | contract ledger drift + coverage guard (fast, also in `.husky/pre-push`) |
-| `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
+| `pnpm run test:browser` | browser (Playwright, adaptive worker pool) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |
 
-`lint:symbols`, `lint` and `build` are what the pre-commit hook runs for
-you. Integration, e2e and browser are not in the pre-commit hook — the
-browser suite needs a browser a contributor may not have installed, so it
-stays a documented step rather than a hook that fails locally. The
-pre-push hook runs `scripts/check-contract-coverage.mjs` and then the affected
-behavioral suites (`scripts/affected-suites.mjs`).
+The pre-commit hook runs typecheck (`pnpm run check`), build, secret scan and
+the ADR/credential/store guards. Integration, e2e, contract and browser are not
+in the pre-commit hook — the browser suite needs a browser a contributor may not
+have installed, so it stays a documented step rather than a hook that fails
+locally. The pre-push hook runs `scripts/check-contract-coverage.mjs` and then
+the affected behavioral suites (`scripts/affected-suites.mjs`).
 
 Browser specs live in `packages/cli/tests/playwright/` and link to feature IDs
-by path: the file is named `<feature-id>.test.ts`, and its test titles carry no
-`[feature-id]` prefix.
+by path: the file is named `<feature-id>.test.ts` (one feature per file; every
+test in the file belongs to that feature), and its test titles carry no
+`[feature-id]` prefix. New coverage is a feature-list entry + pinned Playwright
+test, not a unit test.
 
 ### CLI/MCP contract coverage
 
@@ -117,10 +125,10 @@ and the generated case matrix.
 
 ## Pull request checklist
 
-- [ ] Tests added / updated for the change
+- [ ] Feature/Playwright test added or updated for user-visible behavior (no unit tests)
 - [ ] `pnpm run lint:symbols` and `pnpm --filter @vibeflow-tools/cli run lint` pass
 - [ ] `pnpm run test:integration` passes
-- [ ] `pnpm run test:e2e` passes
+- [ ] `pnpm run test:e2e` passes (includes generated contract specs)
 - [ ] `pnpm run test:browser` passes (always for UI changes)
 - [ ] `pnpm run build` passes
 - [ ] No secrets in committed files (`pnpm scan:secrets:full`)

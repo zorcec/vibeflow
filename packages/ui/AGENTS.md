@@ -43,14 +43,19 @@ does all of this for you — `node packages/ui/scripts/scaffold-component.mjs <N
 
 ## Tests
 
-- Behavioral tests only (owner directive 2026-12-28): the CLI and UI unit
-  suites (including the jsdom render tests, six-theme sweep, story-matrix and
-  template guards) were removed. The feature-list replacements are pending.
+- **No unit tests** (owner directive 2026-12-30): the CLI and UI unit suites
+  (including jsdom render tests, six-theme sweep, story-matrix and template
+  guards) were removed. Do not add mocked or unmocked unit/component/logic
+  tests.
 - The `test:stories` suite runs every story's `play` in headless chromium —
-  that is the primary behavior proof for a component, and a story that passes
-  in jsdom but breaks in a real browser fails there.
+  that is the design-system behavior proof, and a story that passes in jsdom
+  but breaks in a real browser fails there.
+- User-visible CLI/kanban/overlay behavior is proven by feature-list rows linked
+  to path-named Playwright tests (`<feature-id>.test.ts`); web behavior is
+  proven by the same path-named feature tests in its feature catalog. Do not
+  duplicate that coverage with unit tests.
 - The scaffold does not generate a unit test; the story + its `play` is the
-  behavioral coverage.
+  design-system behavioral coverage.
 
 ## Template — `src/templates/` (not shipped, cannot rot)
 

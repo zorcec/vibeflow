@@ -103,9 +103,11 @@ if any of the three (docs, shipped files, command stdout) drift.
 The original static drift guards (registry ⇄ spec ⇄ handler, no-second-
 implementation, v0 read parity, registry/manifest coverage, docs coverage)
 lived in the CLI unit suite and were removed with it on 2026-12-28 (owner
-directive: behavioral/feature-list tests only). The feature-list plus
-OpenAPI/MCP/CLI contract replacement is pending; until it lands, behavioral
-coverage on the remaining suites is:
+directive: no unit tests — feature lists + path-named Playwright tests and
+metadata-derived contract specs only). Contract drift/coverage is enforced by
+`pnpm run contract:check` (`docs/contracts/cli-mcp-ledger.json` + generated
+`contract-*.generated.test.ts` specs, see `docs/contracts/README.md`) and the
+real behavior coverage on the remaining suites includes:
 
 - `packages/cli/tests/e2e/openapi-ship.test.ts` — shipped OpenAPI bytes and
   the spawned `vibeflow openapi` output match the checked-in docs.

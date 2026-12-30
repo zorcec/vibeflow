@@ -869,31 +869,37 @@ See [src/server/server.ts](https://github.com/zorcec/vibeflow/blob/main/packages
 pnpm install          # install dependencies
 pnpm build            # build CLI
 pnpm test:integration # integration tests (verify flow across a temp project)
-pnpm test:e2e         # end-to-end tests
-pnpm test:browser     # Playwright browser tests (kanban board, overlay)
+pnpm test:e2e         # end-to-end tests (includes generated contract specs)
+pnpm test:contract    # generated CLI/MCP contract specs only (≤2 forks)
+pnpm test:browser     # Playwright browser tests (kanban board, overlay; adaptive forks)
 ```
 
-`test:browser` needs a browser once: `npx playwright install chromium`.
+`test:browser` needs a browser once: `npx playwright install chromium`. Its fork pool adapts to
+CPU and available memory (hard cap 5; `VIBEFLOW_TEST_WORKERS` override stays memory-clamped).
 
 ### Required checks for a change
 
 Each suite is reachable only through its own script — no script runs the
-others. The CLI/UI unit suites were removed (owner directive 2026-12-28) and
-the remaining behavioral suites are temporary until feature-list replacements
-land. Before you commit a change, run all of them:
+others. There are **no unit tests** (owner directive 2026-12-30; CLI/UI unit
+suites were removed earlier). Coverage is feature-list rows linked to
+path-named Playwright tests (`packages/cli/tests/playwright/<feature-id>.test.ts`;
+every test in the file belongs to that feature, no title prefix) plus
+generated CLI/MCP contract specs. Before you commit a change, run all of them:
 
 | Command | What it covers |
 | --- | --- |
 | `pnpm run lint:symbols` | ESLint over `packages/*/src/**` |
 | `pnpm --filter @vibeflow-tools/cli run lint` | `tsc --noEmit` |
 | `pnpm run test:integration` | integration (verify flow) |
-| `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) |
-| `pnpm run test:browser` | browser (Playwright) — **required for any UI change** |
+| `pnpm run test:e2e` | end-to-end (CLI spawned as a child process) + generated contract specs |
+| `pnpm run test:contract` | generated CLI/MCP contract specs (real spawned CLI + stdio MCP) |
+| `pnpm run test:browser` | browser (Playwright, adaptive workers) — **required for any UI change** |
 | `pnpm run build` | tsup bundles for the shipped CLI |
 
-The first two plus `build` are what the pre-commit hook runs. Integration,
-e2e, and browser are not in the pre-commit hook, so nothing but this list
-will tell you they were skipped; the pre-push hook runs the affected suites.
+The pre-commit hook runs typecheck/build/secret-scan/ADR guards. Integration,
+e2e, contract and browser are not in the pre-commit hook, so nothing but this
+list will tell you they were skipped; the pre-push hook runs the affected
+suites.
 
 ---
 
