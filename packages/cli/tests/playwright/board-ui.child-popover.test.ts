@@ -138,6 +138,14 @@ describe("kanban child-popover anchoring and rows", () => {
     });
   }
 
+  async function dismissPopover(): Promise<void> {
+    await page.mouse.move(0, 0);
+    await page
+      .locator("body > [data-role='child-popover']")
+      .waitFor({ state: "detached", timeout: 2_000 })
+      .catch(() => {});
+  }
+
   beforeAll(async () => {
     process.env.USER = "popover-visible-user";
     tempDir = mkdtempSync(join(tmpdir(), "child-popover-pw-"));
@@ -219,11 +227,7 @@ describe("kanban child-popover anchoring and rows", () => {
   }, 120_000);
 
   afterEach(async () => {
-    await page.mouse.move(0, 0);
-    await page
-      .locator("body > [data-role='child-popover']")
-      .waitFor({ state: "detached", timeout: 2_000 })
-      .catch(() => {});
+    await dismissPopover();
     guard.assertNoErrors();
   });
 
@@ -234,51 +238,60 @@ describe("kanban child-popover anchoring and rows", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("a many-child popover opens adjacent to its chip, inside the viewport", async () => {
-    const { chip, pop, viewport } = await hoverChip(bottomParentId);
-    const belowGap = pop.top - chip.bottom;
-    const aboveGap = chip.top - pop.bottom;
-    const adjacent =
-      (belowGap >= 2 && belowGap <= 14) || (aboveGap >= 2 && aboveGap <= 260);
-    expect(adjacent).toBe(true);
-    expect(pop.top).toBeGreaterThan(24);
-    expect(pop.top).toBeGreaterThanOrEqual(0);
-    expect(pop.left).toBeGreaterThanOrEqual(0);
-    expect(pop.right).toBeLessThanOrEqual(viewport.w);
-    expect(pop.bottom).toBeLessThanOrEqual(viewport.h);
-    const overlapsChip = pop.left <= chip.right && pop.right >= chip.left;
-    const clampedRight = viewport.w - pop.right <= 10;
-    expect(overlapsChip || clampedRight).toBe(true);
-  });
+  it("opens beside its chip inside the viewport and renders every child with internal scrolling", async () => {
+    // Step: a many-child popover opens adjacent to its chip, inside the viewport.
+    {
+      const { chip, pop, viewport } = await hoverChip(bottomParentId);
+      const belowGap = pop.top - chip.bottom;
+      const aboveGap = chip.top - pop.bottom;
+      const adjacent =
+        (belowGap >= 2 && belowGap <= 14) || (aboveGap >= 2 && aboveGap <= 260);
+      expect(adjacent).toBe(true);
+      expect(pop.top).toBeGreaterThan(24);
+      expect(pop.top).toBeGreaterThanOrEqual(0);
+      expect(pop.left).toBeGreaterThanOrEqual(0);
+      expect(pop.right).toBeLessThanOrEqual(viewport.w);
+      expect(pop.bottom).toBeLessThanOrEqual(viewport.h);
+      const overlapsChip = pop.left <= chip.right && pop.right >= chip.left;
+      const clampedRight = viewport.w - pop.right <= 10;
+      expect(overlapsChip || clampedRight).toBe(true);
+    }
+    await dismissPopover();
 
-  it("a 2-child popover opens directly below its chip", async () => {
-    const { chip, pop, viewport } = await hoverChip(smallParentId);
-    const gap = pop.top - chip.bottom;
-    expect(gap).toBeGreaterThanOrEqual(2);
-    expect(gap).toBeLessThanOrEqual(14);
-    expect(pop.left).toBeLessThanOrEqual(chip.left + 2);
-    expect(pop.right).toBeGreaterThanOrEqual(chip.left);
-    expect(pop.right).toBeLessThanOrEqual(viewport.w);
-  });
+    // Step: a 2-child popover opens directly below its chip.
+    {
+      const { chip, pop, viewport } = await hoverChip(smallParentId);
+      const gap = pop.top - chip.bottom;
+      expect(gap).toBeGreaterThanOrEqual(2);
+      expect(gap).toBeLessThanOrEqual(14);
+      expect(pop.left).toBeLessThanOrEqual(chip.left + 2);
+      expect(pop.right).toBeGreaterThanOrEqual(chip.left);
+      expect(pop.right).toBeLessThanOrEqual(viewport.w);
+    }
+    await dismissPopover();
 
-  it("renders every child and scrolls inside the list — no +N more", async () => {
-    await page.setViewportSize({ width: 1280, height: 1000 });
-    const m = await measureRows(topParentId);
-    expect(m.totalRows).toBe(42);
-    expect(m.listScrollable).toBe(true);
-    expect(m.fullyVisibleRows).toBeGreaterThanOrEqual(20);
-    expect(m.moreVisible).toBe(false);
-    expect(m.partialRows).toBeLessThanOrEqual(1);
-    expect(m.popover.top).toBeGreaterThanOrEqual(0);
-    expect(m.popover.bottom).toBeLessThanOrEqual(m.viewport.h);
-  });
+    // Step: every child is rendered and the list scrolls internally — no +N more.
+    {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      const m = await measureRows(topParentId);
+      expect(m.totalRows).toBe(42);
+      expect(m.listScrollable).toBe(true);
+      expect(m.fullyVisibleRows).toBeGreaterThanOrEqual(20);
+      expect(m.moreVisible).toBe(false);
+      expect(m.partialRows).toBeLessThanOrEqual(1);
+      expect(m.popover.top).toBeGreaterThanOrEqual(0);
+      expect(m.popover.bottom).toBeLessThanOrEqual(m.viewport.h);
+    }
+    await dismissPopover();
 
-  it("scrolls internally on a short screen, still rendering every child", async () => {
-    await page.setViewportSize({ width: 1280, height: 600 });
-    const m = await measureRows(topParentId);
-    expect(m.popover.bottom).toBeLessThanOrEqual(m.viewport.h);
-    expect(m.popover.top).toBeGreaterThanOrEqual(0);
-    expect(m.totalRows).toBe(42);
-    expect(m.moreVisible).toBe(false);
-  });
+    // Step: on a short screen the popover scrolls internally, still rendering every child.
+    {
+      await page.setViewportSize({ width: 1280, height: 600 });
+      const m = await measureRows(topParentId);
+      expect(m.popover.bottom).toBeLessThanOrEqual(m.viewport.h);
+      expect(m.popover.top).toBeGreaterThanOrEqual(0);
+      expect(m.totalRows).toBe(42);
+      expect(m.moreVisible).toBe(false);
+    }
+  }, 120_000);
 });

@@ -144,7 +144,8 @@ describe("board browser-tab title (local)", () => {
     rmSync(devTempDir, { recursive: true, force: true });
   });
 
-  it("/kanban and /v2/kanban take the resolved /api/project name (trimmed, first letter uppercased)", async () => {
+  it("uses the resolved project name, holds the static fallback while pending, failed or nameless, and appends the dev suffix", async () => {
+    // Step: /kanban and /v2/kanban take the resolved /api/project name (trimmed, first letter uppercased).
     for (const route of ROUTES) {
       const page = await context.newPage();
       try {
@@ -159,9 +160,8 @@ describe("board browser-tab title (local)", () => {
         await page.close();
       }
     }
-  }, 60_000);
 
-  it("/kanban and /v2/kanban keep the static shell title while /api/project is pending, then update", async () => {
+    // Step: /kanban and /v2/kanban keep the static shell title while /api/project is pending, then update.
     for (const route of ROUTES) {
       const page = await context.newPage();
       try {
@@ -188,9 +188,8 @@ describe("board browser-tab title (local)", () => {
         await page.close();
       }
     }
-  }, 60_000);
 
-  it("/kanban and /v2/kanban keep the static shell title when /api/project fails or returns no name", async () => {
+    // Step: /kanban and /v2/kanban keep the static shell title when /api/project fails or returns no name.
     for (const route of ROUTES) {
       for (const outcome of [
         {
@@ -222,9 +221,8 @@ describe("board browser-tab title (local)", () => {
         }
       }
     }
-  }, 60_000);
 
-  it("/kanban and /v2/kanban dev shells fall back to the dev static title and append (dev) after resolution", async () => {
+    // Step: /kanban and /v2/kanban dev shells fall back to the dev static title and append (dev) after resolution.
     for (const route of ROUTES) {
       // The served shell itself carries the dev static title before JS runs.
       const shell = await (await fetch(`${devBase}${route.path}`)).text();
@@ -257,5 +255,5 @@ describe("board browser-tab title (local)", () => {
         await page.close();
       }
     }
-  }, 60_000);
+  }, 180_000);
 });

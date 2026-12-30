@@ -128,16 +128,13 @@ describe("verify badge persists through card open", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders the verified badge before any interaction", async () => {
+  it("renders the verified badge before interaction and keeps it through open, idle and close", async () => {
     const badgeSel = `[data-task-id="${rootTaskId}"] [data-verify-state="verified"]`;
     await page.waitForSelector(badgeSel, { state: "visible", timeout: 8_000 });
     expect(await page.getAttribute(badgeSel, "aria-label")).toBe(
       "Verified — implemented correctly",
     );
-  });
 
-  it("keeps the verified badge after opening the card, idling, and closing the panel", async () => {
-    const badgeSel = `[data-task-id="${rootTaskId}"] [data-verify-state="verified"]`;
     const panelOpen = page.waitForSelector("#detail-panel.open", {
       timeout: 8_000,
     });
@@ -173,5 +170,5 @@ describe("verify badge persists through card open", () => {
       httpCulprits.length + wsCulprits.length,
       culpritsReport || "some HTTP endpoint or WS frame dropped the verified field",
     ).toBe(0);
-  });
+  }, 90_000);
 });

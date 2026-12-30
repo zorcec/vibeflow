@@ -76,7 +76,8 @@ describe("kanban deep links open the right task and tab", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("a bare task link opens the panel on Details and keeps the canonical path", async () => {
+  it("opens a bare task link on Details, honors tab slugs, and falls back to the plain board for unknown targets", async () => {
+    // Step: a bare task link opens the panel on Details and keeps the canonical path.
     await openDeepLink(`/kanban/${taskId}`);
     await page.waitForSelector("#detail-panel.open", { timeout: 15_000 });
     expect(await paneVisible("dp-details-pane")).toBe(true);
@@ -88,9 +89,8 @@ describe("kanban deep links open the right task and tab", () => {
     expect(await page.evaluate(() => window.location.pathname)).toBe(
       `/kanban/${taskId}`,
     );
-  });
 
-  it("the tab slugs open their own panes, and reload lands there again", async () => {
+    // Step: the tab slugs open their own panes, and reload lands there again.
     await openDeepLink(`/kanban/${taskId}/activity`);
     await page.waitForSelector("#detail-panel.open", { timeout: 15_000 });
     expect(await paneVisible("dp-activity-pane")).toBe(true);
@@ -107,9 +107,8 @@ describe("kanban deep links open the right task and tab", () => {
     await page.waitForSelector("#detail-panel.open", { timeout: 15_000 });
     expect(await paneVisible("dp-files-pane")).toBe(true);
     expect(await paneVisible("dp-details-pane")).toBe(false);
-  });
 
-  it("an unknown tab slug still opens the task, then normalises the URL", async () => {
+    // Step: an unknown tab slug still opens the task, then normalises the URL.
     await openDeepLink(`/kanban/${taskId}/not-a-tab`);
     await page.waitForSelector("#detail-panel.open", { timeout: 15_000 });
     expect(await paneVisible("dp-details-pane")).toBe(true);
@@ -118,18 +117,16 @@ describe("kanban deep links open the right task and tab", () => {
         timeout: 5_000,
       })
       .toBe(`/kanban/${taskId}`);
-  });
 
-  it("a well-formed id that names no task renders the plain board", async () => {
+    // Step: a well-formed id that names no task renders the plain board.
     const missing = "0".repeat(30);
     await openDeepLink(`/kanban/${missing}`);
     await expect
       .poll(() => page.locator("#detail-panel").count(), { timeout: 5_000 })
       .toBe(0);
     expect(await page.locator("#kanban-board").isVisible()).toBe(true);
-  });
 
-  it("a malformed path renders the board and normalises back to /kanban", async () => {
+    // Step: a malformed path renders the board and normalises back to /kanban.
     await openDeepLink("/kanban/not-a-task-id");
     await expect
       .poll(() => page.locator("#detail-panel").count(), { timeout: 5_000 })
@@ -140,5 +137,5 @@ describe("kanban deep links open the right task and tab", () => {
         timeout: 5_000,
       })
       .toBe("/kanban");
-  });
+  }, 120_000);
 });

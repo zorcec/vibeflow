@@ -69,18 +69,17 @@ describe("local board loads cleanly", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("loads without console errors", async () => {
+  it("loads without console errors or warnings, with no CDN or 404 assets, a mounted board and viewport-filling lanes", async () => {
+    // Step: loads without console errors.
     const errors = consoleErrors.filter((m) => m.type === "error");
     expect(errors).toEqual([]);
     guard.assertNoErrors();
-  });
 
-  it("loads without console warnings", async () => {
+    // Step: loads without console warnings.
     const warnings = consoleErrors.filter((m) => m.type === "warning");
     expect(warnings).toEqual([]);
-  });
 
-  it("does not load a tailwindcss CDN script", async () => {
+    // Step: does not load a tailwindcss CDN script.
     const noExternalTailwind = await page.evaluate(() => {
       const scripts = [
         ...document.querySelectorAll("script[src]"),
@@ -100,18 +99,16 @@ describe("local board loads cleanly", () => {
       return !badScript && !badLink;
     });
     expect(noExternalTailwind).toBe(true);
-  });
 
-  it("renders the React root with the kanban board", async () => {
+    // Step: renders the React root with the kanban board.
     const rootHasChildren = await page.evaluate(() => {
       const root = document.getElementById("root");
       return root != null && root.children.length > 0;
     });
     expect(rootHasChildren).toBe(true);
     expect(await page.isVisible("#kanban-board")).toBe(true);
-  });
 
-  it("lane container fills the viewport height (bottom == viewport bottom)", async () => {
+    // Step: lane container fills the viewport height (bottom == viewport bottom).
     const geom = await page.evaluate(() => {
       const board = document.querySelector("#kanban-board") as HTMLElement | null;
       const cols = [...document.querySelectorAll(".board-column")] as HTMLElement[];
@@ -132,9 +129,8 @@ describe("local board loads cleanly", () => {
       expect(Math.abs(bottom - geom.innerHeight)).toBeLessThanOrEqual(2);
     }
     expect(geom.pageScrollHeight).toBeLessThanOrEqual(geom.innerHeight + 1);
-  });
 
-  it("has no 404 responses for page assets", async () => {
+    // Step: has no 404 responses for page assets.
     expect(notFoundUrls).toEqual([]);
-  });
+  }, 60_000);
 });

@@ -92,7 +92,8 @@ describe("kanban drag reorders cards", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("dropping a card on another card's top edge places it before that card", async () => {
+  it("dropping above a card places it before and dropping on the bottom band places it after", async () => {
+    // Step: dropping on another card's top edge places it before that card.
     const r1 = await createTask({
       title: "REORDER-A",
       status: "todo",
@@ -136,9 +137,8 @@ describe("kanban drag reorders cards", () => {
     const first = await getTask(r1);
     expect(after.status).toBe("todo");
     expect(String(after.sortKey) < String(first.sortKey)).toBe(true);
-  }, 30_000);
 
-  it("dropping a card on another card's bottom band places it right after that card", async () => {
+    // Step: dropping on another card's bottom band places it right after it.
     const a1 = await createTask({
       title: "AFTER-A",
       status: "todo",
@@ -157,7 +157,7 @@ describe("kanban drag reorders cards", () => {
 
     await reloadBoard([a1, a2, a3]);
 
-    const result = await dispatchDrag(
+    const resultAfter = await dispatchDrag(
       page,
       a1,
       `article[data-task-id="${a2}"]`,
@@ -165,7 +165,7 @@ describe("kanban drag reorders cards", () => {
       false,
       true,
     );
-    expect(result).toEqual({ success: true });
+    expect(resultAfter).toEqual({ success: true });
 
     await page.waitForFunction(
       ([first, moved, last]) => {
@@ -196,5 +196,5 @@ describe("kanban drag reorders cards", () => {
         String(after1.sortKey) < String(after3.sortKey),
       `a1 must land after a2 (a1=${after1.sortKey}, a2=${after2.sortKey}, a3=${after3.sortKey})`,
     ).toBe(true);
-  }, 30_000);
+  }, 90_000);
 });

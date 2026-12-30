@@ -77,7 +77,8 @@ describe("kanban status filter tabs", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("shows All, Todo, In Progress and Review filter tabs", async () => {
+  it("shows All, Todo, In Progress and Review tabs, narrows on Todo and restores on All", async () => {
+    // Step: the filter bar lists every status tab.
     const tabTexts = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("button[data-status]")].map(
         (b) => b.textContent?.trim() ?? "",
@@ -87,9 +88,8 @@ describe("kanban status filter tabs", () => {
     expect(tabTexts.some((t) => t.startsWith("Todo"))).toBe(true);
     expect(tabTexts.some((t) => t.startsWith("In Progress"))).toBe(true);
     expect(tabTexts.some((t) => t.startsWith("Review"))).toBe(true);
-  });
 
-  it("clicking Todo narrows the board to todo tasks", async () => {
+    // Step: clicking Todo narrows the board to todo tasks.
     await page.click("button[data-status='todo']");
     await expect
       .poll(async () => {
@@ -99,16 +99,11 @@ describe("kanban status filter tabs", () => {
         );
       }, { timeout: 5_000 })
       .toBe(true);
-  });
 
-  it("clicking All restores all tasks", async () => {
-    await page.click("button[data-status='todo']");
-    await expect
-      .poll(async () => (await cardTitles()).length, { timeout: 5_000 })
-      .toBe(1);
+    // Step: clicking All restores all tasks.
     await page.click("button[data-status='all']");
     await expect
       .poll(async () => (await cardTitles()).length, { timeout: 5_000 })
       .toBe(3);
-  });
+  }, 60_000);
 });

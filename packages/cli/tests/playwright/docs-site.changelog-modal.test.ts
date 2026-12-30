@@ -74,71 +74,93 @@ async function modalText(page: Page): Promise<string> {
 }
 
 describe("What's New changelog modal", () => {
-  it("baselines first visit without showing the modal", async () => {
-    const { context, page, guard } = await openBoard(null);
-    await page.waitForTimeout(750);
-    expect(await page.locator("#whats-new-modal").count()).toBe(0);
-    expect(await storedVersion(page)).toBe(TOP_VERSION);
-    guard.assertNoErrors();
-    await context.close();
-  });
-
-  it("opens the modal when the served version is newer than stored", async () => {
-    const seedVersion = SECOND_VERSION || "0.0.1";
-    const { context, page, guard } = await openBoard(seedVersion);
-    await page.waitForSelector("#whats-new-modal", { timeout: 5_000 });
-    const text = await modalText(page);
-    expect(text).toContain("What's new in Vibeflow");
-    expect(text).toContain(TOP_VERSION);
-    if (SECOND_VERSION && seedVersion !== "0.0.1") {
-      expect(text).not.toContain(SECOND_VERSION);
+  it("baselines first visit, opens on newer versions, toggles full changelog and remembers dismissal", async () => {
+    // Step: baselines first visit without showing the modal.
+    {
+      const { context, page, guard } = await openBoard(null);
+      try {
+        await page.waitForTimeout(750);
+        expect(await page.locator("#whats-new-modal").count()).toBe(0);
+        expect(await storedVersion(page)).toBe(TOP_VERSION);
+        guard.assertNoErrors();
+      } finally {
+        await context.close();
+      }
     }
-    guard.assertNoErrors();
-    await context.close();
-  });
 
-  it("toggles to the full changelog and back", async () => {
-    const { context, page, guard } = await openBoard("0.0.1");
-    await page.waitForSelector("#whats-new-modal");
-    await page.click("#whats-new-toggle");
-    const text = await modalText(page);
-    expect(text).toContain("Changelog");
-    if (SECOND_VERSION) {
-      expect(text).toContain(SECOND_VERSION);
+    // Step: opens the modal when the served version is newer than stored.
+    {
+      const seedVersion = SECOND_VERSION || "0.0.1";
+      const { context, page, guard } = await openBoard(seedVersion);
+      try {
+        await page.waitForSelector("#whats-new-modal", { timeout: 5_000 });
+        const text = await modalText(page);
+        expect(text).toContain("What's new in Vibeflow");
+        expect(text).toContain(TOP_VERSION);
+        if (SECOND_VERSION && seedVersion !== "0.0.1") {
+          expect(text).not.toContain(SECOND_VERSION);
+        }
+        guard.assertNoErrors();
+      } finally {
+        await context.close();
+      }
     }
-    await page.click("#whats-new-toggle");
-    expect(await modalText(page)).toContain("What's new in Vibeflow");
-    guard.assertNoErrors();
-    await context.close();
-  });
 
-  it("closing marks the version seen — reload stays quiet", async () => {
-    const { context, page, guard } = await openBoard("0.0.1");
-    await page.waitForSelector("#whats-new-modal");
-    await page.click("#whats-new-close");
-    await page.waitForSelector("#whats-new-modal", { state: "detached" });
-    expect(await storedVersion(page)).toBe(TOP_VERSION);
-    await page.reload();
-    await page.waitForSelector("#kanban-board");
-    await page.waitForTimeout(750);
-    expect(await page.locator("#whats-new-modal").count()).toBe(0);
-    guard.assertNoErrors();
-    await context.close();
-  });
-
-  it("header Changelog button opens the full changelog without an update", async () => {
-    const { context, page, guard } = await openBoard(null);
-    await page.waitForSelector("#settings-modal", { timeout: 5_000 });
-    await page.click("#settings-cancel");
-    await page.waitForSelector("#settings-modal", { state: "detached" });
-    await page.click("#changelog-btn");
-    await page.waitForSelector("#whats-new-modal", { timeout: 5_000 });
-    const text = await modalText(page);
-    expect(text).toContain("Changelog");
-    if (SECOND_VERSION) {
-      expect(text).toContain(SECOND_VERSION);
+    // Step: toggles to the full changelog and back.
+    {
+      const { context, page, guard } = await openBoard("0.0.1");
+      try {
+        await page.waitForSelector("#whats-new-modal");
+        await page.click("#whats-new-toggle");
+        const text = await modalText(page);
+        expect(text).toContain("Changelog");
+        if (SECOND_VERSION) {
+          expect(text).toContain(SECOND_VERSION);
+        }
+        await page.click("#whats-new-toggle");
+        expect(await modalText(page)).toContain("What's new in Vibeflow");
+        guard.assertNoErrors();
+      } finally {
+        await context.close();
+      }
     }
-    guard.assertNoErrors();
-    await context.close();
-  });
+
+    // Step: closing marks the version seen — reload stays quiet.
+    {
+      const { context, page, guard } = await openBoard("0.0.1");
+      try {
+        await page.waitForSelector("#whats-new-modal");
+        await page.click("#whats-new-close");
+        await page.waitForSelector("#whats-new-modal", { state: "detached" });
+        expect(await storedVersion(page)).toBe(TOP_VERSION);
+        await page.reload();
+        await page.waitForSelector("#kanban-board");
+        await page.waitForTimeout(750);
+        expect(await page.locator("#whats-new-modal").count()).toBe(0);
+        guard.assertNoErrors();
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Step: header Changelog button opens the full changelog without an update.
+    {
+      const { context, page, guard } = await openBoard(null);
+      try {
+        await page.waitForSelector("#settings-modal", { timeout: 5_000 });
+        await page.click("#settings-cancel");
+        await page.waitForSelector("#settings-modal", { state: "detached" });
+        await page.click("#changelog-btn");
+        await page.waitForSelector("#whats-new-modal", { timeout: 5_000 });
+        const text = await modalText(page);
+        expect(text).toContain("Changelog");
+        if (SECOND_VERSION) {
+          expect(text).toContain(SECOND_VERSION);
+        }
+        guard.assertNoErrors();
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
 });

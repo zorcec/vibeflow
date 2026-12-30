@@ -94,7 +94,8 @@ describe("done lane truthfulness", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("renders the first page of Done cards behind a +N more chip, with no pagination controls", async () => {
+  it("renders the first page behind a +N chip, search reaches older done tasks, and other lanes scroll every card", async () => {
+    // Step: first page behind a +N more chip, with no pagination controls.
     const rendered = await doneCardTitles();
     expect(rendered.length).toBeGreaterThan(0);
     expect(rendered.length).toBeLessThan(DONE_COUNT);
@@ -116,10 +117,8 @@ describe("done lane truthfulness", () => {
       ).length,
     );
     expect(paging).toBe(0);
-  });
 
-  it("search still surfaces a Done task hidden behind the +N more chip", async () => {
-    const rendered = await doneCardTitles();
+    // Step: search still surfaces a Done task hidden behind the +N more chip.
     const hiddenTitle = doneTitles.find(
       (title) => !rendered.some((text) => text.includes(title)),
     );
@@ -133,9 +132,8 @@ describe("done lane truthfulness", () => {
       }, { timeout: 8_000 })
       .toBe(true);
     await page.fill("#global-search", "");
-  });
 
-  it("non-done lanes render every card and keep scrolling (no chip)", async () => {
+    // Step: non-done lanes render every card and keep scrolling (no chip).
     await expect
       .poll(
         () =>
@@ -165,5 +163,5 @@ describe("done lane truthfulness", () => {
     });
     expect(report.chip).toBe(false);
     expect(report.scrolled).toBe(true);
-  });
+  }, 60_000);
 });

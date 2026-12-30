@@ -105,15 +105,15 @@ describe("a parented task is a row inside its parent card", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("does not render the child as a standalone card in its own column", async () => {
+  it("children render as rows inside the parent card, never as standalone lane cards", async () => {
+    // Step: neither child nor grandchild is a standalone card in its own column.
     expect(await columnCardIds("backlog")).toEqual([parentId]);
     expect(await columnCardIds("todo")).not.toContain(childId);
     expect(await columnCardIds("review")).not.toContain(grandchildId);
     expect(await columnTaskIds("todo")).not.toContain(childId);
     expect(await columnTaskIds("review")).not.toContain(grandchildId);
-  });
 
-  it("renders the child and grandchild as rows inside the parent card", async () => {
+    // Step: child and grandchild render as rows inside the parent card.
     const tree = await page.evaluate(
       (ids) => {
         const rowFor = (id: string) =>
@@ -146,9 +146,8 @@ describe("a parented task is a row inside its parent card", () => {
     expect(tree.parentCardContainsChildRow).toBe(true);
     expect(tree.childRowInColumn).toBe("backlog");
     expect(tree.grandchildRowExists).toBe(true);
-  });
 
-  it("keeps the parent card visible and clickable at its own centre", async () => {
+    // Step: the parent card stays visible and clickable at its own centre.
     const reach = await page.evaluate((id) => {
       const el = document.querySelector<HTMLElement>(
         `article.task-card[data-task-id="${id}"]`,
@@ -167,5 +166,5 @@ describe("a parented task is a row inside its parent card", () => {
     expect(reach.inDom).toBe(true);
     expect(reach.topIsSelf).toBe(true);
     expect(await columnCardIds("backlog")).toEqual([parentId]);
-  });
+  }, 60_000);
 });

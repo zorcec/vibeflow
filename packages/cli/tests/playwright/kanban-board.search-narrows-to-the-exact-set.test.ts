@@ -77,7 +77,8 @@ describe("kanban search narrows to the exact matching set", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("shows exactly the cards whose title matches the query", async () => {
+  it("shows exactly the matching cards, zero for nonsense, and restores every card when cleared", async () => {
+    // Step: exact set for matching queries.
     await page.fill("#global-search", "unique-one");
     await expect
       .poll(async () => {
@@ -85,24 +86,18 @@ describe("kanban search narrows to the exact matching set", () => {
         return titles.length === 1 && titles[0]?.includes("Alpha needle unique-one");
       }, { timeout: 5_000 })
       .toBe(true);
-  });
 
-  it("shows zero cards for a query that matches nothing", async () => {
+    // Step: a query that matches nothing shows zero cards.
     await page.fill("#global-search", "no-such-task-zzz");
     await expect
       .poll(async () => (await cardTitles()).length, { timeout: 5_000 })
       .toBe(0);
     expect(await page.locator("#kanban-board").isVisible()).toBe(true);
-  });
 
-  it("clearing the search restores every card", async () => {
-    await page.fill("#global-search", "no-such-task-zzz");
-    await expect
-      .poll(async () => (await cardTitles()).length, { timeout: 5_000 })
-      .toBe(0);
+    // Step: clearing the search restores every card.
     await page.fill("#global-search", "");
     await expect
       .poll(async () => (await cardTitles()).length, { timeout: 5_000 })
       .toBe(3);
-  });
+  }, 60_000);
 });

@@ -87,14 +87,14 @@ describe("child-row Unlink frees a child without deleting it", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("takes no space at rest — the hidden Unlink button collapses to zero width", async () => {
+  it("reveals Unlink on hover and focus, then confirms freeing the child only", async () => {
+    // Step: the hidden Unlink button collapses to zero width at rest.
     await expect
       .poll(() => page.locator(`${wrapSelector()} .relation-remove`).count())
       .toBe(1);
     expect(await unlinkWidth()).toBe(0);
-  });
 
-  it("reveals on row hover — width becomes positive while visible", async () => {
+    // Step: hovering the row reveals Unlink with positive width.
     await page.locator(wrapSelector()).hover();
     await expect
       .poll(async () => await unlinkWidth(), { timeout: 3_000 })
@@ -103,9 +103,8 @@ describe("child-row Unlink frees a child without deleting it", () => {
     await expect
       .poll(async () => await unlinkWidth(), { timeout: 3_000 })
       .toBe(0);
-  });
 
-  it("stays keyboard-revealable — focusing the zero-width button expands it", async () => {
+    // Step: focusing the zero-width button expands it.
     const revealed = await page.evaluate(async (sel) => {
       const btn = document.querySelector<HTMLElement>(sel);
       if (!btn) return false;
@@ -123,9 +122,8 @@ describe("child-row Unlink frees a child without deleting it", () => {
     await expect
       .poll(async () => await unlinkWidth(), { timeout: 3_000 })
       .toBe(0);
-  });
 
-  it("clicking Unlink confirms, frees the child, and removes only the parent link", async () => {
+    // Step: clicking Unlink confirms, frees the child, and removes only the parent link.
     await page.locator(wrapSelector()).hover();
     await page.locator(`${wrapSelector()} .relation-remove`).click();
     await page.waitForSelector("#confirm-modal-confirm", { timeout: 5_000 });
@@ -150,5 +148,5 @@ describe("child-row Unlink frees a child without deleting it", () => {
     expect(
       (child.links ?? []).filter((link) => link.type === "parent"),
     ).toHaveLength(0);
-  }, 30_000);
+  }, 90_000);
 });

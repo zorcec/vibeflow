@@ -132,82 +132,87 @@ describe("clicked card stays visible", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("keeps the clicked card visible next to the owner's 860px panel", async () => {
-    const { context, page, guard } = await openBoard(
-      { width: 1440, height: 900 },
-      WIDE_PANEL,
-    );
-    const before = await probeCard(page, reviewTaskId);
-    expect(before.inDom).toBe(true);
-    const boardScrollBefore = before.boardScrollLeft ?? 0;
+  it("keeps the clicked card visible beside the 860px panel, does not move it at 2560px, and honors a 600px panel width", async () => {
+    // Step: the clicked card stays visible next to the owner's 860px panel.
+    {
+      const { context, page, guard } = await openBoard(
+        { width: 1440, height: 900 },
+        WIDE_PANEL,
+      );
+      const before = await probeCard(page, reviewTaskId);
+      expect(before.inDom).toBe(true);
+      const boardScrollBefore = before.boardScrollLeft ?? 0;
 
-    await clickCard(page, reviewTaskId);
+      await clickCard(page, reviewTaskId);
 
-    const panelWidth = await page.evaluate(
-      () =>
-        document.getElementById("detail-panel-container")?.getBoundingClientRect()
-          .width ?? 0,
-    );
-    expect(panelWidth).toBeGreaterThanOrEqual(WIDE_PANEL - 1);
-    expect(await page.locator("#detail-panel-container").count()).toBe(1);
+      const panelWidth = await page.evaluate(
+        () =>
+          document.getElementById("detail-panel-container")?.getBoundingClientRect()
+            .width ?? 0,
+      );
+      expect(panelWidth).toBeGreaterThanOrEqual(WIDE_PANEL - 1);
+      expect(await page.locator("#detail-panel-container").count()).toBe(1);
 
-    const after = await probeCard(page, reviewTaskId);
-    expect(after.inDom, "clicking must not remove the card").toBe(true);
-    expect(after.topIsSelf).toBe(true);
-    expect(after.clearOfPanel).toBe(true);
-    expect(after.insideBoard).toBe(true);
-    expect(after.boardScrollLeft ?? 0).toBeGreaterThan(boardScrollBefore);
+      const after = await probeCard(page, reviewTaskId);
+      expect(after.inDom, "clicking must not remove the card").toBe(true);
+      expect(after.topIsSelf).toBe(true);
+      expect(after.clearOfPanel).toBe(true);
+      expect(after.insideBoard).toBe(true);
+      expect(after.boardScrollLeft ?? 0).toBeGreaterThan(boardScrollBefore);
 
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(400);
-    const closed = await probeCard(page, reviewTaskId);
-    expect(closed.boardScrollLeft ?? 0).toBe(boardScrollBefore);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      const closed = await probeCard(page, reviewTaskId);
+      expect(closed.boardScrollLeft ?? 0).toBe(boardScrollBefore);
 
-    guard.assertNoErrors();
-    await context.close();
-  }, 60_000);
+      guard.assertNoErrors();
+      await context.close();
+    }
 
-  it("moves nothing when the panel does not cover the card (2560x1400)", async () => {
-    const { context, page, guard } = await openBoard(
-      { width: 2560, height: 1400 },
-      WIDE_PANEL,
-    );
-    const before = await probeCard(page, reviewTaskId);
-    const boardScrollBefore = before.boardScrollLeft ?? 0;
-    expect(before.topIsSelf).toBe(true);
+    // Step: nothing moves when the panel does not cover the card (2560x1400).
+    {
+      const { context, page, guard } = await openBoard(
+        { width: 2560, height: 1400 },
+        WIDE_PANEL,
+      );
+      const before = await probeCard(page, reviewTaskId);
+      const boardScrollBefore = before.boardScrollLeft ?? 0;
+      expect(before.topIsSelf).toBe(true);
 
-    await clickCard(page, reviewTaskId);
+      await clickCard(page, reviewTaskId);
 
-    const after = await probeCard(page, reviewTaskId);
-    expect(after.topIsSelf).toBe(true);
-    expect(after.clearOfPanel).toBe(true);
-    expect(after.boardScrollLeft ?? -1).toBe(boardScrollBefore);
+      const after = await probeCard(page, reviewTaskId);
+      expect(after.topIsSelf).toBe(true);
+      expect(after.clearOfPanel).toBe(true);
+      expect(after.boardScrollLeft ?? -1).toBe(boardScrollBefore);
 
-    guard.assertNoErrors();
-    await context.close();
-  }, 60_000);
+      guard.assertNoErrors();
+      await context.close();
+    }
 
-  it("tracks the panel width the user actually resized to (600px)", async () => {
-    const { context, page, guard } = await openBoard(
-      { width: 1440, height: 900 },
-      NARROW_PANEL,
-    );
-    await clickCard(page, reviewTaskId);
+    // Step: the board tracks the panel width the user actually resized to (600px).
+    {
+      const { context, page, guard } = await openBoard(
+        { width: 1440, height: 900 },
+        NARROW_PANEL,
+      );
+      await clickCard(page, reviewTaskId);
 
-    const panelWidth = await page.evaluate(
-      () =>
-        document.getElementById("detail-panel-container")?.getBoundingClientRect()
-          .width ?? 0,
-    );
-    expect(panelWidth).toBeGreaterThanOrEqual(NARROW_PANEL - 1);
-    expect(panelWidth).toBeLessThan(WIDE_PANEL - 40);
+      const panelWidth = await page.evaluate(
+        () =>
+          document.getElementById("detail-panel-container")?.getBoundingClientRect()
+            .width ?? 0,
+      );
+      expect(panelWidth).toBeGreaterThanOrEqual(NARROW_PANEL - 1);
+      expect(panelWidth).toBeLessThan(WIDE_PANEL - 40);
 
-    const after = await probeCard(page, reviewTaskId);
-    expect(after.topIsSelf).toBe(true);
-    expect(after.clearOfPanel).toBe(true);
-    expect(after.insideBoard).toBe(true);
+      const after = await probeCard(page, reviewTaskId);
+      expect(after.topIsSelf).toBe(true);
+      expect(after.clearOfPanel).toBe(true);
+      expect(after.insideBoard).toBe(true);
 
-    guard.assertNoErrors();
-    await context.close();
-  }, 60_000);
+      guard.assertNoErrors();
+      await context.close();
+    }
+  }, 120_000);
 });

@@ -79,7 +79,8 @@ describe("kanban per-user expand state (CLI)", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("keeps a card expanded across a reload and collapses it for another user", async () => {
+  it("keeps a card expanded per user across reloads and clears the unread dot only on open", async () => {
+    // Step: expansion persists per user across reloads.
     const parent = await createTask("Parent with children");
     await createTask("Child of parent", [
       { taskId: parent.id, type: "parent" },
@@ -117,9 +118,8 @@ describe("kanban per-user expand state (CLI)", () => {
     process.env.USER = "expand-user-a";
     await gotoBoard();
     await expect.poll(() => chip.getAttribute("aria-expanded")).toBe("true");
-  }, 60_000);
 
-  it("shows the unread dot only until the card is opened", async () => {
+    // Step: the unread dot shows only until the card is opened.
     process.env.USER = "expand-user-b";
     const task = await createTask("Unopened card");
     process.env.USER = "expand-user-a";
@@ -145,5 +145,5 @@ describe("kanban per-user expand state (CLI)", () => {
       .poll(() => persistedTask(task.id).openedBy)
       .toEqual(["expand-user-b", "expand-user-a"]);
     await expect.poll(() => dot.count()).toBe(0);
-  }, 60_000);
+  }, 120_000);
 });
