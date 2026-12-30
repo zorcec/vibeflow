@@ -102,7 +102,9 @@ describe("team panel closes on outside click", () => {
     await page.mouse.click(point![0], point![1]);
   };
 
-  it("a press on the board outside the panel hides the panel", async () => {
+  it("outside presses, the header toggle and inside presses set whether the Team panel stays open", async () => {
+    // Step: a press on the board outside the panel hides the panel
+    {
     const page = await openPanel();
     try {
       await clickOutside(page);
@@ -115,9 +117,10 @@ describe("team panel closes on outside click", () => {
     } finally {
       await page.close();
     }
-  }, 30_000);
+    }
 
-  it("the header Team toggle still closes the panel — no mousedown/close bounce", async () => {
+    // Step: the header Team toggle still closes the panel — no mousedown/close bounce
+    {
     const page = await openPanel();
     try {
       await page.click(TEAM_TOGGLE);
@@ -129,9 +132,10 @@ describe("team panel closes on outside click", () => {
     } finally {
       await page.close();
     }
-  }, 30_000);
+    }
 
-  it("presses inside the panel — the inline model editor — never close it", async () => {
+    // Step: presses inside the panel — the inline model editor — never close it
+    {
     const page = await openPanel();
     try {
       const panel = page.locator(PANEL);
@@ -155,5 +159,6 @@ describe("team panel closes on outside click", () => {
     } finally {
       await page.close();
     }
-  }, 30_000);
+    }
+  }, 120000);
 });

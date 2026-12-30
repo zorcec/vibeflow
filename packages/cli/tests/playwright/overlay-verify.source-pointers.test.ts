@@ -261,7 +261,9 @@ describe("annotating elements records framework source pointers", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("React annotation captures source file, line, column and component name", async () => {
+  it("annotating React, Vite, plain and data-testid elements records the right source or selector", async () => {
+    // Step: React annotation captures source file, line, column and component name
+    {
     const task = await annotateViaContextMenu(
       "#submit-btn",
       "Fix submit button styling",
@@ -273,9 +275,10 @@ describe("annotating elements records framework source pointers", () => {
     expect(task.line).toBe(42);
     expect(task.col).toBe(7);
     expect(task.component).toContain("SubmitButton");
-  });
+    }
 
-  it("Vite _debugStack annotation resolves its unbundled CheckoutButton source location", async () => {
+    // Step: Vite _debugStack annotation resolves its unbundled CheckoutButton source location
+    {
     const task = await annotateViaContextMenu(
       "#checkout-btn",
       "Fix checkout button alignment",
@@ -285,9 +288,10 @@ describe("annotating elements records framework source pointers", () => {
     expect(task.line).toBe(28);
     expect(task.col).toBe(5);
     expect(task.component).toContain("CheckoutButton");
-  });
+    }
 
-  it("an element without framework source falls back to a stable CSS selector", async () => {
+    // Step: an element without framework source falls back to a stable CSS selector
+    {
     const task = await annotateViaContextMenu(
       "#plain-btn",
       "Plain button annotation",
@@ -297,9 +301,10 @@ describe("annotating elements records framework source pointers", () => {
     expect(task.line).toBeUndefined();
     expect(task.component).toBeUndefined();
     expect(task.cssSelector ?? task.selector).toBe("#plain-btn");
-  });
+    }
 
-  it("a data-testid element saves a data-testid CSS selector", async () => {
+    // Step: a data-testid element saves a data-testid CSS selector
+    {
     const task = await annotateViaContextMenu(
       '[data-testid="review-action"]',
       "Testid annotation",
@@ -309,5 +314,6 @@ describe("annotating elements records framework source pointers", () => {
     expect(task.cssSelector ?? task.selector).toBe(
       '[data-testid="review-action"]',
     );
-  });
+    }
+  }, 180000);
 });

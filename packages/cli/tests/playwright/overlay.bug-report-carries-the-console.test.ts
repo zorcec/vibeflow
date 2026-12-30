@@ -139,7 +139,9 @@ describe("bug reports carry captured console and window errors", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("includes captured console errors in the bug task description", async () => {
+  it("bug reports capture console errors and uncaught window errors", async () => {
+    // Step: includes captured console errors in the bug task description
+    {
     const errorSignature = `VibeflowBugTest_${Date.now()}`;
     await page.evaluate((sig) => {
       console.error("Test error:", sig);
@@ -165,9 +167,10 @@ describe("bug reports carry captured console and window errors", () => {
     expect(bugTask).toBeDefined();
     expect(bugTask?.description).toContain(errorSignature);
     expect(bugTask?.description).toContain("Console logs");
-  }, 30_000);
+    }
 
-  it("captures uncaught window.onerror errors (throw new Error)", async () => {
+    // Step: captures uncaught window.onerror errors (throw new Error)
+    {
     const throwSig = `VibeflowThrowTest_${Date.now()}`;
     await page.evaluate((sig) => {
       window.dispatchEvent(
@@ -200,5 +203,6 @@ describe("bug reports carry captured console and window errors", () => {
     expect(throwTask).toBeDefined();
     expect(throwTask?.description).toContain(throwSig);
     expect(throwTask?.description).toContain("Console logs");
-  }, 30_000);
+    }
+  }, 120000);
 });

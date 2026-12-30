@@ -133,7 +133,9 @@ describe("overlay badge hide / show / disable", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("right-clicking the corner trigger offers Hide Vibeflow and Disable Vibeflow", async () => {
+  it("the corner badge hides, comes back from the menu and can be disabled entirely", async () => {
+    // Step: right-clicking the corner trigger offers Hide Vibeflow and Disable Vibeflow
+    {
     await rightClickTrigger();
     expect(
       await menuHasTexts(".vibeflow-trigger-ctx-menu", [
@@ -143,9 +145,10 @@ describe("overlay badge hide / show / disable", () => {
     ).toBe(true);
     await page.keyboard.press("Escape");
     await page.click("body");
-  });
+    }
 
-  it("clicking Hide Vibeflow hides the corner trigger", async () => {
+    // Step: clicking Hide Vibeflow hides the corner trigger
+    {
     expect(await shadowExists(".vibeflow-corner-trigger")).toBe(true);
     await rightClickTrigger();
     await clickMenuButton(".vibeflow-trigger-ctx-menu", "Hide Vibeflow");
@@ -160,9 +163,10 @@ describe("overlay badge hide / show / disable", () => {
       { timeout: 2_000 },
     );
     expect(await shadowExists(".vibeflow-corner-trigger")).toBe(false);
-  });
+    }
 
-  it("right-clicking a page element shows Show Vibeflow and brings the badge back", async () => {
+    // Step: right-clicking a page element shows Show Vibeflow and brings the badge back
+    {
     await page.click('[data-vibeflow-id="main-nav"]', { button: "right" });
     await page.waitForFunction(
       () => {
@@ -189,9 +193,10 @@ describe("overlay badge hide / show / disable", () => {
       { timeout: 2_000 },
     );
     expect(await shadowExists(".vibeflow-corner-trigger")).toBe(true);
-  });
+    }
 
-  it("clicking Disable Vibeflow removes the overlay host entirely", async () => {
+    // Step: clicking Disable Vibeflow removes the overlay host entirely
+    {
     expect(await shadowExists(".vibeflow-corner-trigger")).toBe(true);
     await page.click('[data-vibeflow-id="main-nav"]', { button: "right" });
     await page.waitForFunction(
@@ -224,5 +229,6 @@ describe("overlay badge hide / show / disable", () => {
         return !!host?.shadowRoot?.querySelector(".vibeflow-context-menu");
       }),
     ).toBe(false);
-  });
+    }
+  }, 180000);
 });

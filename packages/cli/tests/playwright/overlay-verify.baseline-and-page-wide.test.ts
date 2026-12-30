@@ -296,7 +296,9 @@ afterAll(async () => {
 });
 
 describe("verify baseline and page-wide evidence", () => {
-  it("writes the full evidence set and back-fills the page-wide baselines", async () => {
+  it("verify writes page-wide evidence, answers queries and uses an absolute url verbatim", async () => {
+    // Step: writes the full evidence set and back-fills the page-wide baselines
+    {
     const result = await runCliJson(["verify", taskId, "--json"]);
     expect(result.taskId).toBe(taskId);
     expect(result.ok).toBe(true);
@@ -354,9 +356,10 @@ describe("verify baseline and page-wide evidence", () => {
     expect(after.outerHTML).toContain(`data-task-id="${taskId}"`);
     expect(after.computedStyles).toHaveProperty("display");
     expect(after.position.viewport.width).toBeGreaterThan(0);
-  }, 120_000);
+    }
 
-  it("html_query text reports the change made after the baseline", async () => {
+    // Step: html_query text reports the change made after the baseline
+    {
     const parsed = await runCliJson([
       "verify",
       "html_query",
@@ -375,9 +378,10 @@ describe("verify baseline and page-wide evidence", () => {
         m.details.includes(AFTER_TITLE),
       ),
     ).toBe(true);
-  }, 60_000);
+    }
 
-  it("style_query, style_diff and element_info read the captured evidence", async () => {
+    // Step: style_query, style_diff and element_info read the captured evidence
+    {
     const query = await runCliJson([
       "verify",
       "style_query",
@@ -403,9 +407,10 @@ describe("verify baseline and page-wide evidence", () => {
     expect(info.selector).toBe(selector);
     expect(info.position.viewport.width).toBeGreaterThan(0);
     expect(Array.isArray(info.consoleErrors)).toBe(true);
-  }, 60_000);
+    }
 
-  it("uses an absolute url verbatim when it cannot resolve the selector", async () => {
+    // Step: uses an absolute url verbatim when it cannot resolve the selector
+    {
     updateTask(tempDir, taskId, { url: `${base}${BOGUS_PATH}` });
     const res = await runCli(["verify", taskId, "--json"]);
     expect(res.code).toBe(0);
@@ -413,5 +418,6 @@ describe("verify baseline and page-wide evidence", () => {
     expect(result.diff.selectorResolves).toBe(false);
     expect(result.ok).toBe(false);
     expect(result.verdict).toContain("no longer resolves");
-  }, 120_000);
+    }
+  }, 600000);
 });

@@ -103,7 +103,9 @@ describe("task files attach, preview and delete", () => {
     rmSync(uploadDir, { recursive: true, force: true });
   });
 
-  it("uploads a picked file, previews it, and deletes it for real", async () => {
+  it("files upload, preview sandboxed, download with real bytes and delete for real", async () => {
+    // Step: uploads a picked file, previews it, and deletes it for real
+    {
     const taskId = await createTask("File cycle task");
     await openFilesPane(taskId);
     await expect
@@ -173,9 +175,10 @@ describe("task files attach, preview and delete", () => {
       })
       .toBe(true);
     expect((await listFiles(taskId)).length).toBe(0);
-  }, 60_000);
+    }
 
-  it("previews HTML in a fully sandboxed iframe and downloads with the real name and bytes", async () => {
+    // Step: previews HTML in a fully sandboxed iframe and downloads with the real name and bytes
+    {
     const taskId = await createTask("HTML preview task");
     await openFilesPane(taskId);
     await page.setInputFiles("#dp-file-upload", join(uploadDir, HTML_NAME));
@@ -220,5 +223,6 @@ describe("task files attach, preview and delete", () => {
     } finally {
       rmSync(saved, { force: true });
     }
-  }, 60_000);
+    }
+  }, 180000);
 });

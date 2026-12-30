@@ -76,7 +76,9 @@ describe("description preview and edit", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("stays open when clicking a #task reference link in markdown preview", async () => {
+  it("description preview keeps links working, edits on non-link click and switches by focus", async () => {
+    // Step: stays open when clicking a #task reference link in markdown preview
+    {
     const taskA = await createTask({
       title: "Panel host task",
       description: "",
@@ -120,9 +122,10 @@ describe("description preview and edit", () => {
       "Panel linked task",
       { timeout: 5_000 },
     );
-  }, 30_000);
+    }
 
-  it("clicking the non-link area of a preview enters edit mode", async () => {
+    // Step: clicking the non-link area of a preview enters edit mode
+    {
     const taskId = await createTask({
       title: "Preview click task",
       description: "Some description text",
@@ -139,9 +142,10 @@ describe("description preview and edit", () => {
     await page.click("#dp-desc-preview");
     await page.waitForSelector("#dp-desc", { state: "visible", timeout: 3_000 });
     expect(await page.inputValue("#dp-desc")).toBe("Some description text");
-  }, 30_000);
+    }
 
-  it("switches between preview and editor based on focus (Grammarly regression)", async () => {
+    // Step: switches between preview and editor based on focus (Grammarly regression)
+    {
     const title = `Preview tab test ${Date.now()}`;
     const taskId = await createTask({
       title,
@@ -168,5 +172,6 @@ describe("description preview and edit", () => {
       return !!strong && /bold/i.test(strong.textContent || "");
     });
     expect(previewRendered).toBe(true);
-  }, 30_000);
+    }
+  }, 120000);
 });

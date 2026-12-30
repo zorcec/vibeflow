@@ -135,7 +135,9 @@ describe("overlay loader under Content-Security-Policy", () => {
     expect(await page.locator("#vibeflow-overlay-load-error").count()).toBe(0);
   }
 
-  it("initialises the real overlay through the allowed external-script path", async () => {
+  it("overlay initialises via external script or blob and shows a remedy when both are blocked", async () => {
+    // Step: initialises the real overlay through the allowed external-script path
+    {
     const page = await fixture("/allowed");
     try {
       await page.evaluate(guide.consoleSnippet);
@@ -143,9 +145,10 @@ describe("overlay loader under Content-Security-Policy", () => {
     } finally {
       await closePage(page);
     }
-  });
+    }
 
-  it("initialises the real overlay via blob fallback under the reported header", async () => {
+    // Step: initialises the real overlay via blob fallback under the reported header
+    {
     const page = await fixture("/reported-new");
     try {
       await page.evaluate(guide.bookmarkletCode.slice("javascript:".length));
@@ -153,9 +156,10 @@ describe("overlay loader under Content-Security-Policy", () => {
     } finally {
       await closePage(page);
     }
-  });
+    }
 
-  it("shows a visible CSP remedy and console error when both script paths are blocked", async () => {
+    // Step: shows a visible CSP remedy and console error when both script paths are blocked
+    {
     const page = await fixture("/blocked");
     try {
       const errors: string[] = [];
@@ -172,5 +176,6 @@ describe("overlay loader under Content-Security-Policy", () => {
     } finally {
       await closePage(page);
     }
-  });
+    }
+  }, 180000);
 });

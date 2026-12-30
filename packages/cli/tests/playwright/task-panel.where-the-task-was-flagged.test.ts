@@ -76,7 +76,9 @@ describe("task panel shows where the task was flagged", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("shows file/line/col/component when the task has source info", async () => {
+  it("the panel names the source location when present and hides it when absent", async () => {
+    // Step: shows file/line/col/component when the task has source info
+    {
     const title = `Task with source info ${Date.now()}`;
     await createTask({
       title,
@@ -96,9 +98,10 @@ describe("task panel shows where the task was flagged", () => {
     expect(rowText).toContain("SubmitButton.tsx");
     expect(rowText).toContain("42");
     expect(rowText).toContain("SubmitButton");
-  }, 30_000);
+    }
 
-  it("hides the source section when the task has no source info", async () => {
+    // Step: hides the source section when the task has no source info
+    {
     const title = `Task without source ${Date.now()}`;
     await createTask({ title, description: "No source", selector: "/" });
     await openBoardWith(title);
@@ -108,5 +111,6 @@ describe("task panel shows where the task was flagged", () => {
       () => document.querySelectorAll("#dp-meta-row .dp-source-pill").length,
     );
     expect(pillCount).toBe(0);
-  }, 30_000);
+    }
+  }, 120000);
 });
