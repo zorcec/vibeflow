@@ -1170,6 +1170,47 @@
   font-weight: 450;
   font-size: 11px;
 }
+.v2-meta-source-value {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.v2-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  min-width: 0;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--v2-violet) 26%, transparent);
+  border-radius: 5px;
+  background: var(--v2-violet-soft);
+  color: var(--v2-violet);
+  font: 600 10px/1 var(--v2-mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.v2-source-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2-source-pill {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--v2-accent) 22%, transparent);
+  border-radius: 5px;
+  background: var(--v2-accent-soft);
+  color: var(--v2-accent);
+  font: 550 10px/17px var(--v2-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
 .v2-panel-sec {
   margin-top: 16px;
 }

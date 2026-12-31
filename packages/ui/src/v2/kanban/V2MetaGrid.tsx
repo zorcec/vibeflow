@@ -78,6 +78,15 @@ export function V2MetaGrid({
     onPatch({ branchName: next || undefined }, ["branch"]);
   };
 
+  const sourceSelector =
+    task.selector && task.selector !== "/" ? task.selector : "";
+  const hasSource = Boolean(task.component || task.file || sourceSelector);
+  const fileLine = task.file
+    ? `${task.file}${task.line != null ? `:${task.line}` : ""}${task.col != null ? `:${task.col}` : ""}`
+    : "";
+  const sourceText = fileLine || sourceSelector;
+  const sourceTitle = [fileLine, sourceSelector].filter(Boolean).join(" · ");
+
   return (
     <div className="v2-meta-grid" data-role="v2-meta-grid">
       <div className="v2-meta-item">
@@ -191,6 +200,35 @@ export function V2MetaGrid({
           </span>
         </span>
       </div>
+      {hasSource ? (
+        <div
+          className="v2-meta-item full v2-meta-source"
+          data-role="v2-meta-source"
+        >
+          <span className="v2-meta-label">Source</span>
+          <span className="v2-meta-value v2-meta-source-value">
+            {task.component ? (
+              <span
+                className="v2-source-chip"
+                data-role="v2-source-component"
+                title={`Component ${task.component}`}
+              >
+                <span aria-hidden="true">⬡</span>
+                <span className="v2-source-chip-name">{task.component}</span>
+              </span>
+            ) : null}
+            {sourceText ? (
+              <span
+                className="v2-source-pill"
+                data-role="v2-source-location"
+                title={sourceTitle}
+              >
+                {sourceText}
+              </span>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       <div className="v2-meta-item full">
         <span className="v2-meta-label">Tags</span>
         <TagInput
