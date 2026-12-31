@@ -84,7 +84,7 @@ describe("v2 task panel shows where the task was flagged", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("the v2 panel names the source location when present and hides it when absent", async () => {
+  it("v2 source meta row shows component/file:line:col, selector fallback, and hidden state", async () => {
     // Step: shows component and file:line:col when the task has source info
     {
       const title = `V2 task with source info ${Date.now()}`;
