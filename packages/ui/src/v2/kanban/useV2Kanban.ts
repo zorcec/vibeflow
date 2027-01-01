@@ -36,6 +36,19 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+function sameFileEntry(a: FileEntry, b: FileEntry): boolean {
+  return (
+    a.name === b.name &&
+    a.url === b.url &&
+    a.size === b.size &&
+    a.linkedPath === b.linkedPath &&
+    a.mimeType === b.mimeType &&
+    a.taskId === b.taskId &&
+    a.createdAt === b.createdAt &&
+    a.system === b.system
+  );
+}
+
 function defaultAssignee(users: readonly V2User[], currentUserId: string): string {
   return (
     users.find((user) => user.id === currentUserId)?.id ??
@@ -1189,7 +1202,12 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
         createdAt: nowIso(),
         taskId,
       }));
-      const nextFiles = [...(filesRef.current[taskId] ?? []), ...entries];
+      // Capture snapshots BEFORE the optimistic apply: capturing after made
+      // `previousFiles` include the new entries and `previousTasks` point at
+      // the incremented optimistic array, so a failed upload never rolled back.
+      const previousFiles = [...(filesRef.current[taskId] ?? [])];
+      const previousTasks = tasksRef.current;
+      const nextFiles = [...previousFiles, ...entries];
       filesRef.current = { ...filesRef.current, [taskId]: nextFiles };
       setFiles(filesRef.current);
       const nextTasks = tasksRef.current.map((task) =>
@@ -1202,20 +1220,53 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
           : task,
       );
       applyTasks(nextTasks);
-      const previousFiles = filesRef.current[taskId] ?? [];
-      const previousTasks = tasksRef.current;
       watchHandler(
         handlers?.onUploadFiles?.(taskId, entries, fileList),
         "Could not upload the file",
         () => {
+          const currentFiles = filesRef.current[taskId] ?? [];
+          // Restore by value equality: only put the pre-upload snapshot back
+          // while the current list still equals the optimistic list we set;
+          // otherwise drop only our entries and keep concurrent changes.
+          const optimisticIntact =
+            currentFiles.length === nextFiles.length &&
+            currentFiles.every((entry, index) =>
+              sameFileEntry(entry, nextFiles[index]!),
+            );
           filesRef.current = {
             ...filesRef.current,
-            [taskId]: previousFiles.filter(
-              (entry) => !entries.some((added) => added.name === entry.name),
-            ),
+            [taskId]: optimisticIntact
+              ? previousFiles
+              : currentFiles.filter(
+                  (entry) =>
+                    !entries.some((added) => sameFileEntry(entry, added)),
+                ),
           };
           setFiles(filesRef.current);
-          applyTasks(previousTasks);
+          const optimisticTask = nextTasks.find(
+            (entry) => entry.id === taskId,
+          );
+          const previousTask = previousTasks.find(
+            (entry) => entry.id === taskId,
+          );
+          if (optimisticTask && previousTask) {
+            applyTasks(
+              tasksRef.current.map((task) => {
+                if (
+                  task.id !== taskId ||
+                  task.fileCount !== optimisticTask.fileCount ||
+                  task.updatedAt !== optimisticTask.updatedAt
+                ) {
+                  return task;
+                }
+                return {
+                  ...task,
+                  fileCount: previousTask.fileCount,
+                  updatedAt: previousTask.updatedAt,
+                };
+              }),
+            );
+          }
         },
       );
       emit({
