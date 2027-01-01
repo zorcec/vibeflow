@@ -37,9 +37,9 @@
       "why": "v2 kanban local route bundle (/v2/kanban) — React 19 + v2 design-system kanban components + shared local board hosts (team panel, chat dock, modals) in a separate entry so the v1 board bundle keeps its own composition; measured 1,144,946 B on 2026-12-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 1,144,946 × 1.02 = 1,167,844.9 → 1,167,872"
     },
     "packages/cli/dist/client/kanban-v2.css": {
-      "bytes": 63442,
-      "budget": 65024,
-      "why": "v2 design-system stylesheet inlined into the /v2/kanban shell (packages/ui/src/v2: tokens + primitives + kanban, scoped to .vf2; bundles/minifies through gen-kanban-v2-css.mjs, plus the route-scoped stacking overrides for shared modals/Team panel); measured 63,442 B on 2026-12-28, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 63,442 × 1.02 = 64,710.8 → 65,024"
+      "bytes": 65119,
+      "budget": 66560,
+      "why": "v2 design-system stylesheet inlined into the /v2/kanban shell (packages/ui/src/v2: tokens + primitives + kanban, scoped to .vf2; bundles/minifies through gen-kanban-v2-css.mjs, plus the route-scoped stacking overrides for shared modals/Team panel); re-measured 65,119 B on 2027-01-01 after the review-fix source-row/header-action styles, budget re-derived by the same rule (2% of measured, rounded up to 512 B): 65,119 × 1.02 = 66,421.4 → 66,560"
     }
   },
   "overlayUtilitySubset": {
