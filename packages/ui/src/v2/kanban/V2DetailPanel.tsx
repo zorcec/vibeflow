@@ -90,6 +90,8 @@ export interface V2DetailPanelProps {
   focusSection?: V2PanelSection | null;
   focusToken?: number;
   registerCloseRequest?: (handler: (() => void) | null) => void;
+  /** Host action rendered in the view header before Close (e.g. SendToAgentButton). */
+  headerAction?: React.ReactNode;
 }
 
 // Prototype C′ auto-save confirmation flash window.
@@ -172,6 +174,7 @@ export function V2DetailPanel({
   focusSection = null,
   focusToken = 0,
   registerCloseRequest,
+  headerAction,
 }: V2DetailPanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const moveBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -478,6 +481,7 @@ export function V2DetailPanel({
             <Trash2 aria-hidden="true" className="v2-ic v2-ic-sm" />
           </IconButton>
         ) : null}
+        {headerAction}
         <IconButton
           label="Close task details"
           size="sm"

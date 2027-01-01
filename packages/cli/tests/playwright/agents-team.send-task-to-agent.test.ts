@@ -17,7 +17,9 @@ import { openTaskByTitle } from "./kanban-helpers.js";
 let BASE = "";
 const SUBSCRIBERS_PATH = "/api/notifications/subscribers";
 const SUBSCRIBER_ID = "sub_pw_send";
+const SUBSCRIBER_ID_2 = "sub_pw_send_b";
 const AGENT = "pi-send";
+const AGENT_2 = "pi-send-two";
 const ROSTER_STATUS = "triaging the send spec";
 
 describe("send-to-agent task handoff", () => {
@@ -96,6 +98,15 @@ describe("send-to-agent task handoff", () => {
       }),
     });
     expect(res.status).toBe(200);
+    // A second live agent keeps the picker open (one agent of the viewer's
+    // sends straight away after the roster is known).
+    res = await fetch(`${BASE}${SUBSCRIBERS_PATH}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscriberId: SUBSCRIBER_ID_2, agent: AGENT_2 }),
+    });
+    expect(res.status).toBe(200);
+    registered.push(SUBSCRIBER_ID_2);
 
     browser = await chromium.launch({ headless: true });
     context = await browser.newContext({
@@ -138,9 +149,11 @@ describe("send-to-agent task handoff", () => {
     const popover = page.locator('[data-role="send-to-agent-popover"]');
     await popover.waitFor({ state: "visible", timeout: 8_000 });
 
-    const target = page.locator('[data-role="send-to-agent-target"]');
+    const target = page.locator(
+      `[data-role="send-to-agent-target"][data-subscriber-id="${SUBSCRIBER_ID}"]`,
+    );
     await target.waitFor({ state: "visible", timeout: 8_000 });
-    expect(await target.count()).toBe(1);
+    expect(await page.locator('[data-role="send-to-agent-target"]').count()).toBe(2);
     expect((await target.textContent()) ?? "").toContain(AGENT);
     const status = page.locator('[data-role="send-to-agent-status"]');
     await status.waitFor({ state: "visible", timeout: 8_000 });
@@ -178,6 +191,7 @@ describe("send-to-agent task handoff", () => {
     expect(afterBody.notifications[0]!.taskId).toBe(taskId);
 
     await unregister(SUBSCRIBER_ID);
+    await unregister(SUBSCRIBER_ID_2);
     await trigger.click();
     await popover.waitFor({ state: "visible", timeout: 8_000 });
     await page.waitForSelector('[data-role="send-to-agent-empty"]', {

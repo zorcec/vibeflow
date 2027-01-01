@@ -6,6 +6,7 @@ import {
 import { TASK_TYPE_VALUES, canonicalTaskType } from "../../task-types";
 import type { TaskType } from "../../task-types";
 import { getDescendants } from "../../kanban/task-links";
+import { compareDoneOrder, compareTaskOrder } from "../../kanban/utils";
 import { taskMatchesQuery } from "../../kanban/search";
 import type {
   Priority,
@@ -144,6 +145,42 @@ export function v2FileCount(
 
 const USER_TONES: readonly V2UserTone[] = ["blue", "green", "amber", "violet", "pink"];
 
+/** Deterministic initials for a display name (shared by every host adapter). */
+export function v2UserInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "—";
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/** Deterministic avatar tone for a display name (shared by every host adapter). */
+export function v2UserToneFor(name: string): V2UserTone {
+  const hash = Array.from(name).reduce(
+    (sum, ch) => sum + ch.charCodeAt(0),
+    0,
+  );
+  return USER_TONES[hash % USER_TONES.length] ?? "blue";
+}
+
+/** Order mapped v2 tasks for the board: roots by lane then drag order, then children. */
+export function v2OrderTasks(tasks: readonly V2Task[]): V2Task[] {
+  const laneOrder = new Map(V2_LANES.map((lane, index) => [lane.id, index]));
+  const roots = tasks.filter((task) => v2IsRoot(task));
+  const children = tasks.filter((task) => !v2IsRoot(task));
+  roots.sort((a, b) => {
+    const lane =
+      (laneOrder.get(a.status) ?? 0) - (laneOrder.get(b.status) ?? 0);
+    if (lane !== 0) return lane;
+    return a.status === "done"
+      ? compareDoneOrder(a, b)
+      : compareTaskOrder(a, b);
+  });
+  children.sort(compareTaskOrder);
+  return [...roots, ...children];
+}
+
 export function v2UserFor(
   users: readonly V2User[],
   task: Pick<V2Task, "assigneeId" | "assigneeName" | "authorName">,
@@ -153,20 +190,12 @@ export function v2UserFor(
     : undefined;
   if (found) return found;
   const name = task.assigneeName ?? task.authorName ?? "Unassigned";
-  const initials =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "—";
   const id = task.assigneeId ?? `name:${name}`;
-  const hash = Array.from(name).reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
   return {
     id,
     name,
-    initials,
-    tone: USER_TONES[hash % USER_TONES.length] ?? "blue",
+    initials: v2UserInitials(name),
+    tone: v2UserToneFor(name),
   };
 }
 

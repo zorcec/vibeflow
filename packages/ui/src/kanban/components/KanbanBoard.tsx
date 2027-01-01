@@ -422,7 +422,7 @@ interface Props {
   sendToAgent?: {
     endpoint: string;
     subscribersEndpoint: string;
-    /** The board's viewer — sends go to THIS user's agents only. */
+    /** The viewer's display label (matches the subscribers route's `user`). */
     currentUser?: string;
     headers?: Record<string, string>;
   };
@@ -1259,6 +1259,8 @@ interface ColumnProps {
   sendToAgent?: {
     endpoint: string;
     subscribersEndpoint: string;
+    /** The viewer's display label (matches the subscribers route's `user`). */
+    currentUser?: string;
     headers?: Record<string, string>;
   };
 }

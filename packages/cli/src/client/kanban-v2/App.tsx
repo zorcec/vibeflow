@@ -9,6 +9,7 @@ import {
   AgentFrontDoorChip,
   AgentStreamChat,
   FilePreviewModal,
+  SendToAgentButton,
   SettingsModal,
   TeamPanel,
   applyInitialTheme,
@@ -86,6 +87,10 @@ const CLI_VERSION =
 const CURRENT_USER_ID =
   (window as unknown as { __VIBEFLOW_USER__?: string }).__VIBEFLOW_USER__ ||
   "local-viewer";
+// The local board has no accounts: every subscriber row carries user "local"
+// (packages/cli/src/server/server.ts), which is the viewer label send-to-agent
+// scopes against.
+const LOCAL_SUBSCRIBER_USER = "local";
 // SAFETY: __VIBEFLOW_DEV__ is injected by the CLI dev shell.
 const DEV_MODE =
   (window as unknown as { __VIBEFLOW_DEV__?: boolean }).__VIBEFLOW_DEV__ ===
@@ -1113,6 +1118,16 @@ export function App() {
           onThemeChange={handleThemeChange}
           onSettings={() => setSettingsOpen(true)}
           extraHeaderActions={headerActions}
+          headerAction={(task) => (
+            <SendToAgentButton
+              endpoint="/api/notifications"
+              subscribersEndpoint="/api/notifications/subscribers"
+              taskId={task.id}
+              title={task.title}
+              currentUser={LOCAL_SUBSCRIBER_USER}
+              size={26}
+            />
+          )}
           loading={isLoading}
         />
         {streamChat && chatTransport ? (

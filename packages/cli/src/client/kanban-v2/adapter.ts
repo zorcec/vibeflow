@@ -5,49 +5,14 @@ import type {
   TaskStatus,
 } from "@vibeflow-tools/ui/kanban";
 import {
-  compareDoneOrder,
-  compareTaskOrder,
-} from "@vibeflow-tools/ui/kanban";
-import type {
-  V2Task,
-  V2User,
+  v2OrderTasks,
+  v2UserInitials,
+  v2UserToneFor,
+  type V2Task,
+  type V2User,
 } from "@vibeflow-tools/ui/v2/kanban";
-import type { V2UserTone } from "@vibeflow-tools/ui/v2";
 
 export type RawTask = Task & { created?: string; updated?: string };
-
-const LANE_ORDER: Record<TaskStatus, number> = {
-  backlog: 0,
-  todo: 1,
-  "in-progress": 2,
-  review: 3,
-  done: 4,
-};
-
-const USER_TONES: readonly V2UserTone[] = [
-  "blue",
-  "green",
-  "amber",
-  "violet",
-  "pink",
-];
-
-function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "—";
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
-function toneFor(name: string): V2UserTone {
-  const hash = Array.from(name).reduce(
-    (sum, ch) => sum + ch.charCodeAt(0),
-    0,
-  );
-  return USER_TONES[hash % USER_TONES.length] ?? "blue";
-}
 
 export function buildV2Users(
   gitUserName: string,
@@ -63,8 +28,8 @@ export function buildV2Users(
   return names.map((name) => ({
     id: name,
     name,
-    initials: initialsFor(name),
-    tone: toneFor(name),
+    initials: v2UserInitials(name),
+    tone: v2UserToneFor(name),
   }));
 }
 
@@ -94,20 +59,7 @@ export function adaptTasks(
   rawTasks: readonly RawTask[],
   currentUserId: string,
 ): V2Task[] {
-  const mapped = rawTasks.map((task) => toV2Task(task, currentUserId));
-  const isRoot = (task: V2Task) =>
-    !(task.links ?? []).some((link) => link?.type === "parent");
-  const roots = mapped.filter(isRoot);
-  const children = mapped.filter((task) => !isRoot(task));
-  roots.sort((a, b) => {
-    const lane = LANE_ORDER[a.status] - LANE_ORDER[b.status];
-    if (lane !== 0) return lane;
-    return a.status === "done"
-      ? compareDoneOrder(a, b)
-      : compareTaskOrder(a, b);
-  });
-  children.sort(compareTaskOrder);
-  return [...roots, ...children];
+  return v2OrderTasks(rawTasks.map((task) => toV2Task(task, currentUserId)));
 }
 
 export function adaptComments(

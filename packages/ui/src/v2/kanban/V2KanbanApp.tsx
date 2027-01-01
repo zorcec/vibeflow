@@ -32,6 +32,7 @@ import { V2_LANES, v2ParentId } from "./utils";
 
 export interface V2KanbanAppProps {
   boardName?: string;
+  boardIcon?: ReactNode;
   tasks: readonly V2Task[];
   users: readonly V2User[];
   comments?: Record<string, Comment[]>;
@@ -71,6 +72,8 @@ export interface V2KanbanAppProps {
   onThemeChange?: (theme: V2Theme) => void;
   onSettings?: () => void;
   extraHeaderActions?: ReactNode;
+  /** Rendered in the open task's panel header before Close (e.g. SendToAgentButton). */
+  headerAction?: (task: V2Task) => ReactNode;
   loading?: boolean;
   className?: string;
 }
@@ -87,6 +90,7 @@ interface FocusSectionState {
 
 export function V2KanbanApp({
   boardName = "Checkout flow",
+  boardIcon,
   tasks,
   users,
   comments,
@@ -123,6 +127,7 @@ export function V2KanbanApp({
   onThemeChange,
   onSettings,
   extraHeaderActions,
+  headerAction,
   loading = false,
   className,
 }: V2KanbanAppProps) {
@@ -452,6 +457,7 @@ export function V2KanbanApp({
     >
       <V2Header
         boardName={boardName}
+        boardIcon={boardIcon}
         live={live}
         query={controller.query}
         onQueryChange={controller.setQuery}
@@ -587,6 +593,11 @@ export function V2KanbanApp({
           focusSection={focusSectionState?.section ?? initialSection}
           focusToken={focusSectionState?.token ?? 1}
           registerCloseRequest={registerCloseRequest}
+          headerAction={
+            headerAction && controller.selectedTask
+              ? headerAction(controller.selectedTask)
+              : undefined
+          }
         />
       </main>
       <V2MoveMenu

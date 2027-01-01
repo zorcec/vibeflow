@@ -265,7 +265,7 @@ interface Props {
   chat?: {
     endpoint: string;
     subscribersEndpoint: string;
-    /** The board's viewer — sends go to THIS user's agents only. */
+    /** The viewer's display label (matches the subscribers route's `user`). */
     currentUser?: string;
     headers?: Record<string, string>;
   };
@@ -1601,6 +1601,7 @@ export function DetailPanel({
                 headers={chat.headers}
                 taskId={task.id}
                 title={title}
+                currentUser={chat.currentUser}
                 size={26}
               />
             )}

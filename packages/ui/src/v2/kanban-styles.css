@@ -61,6 +61,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.v2-board-icon {
+  display: inline-block;
+  margin-right: 6px;
+  line-height: 1;
+}
 .v2-live-flag {
   display: none;
   align-items: center;
@@ -227,7 +232,9 @@
   gap: 10px;
   padding: 10px 10px 10px;
   position: relative;
-  overflow: hidden;
+  /* clip (not hidden): never a programmatic scroll container, so a focus
+     scroll cannot close the portalled send-to-agent popover. */
+  overflow: clip;
 }
 .v2-board-scroll {
   flex: 1 1 auto;
@@ -2402,11 +2409,14 @@ body.v2-host-body #agent-stream-refusal {
   z-index: 220 !important;
 }
 
-/* Mobile detail header: keep every action (move/copy/fullscreen/delete/close)
+/* Mobile detail header: keep every action (move/copy/fullscreen/delete/send/close)
    inside the 390px sheet. */
 @media (max-width: 767px) {
   .v2-detail-head .v2-dh-row {
     gap: 4px;
+  }
+  .v2-detail-head .v2-dh-row > .kb-task-action {
+    flex: none;
   }
   .v2-detail-head .v2-icon-btn {
     width: 28px;

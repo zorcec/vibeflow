@@ -6,6 +6,8 @@ import type { V2Theme, V2User } from "./types";
 
 export interface V2HeaderProps {
   boardName: string;
+  /** Board icon rendered before the name inside the heading. */
+  boardIcon?: ReactNode;
   live?: boolean;
   query: string;
   onQueryChange: (query: string) => void;
@@ -21,6 +23,7 @@ export interface V2HeaderProps {
 
 export function V2Header({
   boardName,
+  boardIcon,
   live = false,
   query,
   onQueryChange,
@@ -104,7 +107,15 @@ export function V2Header({
         </svg>
       </span>
       <div className="v2-board-id">
-        <h1>{boardName}</h1>
+        <h1>
+          {boardIcon ? (
+            <span className="v2-board-icon" data-role="v2-board-icon">
+              {boardIcon}
+            </span>
+          ) : null}
+          {boardIcon ? " " : null}
+          {boardName}
+        </h1>
         {live ? (
           <span className="v2-live-flag" title="Live board — updates as agents work">
             <i aria-hidden="true" />

@@ -1,8 +1,8 @@
 /**
  * Playwright e2e — feature `kanban-v2.where-the-task-was-flagged`:
  * the v2 task panel names the file, line and component a task was written on
- * (or its selector when that is all it has), and shows no source row when the
- * task has none.
+ * (or its CSS selector / selector when that is all it has), and shows no source
+ * row when the task has none.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { chromium } from "playwright";
@@ -130,6 +130,51 @@ describe("v2 task panel shows where the task was flagged", () => {
           "",
       );
       expect(rowText).toContain("#promo-field");
+    }
+
+    // Step: prefers cssSelector and renders its selector text literally
+    {
+      const title = `V2 task with css selector ${Date.now()}`;
+      const cssSelector = `#promo-field > button[data-role="cta"]`;
+      await createTask({
+        title,
+        description: "CSS selector only",
+        selector: "/",
+        cssSelector,
+      });
+      await openV2TaskByTitle(title);
+
+      const row = await page.evaluate(() => {
+        const location = document.querySelector(
+          '[data-role="v2-source-location"]',
+        );
+        return {
+          text: location?.textContent ?? "",
+          title: location?.getAttribute("title") ?? "",
+        };
+      });
+      expect(row.text).toBe(cssSelector);
+      expect(row.title).toContain(cssSelector);
+    }
+
+    // Step: cssSelector wins when a task carries both selector fields
+    {
+      const title = `V2 task with both selectors ${Date.now()}`;
+      await createTask({
+        title,
+        description: "Both selectors",
+        selector: "#fallback-selector",
+        cssSelector: "#preferred-css",
+      });
+      await openV2TaskByTitle(title);
+
+      const rowText = await page.evaluate(
+        () =>
+          document.querySelector('[data-role="v2-source-location"]')
+            ?.textContent ?? "",
+      );
+      expect(rowText).toContain("#preferred-css");
+      expect(rowText).not.toContain("#fallback-selector");
     }
 
     // Step: hides the source row when the task has no source info

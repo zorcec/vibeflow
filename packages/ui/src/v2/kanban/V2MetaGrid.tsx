@@ -79,7 +79,8 @@ export function V2MetaGrid({
   };
 
   const sourceSelector =
-    task.selector && task.selector !== "/" ? task.selector : "";
+    task.cssSelector ||
+    (task.selector && task.selector !== "/" ? task.selector : "");
   const hasSource = Boolean(task.component || task.file || sourceSelector);
   const fileLine = task.file
     ? `${task.file}${task.line != null ? `:${task.line}` : ""}${task.col != null ? `:${task.col}` : ""}`

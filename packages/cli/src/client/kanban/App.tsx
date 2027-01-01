@@ -94,6 +94,10 @@ const CLI_VERSION =
 const CURRENT_USER_ID =
   (window as unknown as { __VIBEFLOW_USER__?: string }).__VIBEFLOW_USER__ ||
   "local-viewer";
+// The local board has no accounts: every subscriber row carries user "local"
+// (packages/cli/src/server/server.ts), which is the viewer label send-to-agent
+// scopes against.
+const LOCAL_SUBSCRIBER_USER = "local";
 
 function LegacyDesignSwitchBanner({ href }: { href: string }) {
   const [dismissed, setDismissed] = React.useState(false);
@@ -2111,7 +2115,7 @@ function BoardApp() {
             endpoint: "/api/notifications",
             subscribersEndpoint: "/api/notifications/subscribers",
             // Sends go to THIS viewer's agents only (owner, 2026-12-07).
-            currentUser: CURRENT_USER_ID,
+            currentUser: LOCAL_SUBSCRIBER_USER,
           }}
         />
 
@@ -2228,6 +2232,7 @@ function BoardApp() {
               chat={{
                 endpoint: "/api/notifications",
                 subscribersEndpoint: "/api/notifications/subscribers",
+                currentUser: LOCAL_SUBSCRIBER_USER,
               }}
               onOpenTask={navigateToTask}
               onTabChange={(tab) => {

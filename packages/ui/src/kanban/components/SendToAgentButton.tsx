@@ -90,10 +90,12 @@ interface Props {
   /** The task's current title — half of the default addressed text. */
   title: string;
   /**
-   * The board's viewer. Owner decision (2026-12-07): a send goes to the
-   * viewer's OWN agents — one click straight to it when there is exactly one,
-   * the picker only when several of this user's agents watch, and the action is
-   * ABSENT when none do. Absent prop = the pre-existing picker over everyone.
+   * The board's viewer display label — the same value the subscribers route
+   * reports in each row's `user` field (account name/email, or "local" on the
+   * local board). Owner decision (2026-12-07): a send goes to the viewer's OWN
+   * agents — one click straight to it when there is exactly one, the picker
+   * only when several of this user's agents watch, and the action is ABSENT
+   * when none do. Absent prop = the pre-existing picker over everyone.
    */
   currentUser?: string;
   /** Trigger box, px: 22 in the card cluster, 26 among the panel's header buttons. */
@@ -205,17 +207,24 @@ export function SendToAgentButton({
     };
   }, [open, close]);
 
-  // YOUR agents only: a send can never reach somebody else's follower.
+  // YOUR agents only: a send can never reach somebody else's follower. The
+  // subscribers route carries the viewer's DISPLAY label in `user`, so compare
+  // trimmed/case-insensitively against the viewer's label, never an account id.
   const mine = React.useMemo(() => {
     if (roster === null) return null;
     if (currentUser === undefined) return roster;
-    const me = currentUser.toLowerCase();
-    return roster.filter((row) => (row.user ?? "").toLowerCase() === me);
+    const me = currentUser.trim().toLowerCase();
+    return roster.filter(
+      (row) => (row.user ?? "").trim().toLowerCase() === me,
+    );
   }, [roster, currentUser]);
   const scoped = currentUser !== undefined;
-  // Nobody of mine is watching ⇒ no action, and no space taken.
-  if (scoped && mine !== null && mine.length === 0) return null;
-  const knownEmpty = roster !== null && roster.length === 0;
+  const visible = mine ?? roster;
+  // Nobody of mine is watching ⇒ no action, and no space taken. While its own
+  // popover is open (e.g. the roster emptied under it) keep rendering so the
+  // empty answer and any refusal stay visible, then hide on close.
+  if (scoped && mine !== null && mine.length === 0 && !open) return null;
+  const knownEmpty = visible !== null && visible.length === 0;
   // Disabled only once the roster is KNOWN empty (and not while its own
   // popover is open, so the answer can be shown and dismissed).
   const disabled = knownEmpty && !open;
@@ -241,6 +250,13 @@ export function SendToAgentButton({
         setRoster(result.roster);
       }
       setError(refusalLine(result.code, result.message));
+      // A direct (single-agent) send has no open popover to show the refusal
+      // in; open it anchored to the trigger so the refusal and roster are seen.
+      if (!open) {
+        const rect = triggerRef.current?.getBoundingClientRect();
+        if (rect !== undefined) setAnchor(rect);
+        setOpen(true);
+      }
     } finally {
       setSending(false);
     }
@@ -297,7 +313,7 @@ export function SendToAgentButton({
   // of letting its bottom run off-screen (deep review #2, B3).
   const top = Math.min(anchor.bottom + 6, Math.max(8, window.innerHeight - 268));
   const right = Math.max(8, window.innerWidth - anchor.right);
-  const defaultTarget = roster?.[0];
+  const defaultTarget = visible?.[0];
 
   const popover = ReactDOM.createPortal(
     <div
@@ -342,7 +358,7 @@ export function SendToAgentButton({
         >
           Reading agents…
         </div>
-      ) : (mine ?? roster).length === 0 ? (
+      ) : (visible ?? []).length === 0 ? (
         <div
           data-role="send-to-agent-empty"
           style={{ color: "var(--t-text-muted)", padding: "4px" }}
@@ -350,7 +366,7 @@ export function SendToAgentButton({
           {SEND_TO_AGENT_DISABLED_TIP}
         </div>
       ) : (
-        (mine ?? roster).map((row) => (
+        (visible ?? []).map((row) => (
           <button
             key={row.subscriberId}
             type="button"
