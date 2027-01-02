@@ -199,6 +199,7 @@ export const api: KanbanApi & KanbanReadStateApi = {
 
   async getProject(): Promise<{
     name?: string;
+    projectDir?: string;
     gitUserName?: string;
     branch?: string | null;
   }> {

@@ -32,6 +32,8 @@ export interface V2MetaGridProps {
   parentCandidates: readonly V2Task[];
   subtaskProgress: V2Progress;
   fileCount: number;
+  /** Board tag pool fed to the tag input's suggestion dropdown. */
+  allTags?: readonly string[];
   onPatch: (patch: Partial<V2Task>, fields: string[]) => void;
   onParentChange: (parentId: string | null) => void;
 }
@@ -42,6 +44,7 @@ export function V2MetaGrid({
   parentCandidates,
   subtaskProgress,
   fileCount,
+  allTags = [],
   onPatch,
   onParentChange,
 }: V2MetaGridProps) {
@@ -235,6 +238,7 @@ export function V2MetaGrid({
         <TagInput
           variant="inline"
           value={task.tags ?? []}
+          suggestions={allTags}
           onChange={(tags) => onPatch({ tags }, ["tags"])}
           placeholder="Add tags, comma separated"
           aria-label="Tags"

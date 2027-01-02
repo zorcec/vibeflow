@@ -236,6 +236,9 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   defaultAssigneeIdRef.current = defaultAssigneeId;
   const [tasks, setTasks] = useState<V2Task[]>(tasksProp);
   const tasksRef = useRef(tasksProp);
+  const latestTasksPropRef = useRef(tasksProp);
+  const pendingWritesRef = useRef(0);
+  const propChangedWhilePendingRef = useRef(false);
   const [comments, setComments] = useState<Record<string, Comment[]>>(commentsProp);
   const [files, setFiles] = useState<Record<string, FileEntry[]>>(filesProp);
   const filesRef = useRef(filesProp);
@@ -249,6 +252,19 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   const [collapsedSubtasks, setCollapsedSubtasks] = useState<Set<string>>(
     () => new Set(initialCollapsedSubtasks ?? []),
   );
+  useEffect(() => {
+    if (initialCollapsedSubtasks === undefined) return;
+    setCollapsedSubtasks((prev) => {
+      const next = new Set(initialCollapsedSubtasks);
+      if (
+        next.size === prev.size &&
+        [...next].every((id) => prev.has(id))
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [initialCollapsedSubtasks]);
   const [toast, setToast] = useState<V2ToastMessage | null>(null);
   const toastId = useRef(0);
   const [announcement, setAnnouncement] = useState("");
@@ -265,6 +281,11 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   }, [themeProp]);
 
   useEffect(() => {
+    latestTasksPropRef.current = tasksProp;
+    if (pendingWritesRef.current > 0) {
+      propChangedWhilePendingRef.current = true;
+      return;
+    }
     tasksRef.current = tasksProp;
     setTasks(tasksProp);
   }, [tasksProp]);
@@ -462,7 +483,18 @@ export function useV2Kanban(options: UseV2KanbanOptions): V2KanbanController {
   const watchHandler = useCallback(
     (result: unknown, fallback: string, onReject?: () => void) => {
       if (result && typeof (result as Promise<unknown>).then === "function") {
-        (result as Promise<unknown>).catch((err) => {
+        pendingWritesRef.current += 1;
+        const settle = () => {
+          pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+          if (pendingWritesRef.current > 0) return;
+          if (!propChangedWhilePendingRef.current) return;
+          propChangedWhilePendingRef.current = false;
+          const latest = latestTasksPropRef.current;
+          tasksRef.current = latest;
+          setTasks(latest);
+        };
+        (result as Promise<unknown>).then(settle, (err) => {
+          settle();
           onReject?.();
           reportError(err, fallback);
         });

@@ -44,7 +44,6 @@ export const V2_FILTERS: ReadonlyArray<{
   label: string;
   tone?: V2Tone;
 }> = [
-  { id: "all", label: "All" },
   { id: "mine", label: "My tasks" },
   { id: "p0", label: "P0", tone: "danger" },
   { id: "bug", label: "Bugs" },
@@ -106,6 +105,26 @@ export function v2ChildrenOf(tasks: readonly V2Task[], parentId: string): V2Task
 
 export function v2DescendantIds(tasks: readonly V2Task[], rootId: string): string[] {
   return getDescendants(tasks as V2Task[], rootId);
+}
+
+/** Count every descendant under a task from a parent → direct-children map (cycle-safe). */
+export function v2CountDescendants(
+  childrenByParent: ReadonlyMap<string, readonly V2Task[]>,
+  taskId: string,
+): number {
+  const visited = new Set<string>([taskId]);
+  const queue = [taskId];
+  let count = 0;
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    for (const child of childrenByParent.get(id) ?? []) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      count += 1;
+      queue.push(child.id);
+    }
+  }
+  return count;
 }
 
 /** Root target only; neither self nor one of the dragged task's descendants. */

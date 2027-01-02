@@ -17,6 +17,7 @@ import {
 import { V2CardSubtasks } from "./V2CardSubtasks";
 import type { V2Task, V2User } from "./types";
 import {
+  v2CountDescendants,
   v2FormatRelative,
   v2PriorityLabel,
   v2TaskCode,
@@ -29,6 +30,8 @@ export interface V2TaskCardProps {
   task: V2Task;
   users: readonly V2User[];
   childTasks: readonly V2Task[];
+  childrenByParent?: ReadonlyMap<string, V2Task[]>;
+  collapsedSubtasks?: ReadonlySet<string>;
   progress: V2Progress;
   fileCount: number;
   selected: boolean;
@@ -51,6 +54,8 @@ export const V2TaskCard = React.memo(function V2TaskCard({
   task,
   users,
   childTasks,
+  childrenByParent,
+  collapsedSubtasks,
   progress,
   fileCount,
   selected,
@@ -80,11 +85,67 @@ export const V2TaskCard = React.memo(function V2TaskCard({
   const verified = task.verified === true;
   const commentCount = task.commentCount ?? 0;
   const needsAttention = task.needsAttention === true;
+  const descendantCount = childrenByParent
+    ? v2CountDescendants(childrenByParent, task.id)
+    : childTasks.length;
   const label = `${code}: ${task.title}. ${priority}, ${typeLabel}. Assigned to ${user.name}.${verified ? " Verified." : ""}${task.unread ? " Unread." : ""}${needsAttention ? " Needs attention." : ""}`;
 
   const stopButton = (event: React.MouseEvent) => {
     event.stopPropagation();
   };
+
+  const gripButton = (
+    <button
+      type="button"
+      className="v2-card-grip"
+      aria-label={`Drag ${code} to another lane`}
+      title="Drag to move"
+      onPointerDown={(event) => onGripPointerDown(task.id, event)}
+      onKeyDown={(event) => {
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          const started = onKeyboardDrag(task.id);
+          if (started !== false) event.stopPropagation();
+        }
+      }}
+      onClick={stopButton}
+    >
+      <GripVertical aria-hidden="true" className="v2-ic v2-ic-sm" />
+    </button>
+  );
+
+  const moreButton = (
+    <button
+      ref={moreRef}
+      type="button"
+      className="v2-card-more"
+      aria-label={`Actions for ${code}`}
+      aria-haspopup="menu"
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenMenu(task.id, event.currentTarget);
+      }}
+      onPointerDown={stopButton}
+    >
+      <MoreHorizontal aria-hidden="true" className="v2-ic" />
+    </button>
+  );
+
+  const attentionButton = needsAttention ? (
+    <button
+      type="button"
+      className="v2-card-attention"
+      aria-label={`Needs attention — open ${code} activity`}
+      title="Needs attention — open activity feed"
+      onPointerDown={stopButton}
+      onClick={(event) => {
+        event.stopPropagation();
+        (onOpenActivity ?? onOpen)(task.id);
+      }}
+    >
+      <Bell aria-hidden="true" className="v2-ic v2-ic-sm" />
+    </button>
+  ) : null;
 
   const cardProps = {
     ref: cardRef,
@@ -131,6 +192,11 @@ export const V2TaskCard = React.memo(function V2TaskCard({
         <span className="v2-done-check" aria-hidden="true">
           <Check className="v2-ic" />
         </span>
+        {verified ? (
+          <span className="v2-verify-slot" title="Verified">
+            <Check aria-hidden="true" className="v2-ic" />
+          </span>
+        ) : null}
         <span className="v2-done-main">
           <span className="v2-task-code">{code}</span>
           <span className="v2-done-title" title={task.title}>
@@ -140,26 +206,12 @@ export const V2TaskCard = React.memo(function V2TaskCard({
         {childTasks.length > 0 ? (
           <span
             className="v2-done-kids"
-            title={`${childTasks.length} subtask${childTasks.length > 1 ? "s" : ""} · open card to see them`}
+            title={`${childTasks.length} direct · ${descendantCount} in tree · open card to see them`}
           >
             ↳ {childTasks.length}
           </span>
         ) : null}
-        {needsAttention ? (
-          <button
-            type="button"
-            className="v2-card-attention"
-            aria-label={`Needs attention — open ${code} activity`}
-            title="Needs attention — open activity feed"
-            onPointerDown={stopButton}
-            onClick={(event) => {
-              event.stopPropagation();
-              (onOpenActivity ?? onOpen)(task.id);
-            }}
-          >
-            <Bell aria-hidden="true" className="v2-ic v2-ic-sm" />
-          </button>
-        ) : null}
+        {attentionButton}
         <span className="v2-done-age">
           {v2FormatRelative(task.updatedAt)}
         </span>
@@ -170,23 +222,8 @@ export const V2TaskCard = React.memo(function V2TaskCard({
           size="sm"
           decorative
         />
-        <button
-          type="button"
-          className="v2-card-grip"
-          aria-label={`Drag ${code} to another lane`}
-          title="Drag to move"
-          onPointerDown={(event) => onGripPointerDown(task.id, event)}
-          onKeyDown={(event) => {
-            if (event.key === " " || event.key === "Enter") {
-              event.preventDefault();
-              const started = onKeyboardDrag(task.id);
-              if (started !== false) event.stopPropagation();
-            }
-          }}
-          onClick={stopButton}
-        >
-          <GripVertical aria-hidden="true" className="v2-ic v2-ic-sm" />
-        </button>
+        {gripButton}
+        {moreButton}
       </div>
     );
   }
@@ -209,37 +246,8 @@ export const V2TaskCard = React.memo(function V2TaskCard({
           </span>
         ) : null}
         <span className="v2-spacer" />
-        <button
-          type="button"
-          className="v2-card-grip"
-          aria-label={`Drag ${code} to another lane`}
-          title="Drag to move"
-          onPointerDown={(event) => onGripPointerDown(task.id, event)}
-          onKeyDown={(event) => {
-            if (event.key === " " || event.key === "Enter") {
-              event.preventDefault();
-              const started = onKeyboardDrag(task.id);
-              if (started !== false) event.stopPropagation();
-            }
-          }}
-          onClick={stopButton}
-        >
-          <GripVertical aria-hidden="true" className="v2-ic v2-ic-sm" />
-        </button>
-        <button
-          ref={moreRef}
-          type="button"
-          className="v2-card-more"
-          aria-label={`Actions for ${code}`}
-          aria-haspopup="menu"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenMenu(task.id, event.currentTarget);
-          }}
-          onPointerDown={stopButton}
-        >
-          <MoreHorizontal aria-hidden="true" className="v2-ic" />
-        </button>
+        {gripButton}
+        {moreButton}
       </div>
       <h3 className="v2-card-title" title={task.title}>
         {task.title}
@@ -256,37 +264,31 @@ export const V2TaskCard = React.memo(function V2TaskCard({
           ) : null}
         </div>
         <div className="v2-card-metrics">
-          {needsAttention ? (
-            <button
-              type="button"
-              className="v2-card-attention"
-              aria-label={`Needs attention — open ${code} activity`}
-              title="Needs attention — open activity feed"
-              onPointerDown={stopButton}
-              onClick={(event) => {
-                event.stopPropagation();
-                (onOpenActivity ?? onOpen)(task.id);
-              }}
-            >
-              <Bell aria-hidden="true" className="v2-ic v2-ic-sm" />
-            </button>
-          ) : null}
-          {commentCount > 0 ? (
-            <button
-              type="button"
-              className="v2-card-comment-btn"
-              aria-label={`${commentCount} comment${commentCount === 1 ? "" : "s"} — open ${code} activity`}
-              title={`${commentCount} comment${commentCount === 1 ? "" : "s"}`}
-              onPointerDown={stopButton}
-              onClick={(event) => {
-                event.stopPropagation();
-                (onOpenActivity ?? onOpen)(task.id);
-              }}
-            >
-              <MessageSquare aria-hidden="true" className="v2-ic v2-ic-sm" />
+          {attentionButton}
+          <button
+            type="button"
+            className="v2-card-comment-btn"
+            aria-label={
+              commentCount > 0
+                ? `${commentCount} comment${commentCount === 1 ? "" : "s"} — open ${code} activity`
+                : "Add comment"
+            }
+            title={
+              commentCount > 0
+                ? `${commentCount} comment${commentCount === 1 ? "" : "s"}`
+                : "Add comment"
+            }
+            onPointerDown={stopButton}
+            onClick={(event) => {
+              event.stopPropagation();
+              (onOpenActivity ?? onOpen)(task.id);
+            }}
+          >
+            <MessageSquare aria-hidden="true" className="v2-ic v2-ic-sm" />
+            {commentCount > 0 ? (
               <span className="v2-progress-num">{commentCount}</span>
-            </button>
-          ) : null}
+            ) : null}
+          </button>
           <ProgressMetric
             done={progress.done}
             total={progress.total}
@@ -329,6 +331,8 @@ export const V2TaskCard = React.memo(function V2TaskCard({
         <V2CardSubtasks
           task={task}
           children={childTasks}
+          childrenByParent={childrenByParent}
+          collapsedSubtasks={collapsedSubtasks}
           expanded={subtasksExpanded}
           onToggle={onToggleSubtasks}
           onOpenChild={onOpenChild}

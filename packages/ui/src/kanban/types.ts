@@ -232,6 +232,7 @@ export interface KanbanApi {
   deleteFile(taskId: string, filename: string): Promise<void>;
   getProject(): Promise<{
     name?: string;
+    projectDir?: string;
     gitUserName?: string;
     branch?: string | null;
   }>;

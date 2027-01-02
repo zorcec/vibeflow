@@ -34,6 +34,7 @@ import type {
   V2PanelMode,
   V2PanelSection,
   V2Task,
+  V2TaskChange,
   V2TaskDraft,
   V2User,
 } from "./types";
@@ -60,6 +61,10 @@ export interface V2DetailPanelProps {
   savedTick: number;
   comments: readonly Comment[];
   files: readonly FileEntry[];
+  /** Status/field change rows for the selected task's Activity feed. */
+  changes?: readonly V2TaskChange[];
+  /** Unique board tag pool offered as tag suggestions. */
+  allTags?: readonly string[];
   commentsLoading?: boolean;
   commentsError?: string | null;
   filesLoading?: boolean;
@@ -144,6 +149,8 @@ export function V2DetailPanel({
   savedTick,
   comments,
   files,
+  changes,
+  allTags = [],
   commentsLoading = false,
   commentsError = null,
   filesLoading = false,
@@ -612,6 +619,7 @@ export function V2DetailPanel({
                 error={formError}
                 users={users}
                 parentCandidates={parentCandidates}
+                allTags={allTags}
               />
             </div>
           </>
@@ -638,6 +646,7 @@ export function V2DetailPanel({
                 parentCandidates={parentCandidates}
                 subtaskProgress={{ done: subtaskDone, total: children.length }}
                 fileCount={files.length}
+                allTags={allTags}
                 onPatch={onPatch}
                 onParentChange={(nextParent) =>
                   onParentChange(task.id, nextParent)
@@ -758,6 +767,8 @@ export function V2DetailPanel({
                   taskCreatedAt={task.createdAt}
                   taskAuthorName={task.author}
                   taskLookup={taskLookup}
+                  attentionReasonId={task.attentionReasonId}
+                  changes={changes}
                   onAdd={(text) => onAddComment(task.id, text)}
                   onDelete={(commentId) => onDeleteComment(task.id, commentId)}
                 />

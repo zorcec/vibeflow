@@ -18,6 +18,8 @@ export interface V2TaskFormProps {
   error?: string | null;
   users: readonly V2User[];
   parentCandidates: readonly { id: string; code?: string; title: string }[];
+  /** Board tag pool fed to the tag input's suggestion dropdown. */
+  allTags?: readonly string[];
 }
 
 export function V2TaskForm({
@@ -29,6 +31,7 @@ export function V2TaskForm({
   error,
   users,
   parentCandidates,
+  allTags = [],
 }: V2TaskFormProps) {
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -160,6 +163,7 @@ export function V2TaskForm({
           <TagInput
             id={`${baseId}-tags`}
             value={draft.tags}
+            suggestions={allTags}
             onChange={(tags) => update("tags", tags)}
             placeholder="payments, ios"
             aria-label="Tags"

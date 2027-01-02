@@ -138,9 +138,30 @@ export interface V2KanbanHandlers {
   onCollapsedSubtasksChange?: (collapsedIds: string[]) => void;
 }
 
+/**
+ * One status/field change row shown in a v2 task's Activity section. Hosts
+ * build these from their status/field change logs so the wording matches the
+ * classic panel feed.
+ */
+export interface V2TaskChange {
+  id?: string;
+  field: string;
+  from: string;
+  to: string;
+  added?: string[];
+  removed?: string[];
+  actor: string;
+  agent?: boolean;
+  source?: "cli" | "web";
+  timestamp: string;
+  toStatus?: TaskStatus;
+  verified?: boolean;
+}
+
 export interface V2BoardData {
   tasks: V2Task[];
   users: V2User[];
   comments?: Record<string, Comment[]>;
   files?: Record<string, FileEntry[]>;
+  changes?: Record<string, V2TaskChange[]>;
 }

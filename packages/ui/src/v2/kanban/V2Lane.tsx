@@ -159,6 +159,8 @@ export function V2Lane({
                     task={task}
                     users={users}
                     childTasks={children}
+                    childrenByParent={childrenByParent}
+                    collapsedSubtasks={collapsedSubtasks}
                     progress={v2ProgressOf(task, children)}
                     fileCount={v2FileCount(task)}
                     selected={selectedId === task.id}
@@ -218,18 +220,6 @@ export function V2Lane({
           </>
         )}
       </div>
-      {lane.id !== "done" ? (
-        <div className="v2-lane-foot">
-          <button
-            type="button"
-            className="v2-lane-add-btn"
-            onClick={() => onAddTask(lane.id)}
-          >
-            <Plus aria-hidden="true" className="v2-ic v2-ic-sm" />
-            Add task
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }

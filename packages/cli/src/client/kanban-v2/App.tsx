@@ -16,6 +16,7 @@ import {
   applyTheme,
   compareTaskOrder,
   computeReorder,
+  diffTaskFields,
   formatBoardTitle,
   getThemeDefinition,
   markOnboarded,
@@ -28,6 +29,7 @@ import {
   useAgents,
   useFrontDoorAgent,
   useLiveSessions,
+  verifyFoldedIntoStatusMove,
   type AppSettings,
   type Comment,
   type FileEntry,
@@ -39,11 +41,12 @@ import type {
   V2ActionEvent,
   V2KanbanHandlers,
   V2PanelSection,
+  V2TaskChange,
   V2TaskDraft,
   V2Theme,
   V2User,
 } from "@vibeflow-tools/ui/v2/kanban";
-import { V2KanbanApp } from "@vibeflow-tools/ui/v2/kanban";
+import { V2KanbanApp, v2StatusLabel } from "@vibeflow-tools/ui/v2/kanban";
 import { ArrowLeft, ScrollText, Users } from "lucide-react";
 import { api } from "../kanban/api.js";
 import {
@@ -96,7 +99,7 @@ const DEV_MODE =
   (window as unknown as { __VIBEFLOW_DEV__?: boolean }).__VIBEFLOW_DEV__ ===
   true;
 
-const COLLAPSED_KEY = "vibeflow.v2.kanban.collapsed-subtasks";
+const COLLAPSED_KEY_PREFIX = "vibeflow.v2.kanban.collapsed-subtasks";
 const ALL_STATUSES: TaskStatus[] = [
   "backlog",
   "todo",
@@ -105,9 +108,13 @@ const ALL_STATUSES: TaskStatus[] = [
   "done",
 ];
 
-function readCollapsedSubtasks(): string[] {
+function collapsedKey(scope: string): string {
+  return `${COLLAPSED_KEY_PREFIX}.${encodeURIComponent(scope || "local")}`;
+}
+
+function readCollapsedSubtasks(scope: string): string[] {
   try {
-    const raw = localStorage.getItem(COLLAPSED_KEY);
+    const raw = localStorage.getItem(collapsedKey(scope));
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -118,9 +125,9 @@ function readCollapsedSubtasks(): string[] {
   }
 }
 
-function saveCollapsedSubtasks(ids: readonly string[]): void {
+function saveCollapsedSubtasks(scope: string, ids: readonly string[]): void {
   try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(ids));
+    localStorage.setItem(collapsedKey(scope), JSON.stringify(ids));
   } catch {
     /* storage unavailable — preference falls back to in-memory */
   }
@@ -171,6 +178,14 @@ function isRootTask(task: Task): boolean {
 export function App() {
   const [rawTasks, setRawTasks] = useState<RawTask[]>([]);
   const rawTasksRef = useRef<RawTask[]>([]);
+  const prevRawTasksRef = useRef<RawTask[] | null>(null);
+  const [changesByTask, setChangesByTask] = useState<
+    Record<string, V2TaskChange[]>
+  >({});
+  const projectScopeRef = useRef("local");
+  const [collapsedInitial, setCollapsedInitial] = useState<string[]>(() =>
+    readCollapsedSubtasks("local"),
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [projectName, setProjectName] = useState("Board");
@@ -372,6 +387,62 @@ export function App() {
     try {
       const data = await api.getTasks();
       const raw = (data.tasks ?? []) as RawTask[];
+      const previous = prevRawTasksRef.current;
+      if (previous) {
+        const prevById = new Map(previous.map((task) => [task.id, task]));
+        const now = new Date().toISOString();
+        const actor = gitUserNameRef.current;
+        const observed: Array<{ taskId: string; change: V2TaskChange }> = [];
+        for (const task of raw) {
+          const prev = prevById.get(task.id);
+          if (!prev) continue;
+          const timestamp = task.updatedAt ?? task.updated ?? now;
+          if (prev.status !== task.status) {
+            observed.push({
+              taskId: task.id,
+              change: {
+                field: "status",
+                from: v2StatusLabel(prev.status),
+                to: v2StatusLabel(task.status),
+                actor,
+                timestamp,
+                toStatus: task.status,
+                verified: task.verified,
+              },
+            });
+          }
+          const foldVerify = verifyFoldedIntoStatusMove(prev, task);
+          for (const change of diffTaskFields(prev, task)) {
+            if (change.field === "verify" && foldVerify) continue;
+            observed.push({
+              taskId: task.id,
+              change: {
+                ...change,
+                actor,
+                timestamp,
+              },
+            });
+          }
+        }
+        if (observed.length > 0) {
+          setChangesByTask((existing) => {
+            const next = { ...existing };
+            for (const { taskId, change } of observed) {
+              const list = next[taskId] ?? [];
+              next[taskId] = [
+                ...list,
+                {
+                  ...change,
+                  id: `local-${taskId}-${change.field}-${Date.now()}-${list.length}`,
+                  source: "web" as const,
+                },
+              ].slice(-50);
+            }
+            return next;
+          });
+        }
+      }
+      prevRawTasksRef.current = raw;
       rawTasksRef.current = raw;
       setRawTasks(raw);
       setErrorBanner((current) =>
@@ -392,6 +463,9 @@ export function App() {
         setResolvedProjectName(data.name);
       }
       if (data.gitUserName) setGitUserName(data.gitUserName);
+      const scope = data.projectDir || data.name || "local";
+      projectScopeRef.current = scope;
+      setCollapsedInitial(readCollapsedSubtasks(scope));
     } catch {
       /* metadata optional */
     }
@@ -900,7 +974,7 @@ export function App() {
         setErrorBanner(message);
       },
       onCollapsedSubtasksChange(ids) {
-        saveCollapsedSubtasks(ids);
+        saveCollapsedSubtasks(projectScopeRef.current, ids);
       },
     };
   }, [
@@ -1097,6 +1171,7 @@ export function App() {
           users={users}
           comments={commentsByTask}
           files={filesByTask}
+          changes={changesByTask}
           commentsLoading={commentsLoading}
           commentsError={commentsError}
           filesLoading={filesLoading}
@@ -1106,7 +1181,7 @@ export function App() {
           theme={theme}
           defaultAssigneeId=""
           visibleCols={visibleCols}
-          initialCollapsedSubtasks={readCollapsedSubtasks()}
+          initialCollapsedSubtasks={collapsedInitial}
           focusTask={focusTaskSignal ?? undefined}
           panelFullscreen={panelFullscreen}
           onPanelFullscreenChange={savePanelFullscreen}

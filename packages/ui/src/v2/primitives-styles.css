@@ -1034,6 +1034,43 @@
   font-weight: 550;
   height: 22px;
 }
+.v2-tag-suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--v2-border-strong);
+  background: var(--v2-card);
+  box-shadow: var(--v2-shadow-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.v2-tag-suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--v2-text-2);
+}
+.v2-tag-suggest-item:hover,
+.v2-tag-suggest-item.is-active {
+  background: var(--v2-inset);
+  color: var(--v2-text);
+}
+.v2-tag-suggest-item.is-create {
+  color: var(--v2-text);
+  border-top: 1px solid var(--v2-border);
+}
 
 /* ---------- ProgressMetric ---------- */
 .v2-progress-metric {

@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, Bot, Trash2 } from "lucide-react";
+import { ArrowDown, Bot, Eye, EyeOff, Trash2 } from "lucide-react";
 import { Avatar } from "../primitives";
 import { MarkdownPreview, type MentionQuery } from "../../kanban/index";
 import { resolveAttribution } from "../../kanban/attribution";
@@ -22,7 +22,7 @@ import {
   findUserMentionQuery,
   type TaskRefQuery,
 } from "./mention-picker";
-import type { Comment, V2Task, V2User } from "./types";
+import type { Comment, V2Task, V2TaskChange, V2User } from "./types";
 import { v2FormatRelative, v2TaskCode, v2UserFor } from "./utils";
 
 export interface V2CommentsProps {
@@ -43,6 +43,10 @@ export interface V2CommentsProps {
   taskLookup?: (id: string) => { title: string; status: string } | undefined;
   /** Task index for the `#` picker (threaded from the detail panel). */
   tasks?: readonly V2Task[];
+  /** Id of the comment carrying the needs-attention reason (amber tint). */
+  attentionReasonId?: string;
+  /** Status/field change rows for this task (from the host change logs). */
+  changes?: readonly V2TaskChange[];
 }
 
 type PickerState =
@@ -68,6 +72,20 @@ type PickerOption =
     };
 
 const EMPTY_TASKS: readonly V2Task[] = [];
+const EMPTY_CHANGES: readonly V2TaskChange[] = [];
+const SHOW_UPDATES_KEY = "vibeflow-show-updates";
+const CHANGE_VALUE_LIMIT = 28;
+
+type FeedEntry =
+  | { kind: "created"; key: string; sortKey: string }
+  | { kind: "change"; key: string; sortKey: string; change: V2TaskChange; index: number }
+  | { kind: "comment"; key: string; sortKey: string; comment: Comment; index: number };
+
+function trimChangeValue(value: string): string {
+  return value.length > CHANGE_VALUE_LIMIT
+    ? `${value.slice(0, CHANGE_VALUE_LIMIT)}…`
+    : value;
+}
 
 function prefersReducedMotion(): boolean {
   return (
@@ -93,8 +111,17 @@ export function V2Comments({
   viewerName,
   taskLookup,
   tasks,
+  attentionReasonId,
+  changes = EMPTY_CHANGES,
 }: V2CommentsProps) {
   const [internalText, setInternalText] = useState("");
+  const [showUpdates, setShowUpdates] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_UPDATES_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [menuPosition, setMenuPosition] = useState<{
     left: number;
@@ -116,6 +143,57 @@ export function V2Comments({
   };
   const count = comments.length;
   const taskList = tasks ?? EMPTY_TASKS;
+
+  const feedEntries = useMemo<FeedEntry[]>(() => {
+    const entries: FeedEntry[] = [];
+    if (taskCreatedAt) {
+      entries.push({ kind: "created", key: "created", sortKey: taskCreatedAt });
+    }
+    changes.forEach((change, index) => {
+      if (change.field === "attention") return;
+      entries.push({
+        kind: "change",
+        key: `change:${change.id ?? `${change.timestamp}:${change.field}:${index}`}`,
+        sortKey: change.timestamp,
+        change,
+        index,
+      });
+    });
+    comments.forEach((comment, index) => {
+      entries.push({
+        kind: "comment",
+        key: `comment:${comment.id}`,
+        sortKey: comment.createdAt,
+        comment,
+        index,
+      });
+    });
+    const rank = { created: 0, change: 1, comment: 2 } as const;
+    return entries.sort((a, b) => {
+      const byTime = a.sortKey.localeCompare(b.sortKey);
+      if (byTime !== 0) return byTime;
+      if (a.kind !== b.kind) return rank[a.kind] - rank[b.kind];
+      return (("index" in a ? a.index : 0) - ("index" in b ? b.index : 0));
+    });
+  }, [comments, changes, taskCreatedAt]);
+
+  const systemEntryCount = useMemo(() => {
+    let total = taskCreatedAt ? 1 : 0;
+    for (const comment of comments) {
+      if (comment.type === "system") total += 1;
+    }
+    for (const change of changes) {
+      if (change.field !== "attention") total += 1;
+    }
+    return total;
+  }, [comments, changes, taskCreatedAt]);
+
+  const visibleEntries = showUpdates
+    ? feedEntries
+    : feedEntries.filter(
+        (entry) =>
+          entry.kind === "comment" && entry.comment.type !== "system",
+      );
 
   const userDirectory = useMemo(
     () => buildUserMentionDirectory(users),
@@ -202,6 +280,18 @@ export function V2Comments({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [count]);
+
+  const toggleShowUpdates = () => {
+    setShowUpdates((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SHOW_UPDATES_KEY, String(next));
+      } catch {
+        /* storage may be unavailable */
+      }
+      return next;
+    });
+  };
 
   useLayoutEffect(() => {
     if (!picker) {
@@ -320,122 +410,242 @@ export function V2Comments({
   const menuOpen =
     Boolean(picker) && pickerOptions.length > 0 && Boolean(portalHost);
 
+  const renderChangeRow = (entry: Extract<FeedEntry, { kind: "change" }>) => {
+    const change = entry.change;
+    const attribution = resolveAttribution({
+      author: change.actor,
+      agent: change.agent,
+    });
+    const displayName =
+      attribution.kind === "api"
+        ? "API"
+        : attribution.human ?? (attribution.isAgent ? "Agent" : change.actor);
+    return (
+      <div
+        key={entry.key}
+        className="v2-activity-row v2-activity-change"
+        data-role="v2-activity-change"
+        data-change-field={change.field}
+        title={
+          change.from.length > CHANGE_VALUE_LIMIT ||
+          change.to.length > CHANGE_VALUE_LIMIT
+            ? `${change.from} → ${change.to}`
+            : undefined
+        }
+      >
+        <span aria-hidden="true" className="v2-activity-glyph">
+          ✎
+        </span>
+        <span className="v2-activity-text">
+          <span className="v2-change-actor">
+            {displayName}
+            {attribution.isAgent ? (
+              <Bot
+                aria-label="Agent action"
+                className="v2-ic v2-ic-xs v2-agent-glyph"
+              />
+            ) : null}
+          </span>{" "}
+          <span className="v2-change-copy">
+            changed <strong>{change.field}</strong>
+          </span>
+          <span className="v2-change-pills">
+            <span className="v2-change-from" data-role="v2-change-from">
+              {trimChangeValue(change.from)}
+            </span>
+            <span aria-hidden="true">→</span>
+            <span className="v2-change-to" data-role="v2-change-to">
+              {trimChangeValue(change.to)}
+            </span>
+          </span>
+        </span>
+        <span className="v2-activity-time">
+          {v2FormatRelative(change.timestamp)}
+        </span>
+      </div>
+    );
+  };
+
+  const renderCommentRow = (
+    entry: Extract<FeedEntry, { kind: "comment" }>,
+  ) => {
+    const comment = entry.comment;
+    const isSystem = comment.type === "system";
+    const attribution = resolveAttribution({
+      author: comment.author,
+      authorName: comment.authorName,
+      viewer,
+    });
+    const displayName =
+      attribution.kind === "api"
+        ? "API"
+        : attribution.human ??
+          (attribution.isAgent ? "Agent" : "Unknown");
+    const user = v2UserFor(users, {
+      assigneeId: comment.author,
+      authorName: displayName,
+    });
+    const own =
+      comment.isOwnComment === true ||
+      comment.author === currentUserId ||
+      (comment.author === "user" && currentUserId === "user");
+    if (isSystem) {
+      return (
+        <div
+          key={entry.key}
+          className="v2-activity-row"
+          data-role="v2-activity-system"
+        >
+          <span aria-hidden="true" className="v2-activity-glyph">
+            •
+          </span>
+          <span className="v2-activity-text">
+            <MarkdownPreview
+              markdown={comment.text}
+              className="v2-activity-md"
+              taskLookup={lookupTask}
+              taskIds={taskIds}
+              mentionLookup={mentionLookup}
+            />
+          </span>
+          <span className="v2-activity-time">
+            {v2FormatRelative(comment.createdAt)}
+          </span>
+        </div>
+      );
+    }
+    const isAttentionReason =
+      typeof attentionReasonId === "string" &&
+      attentionReasonId.length > 0 &&
+      comment.id === attentionReasonId;
+    return (
+      <div
+        key={entry.key}
+        className="v2-comment"
+        data-comment-id={comment.id}
+        data-attention={isAttentionReason ? "reason" : undefined}
+        title={
+          isAttentionReason
+            ? "Needs attention — this comment carries the flag reason"
+            : undefined
+        }
+      >
+        <Avatar
+          name={displayName}
+          initials={user.initials}
+          tone={user.tone}
+          decorative
+        />
+        <div className="v2-comment-body">
+          <div className="v2-comment-head">
+            <span className="v2-comment-name">
+              {displayName}
+              {attribution.isAgent ? (
+                <Bot
+                  aria-label="Agent action"
+                  className="v2-ic v2-ic-xs v2-agent-glyph"
+                />
+              ) : null}
+            </span>
+            <span className="v2-comment-time">
+              {v2FormatRelative(comment.createdAt)}
+            </span>
+            {own ? (
+              <button
+                type="button"
+                className="v2-comment-delete"
+                aria-label={`Delete comment by ${displayName}`}
+                title="Delete comment"
+                onClick={() => onDelete(comment.id)}
+              >
+                <Trash2 aria-hidden="true" className="v2-ic v2-ic-xs" />
+              </button>
+            ) : null}
+          </div>
+          <MarkdownPreview
+            markdown={comment.text}
+            className="v2-comment-text"
+            taskLookup={lookupTask}
+            taskIds={taskIds}
+            mentionLookup={mentionLookup}
+          />
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div data-role="v2-comments" ref={rootRef}>
+      {systemEntryCount > 0 ? (
+        <div className="v2-activity-head" data-role="v2-activity-head">
+          <span className="v2-activity-hidden-note">
+            {!showUpdates
+              ? `${systemEntryCount} system event${systemEntryCount !== 1 ? "s" : ""} hidden`
+              : ""}
+          </span>
+          <button
+            type="button"
+            id="v2-toggle-updates"
+            className="v2-activity-toggle"
+            data-role="v2-activity-toggle"
+            aria-pressed={showUpdates}
+            aria-label={
+              showUpdates
+                ? "Hide system events"
+                : `Show ${systemEntryCount} system event${systemEntryCount !== 1 ? "s" : ""}`
+            }
+            title={
+              showUpdates
+                ? "Hide system events"
+                : `Show ${systemEntryCount} system event${systemEntryCount !== 1 ? "s" : ""}`
+            }
+            onClick={toggleShowUpdates}
+          >
+            {showUpdates ? (
+              <Eye aria-hidden="true" className="v2-ic v2-ic-sm" />
+            ) : (
+              <EyeOff aria-hidden="true" className="v2-ic v2-ic-sm" />
+            )}
+          </button>
+        </div>
+      ) : null}
       <div className="v2-comment-list" ref={listRef}>
-        {taskCreatedAt ? (
-          <div className="v2-activity-row" data-role="v2-activity-created">
-            <span aria-hidden="true" className="v2-activity-glyph">
-              ✦
-            </span>
-            <span className="v2-activity-text">
-              Task created
-              {taskAuthorName ? ` by ${taskAuthorName}` : ""}
-            </span>
-            <span className="v2-activity-time">
-              {v2FormatRelative(taskCreatedAt)}
-            </span>
-          </div>
-        ) : null}
         {loading && count === 0 ? (
           <div className="v2-empty-note">Loading activity…</div>
         ) : error ? (
           <div className="v2-form-error" role="alert">
             {error}
           </div>
-        ) : count === 0 ? (
-          <div className="v2-empty-note">No comments yet.</div>
         ) : (
-          comments.map((comment) => {
-            const isSystem = comment.type === "system";
-            const attribution = resolveAttribution({
-              author: comment.author,
-              authorName: comment.authorName,
-              viewer,
-            });
-            const displayName =
-              attribution.kind === "api"
-                ? "API"
-                : attribution.human ??
-                  (attribution.isAgent ? "Agent" : "Unknown");
-            const user = v2UserFor(users, {
-              assigneeId: comment.author,
-              authorName: displayName,
-            });
-            const own =
-              comment.isOwnComment === true ||
-              comment.author === currentUserId ||
-              (comment.author === "user" && currentUserId === "user");
-            if (isSystem) {
-              return (
-                <div
-                  key={comment.id}
-                  className="v2-activity-row"
-                  data-role="v2-activity-system"
-                >
-                  <span aria-hidden="true" className="v2-activity-glyph">
-                    •
-                  </span>
-                  <span className="v2-activity-text">
-                    <MarkdownPreview
-                      markdown={comment.text}
-                      className="v2-activity-md"
-                      taskLookup={lookupTask}
-                      taskIds={taskIds}
-                      mentionLookup={mentionLookup}
-                    />
-                  </span>
-                  <span className="v2-activity-time">
-                    {v2FormatRelative(comment.createdAt)}
-                  </span>
-                </div>
-              );
-            }
-            return (
-              <div key={comment.id} className="v2-comment">
-                <Avatar
-                  name={displayName}
-                  initials={user.initials}
-                  tone={user.tone}
-                  decorative
-                />
-                <div className="v2-comment-body">
-                  <div className="v2-comment-head">
-                    <span className="v2-comment-name">
-                      {displayName}
-                      {attribution.isAgent ? (
-                        <Bot
-                          aria-label="Agent action"
-                          className="v2-ic v2-ic-xs v2-agent-glyph"
-                        />
-                      ) : null}
+          <>
+            {visibleEntries.map((entry) => {
+              if (entry.kind === "created") {
+                return (
+                  <div
+                    key={entry.key}
+                    className="v2-activity-row"
+                    data-role="v2-activity-created"
+                  >
+                    <span aria-hidden="true" className="v2-activity-glyph">
+                      ✦
                     </span>
-                    <span className="v2-comment-time">
-                      {v2FormatRelative(comment.createdAt)}
+                    <span className="v2-activity-text">
+                      Task created
+                      {taskAuthorName ? ` by ${taskAuthorName}` : ""}
                     </span>
-                    {own ? (
-                      <button
-                        type="button"
-                        className="v2-comment-delete"
-                        aria-label={`Delete comment by ${displayName}`}
-                        title="Delete comment"
-                        onClick={() => onDelete(comment.id)}
-                      >
-                        <Trash2 aria-hidden="true" className="v2-ic v2-ic-xs" />
-                      </button>
-                    ) : null}
+                    <span className="v2-activity-time">
+                      {v2FormatRelative(entry.sortKey)}
+                    </span>
                   </div>
-                  <MarkdownPreview
-                    markdown={comment.text}
-                    className="v2-comment-text"
-                    taskLookup={lookupTask}
-                    taskIds={taskIds}
-                    mentionLookup={mentionLookup}
-                  />
-                </div>
-              </div>
-            );
-          })
+                );
+              }
+              if (entry.kind === "change") return renderChangeRow(entry);
+              return renderCommentRow(entry);
+            })}
+            {count === 0 ? (
+              <div className="v2-empty-note">No comments yet.</div>
+            ) : null}
+          </>
         )}
       </div>
       <form

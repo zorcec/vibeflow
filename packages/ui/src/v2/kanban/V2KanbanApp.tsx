@@ -25,6 +25,7 @@ import type {
   V2PanelSection,
   V2StatusFilter,
   V2Task,
+  V2TaskChange,
   V2Theme,
   V2User,
 } from "./types";
@@ -37,6 +38,8 @@ export interface V2KanbanAppProps {
   users: readonly V2User[];
   comments?: Record<string, Comment[]>;
   files?: Record<string, FileEntry[]>;
+  /** Per-task status/field change rows for the Activity feed. */
+  changes?: Record<string, V2TaskChange[]>;
   commentsLoading?: boolean;
   commentsError?: string | null;
   filesLoading?: boolean;
@@ -95,6 +98,7 @@ export function V2KanbanApp({
   users,
   comments,
   files,
+  changes,
   commentsLoading = false,
   commentsError = null,
   filesLoading = false,
@@ -264,6 +268,13 @@ export function V2KanbanApp({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest?.(".v2-tag-input-shell") ||
+        document.querySelector('[data-role="v2-tag-suggestions"]')
+      ) {
+        return;
+      }
       if (menuOpenRef.current) {
         setMenu(null);
         return;
@@ -431,6 +442,9 @@ export function V2KanbanApp({
   const selectedFiles = controller.selectedId
     ? controller.filesFor(controller.selectedId)
     : [];
+  const selectedChanges = controller.selectedId
+    ? changes?.[controller.selectedId] ?? []
+    : [];
   const currentUser = controller.users.find(
     (user) => user.id === controller.currentUserId,
   );
@@ -487,7 +501,9 @@ export function V2KanbanApp({
       ) : null}
       <V2FilterBar
         filter={controller.filter}
-        onFilterChange={controller.setFilter}
+        onFilterChange={(next) =>
+          controller.setFilter(controller.filter === next ? "all" : next)
+        }
         filtersActive={controller.filtersActive}
         resultCountText={controller.resultCountText}
         onClear={controller.clearFilters}
@@ -555,6 +571,8 @@ export function V2KanbanApp({
           savedTick={controller.savedTick}
           comments={selectedComments}
           files={selectedFiles}
+          changes={selectedChanges}
+          allTags={allTags}
           commentsLoading={commentsLoading}
           commentsError={commentsError}
           filesLoading={filesLoading}
